@@ -186,13 +186,7 @@ static void draw_dot(Ppu *p) {
 static void fetch_scene(Ppu *p) {
     const unsigned at = (p->control & SCENE_HALF ? 0x1000u : 0) | (unsigned)p->next_name << 4 | (unsigned)p->v >> 12;
     switch (p->dot & 7) {
-    case 1:
-        p->low = (uint16_t)((p->low & 0xFF00) | p->next_low);
-        p->high = (uint16_t)((p->high & 0xFF00) | p->next_high);
-        p->color_low = (uint16_t)((p->color_low & 0xFF00) | (p->next_color & 1 ? 0xFF : 0));
-        p->color_high = (uint16_t)((p->color_high & 0xFF00) | (p->next_color & 2 ? 0xFF : 0));
-        p->next_name = *name_at(p, p->v);
-        break;
+    case 1: p->next_name = *name_at(p, p->v); break;
     case 3: {
         const uint8_t four = *name_at(p, (uint16_t)((p->v & 0xC00) | 0x3C0 | (p->v >> 4 & 0x38) | (p->v >> 2 & 7)));
         p->next_color = four >> ((p->v >> 4 & 4) | (p->v & 2)) & 3;
@@ -200,7 +194,13 @@ static void fetch_scene(Ppu *p) {
     }
     case 5: p->next_low = pattern(p, at); break;
     case 7: p->next_high = pattern(p, at + 8); break;
-    case 0: next_column(p); break;
+    case 0: /* eight dots have gone, which makes room for the next tile */
+        p->low = (uint16_t)((p->low & 0xFF00) | p->next_low);
+        p->high = (uint16_t)((p->high & 0xFF00) | p->next_high);
+        p->color_low = (uint16_t)((p->color_low & 0xFF00) | (p->next_color & 1 ? 0xFF : 0));
+        p->color_high = (uint16_t)((p->color_high & 0xFF00) | (p->next_color & 2 ? 0xFF : 0));
+        next_column(p);
+        break;
     default: break;
     }
 }
@@ -216,16 +216,7 @@ static void do_dot(Ppu *p) {
             p->high = (uint16_t)(p->high << 1);
             p->color_low = (uint16_t)(p->color_low << 1);
             p->color_high = (uint16_t)(p->color_high << 1);
-        }
-        if (fetching || p->dot == 257 || p->dot == 337) {
-            if (p->dot == 257 || p->dot == 337) { /* the last tile moves in, and no more is read */
-                p->low = (uint16_t)((p->low & 0xFF00) | p->next_low);
-                p->high = (uint16_t)((p->high & 0xFF00) | p->next_high);
-                p->color_low = (uint16_t)((p->color_low & 0xFF00) | (p->next_color & 1 ? 0xFF : 0));
-                p->color_high = (uint16_t)((p->color_high & 0xFF00) | (p->next_color & 2 ? 0xFF : 0));
-            } else {
-                fetch_scene(p);
-            }
+            fetch_scene(p);
         }
         if (p->dot == 256) next_row(p);
         if (p->dot == 257) {

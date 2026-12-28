@@ -72,7 +72,8 @@ static uint8_t tapped_by(const SDL_Event *event) {
     return 0;
 }
 
-static void draw(SDL_Renderer *renderer, SDL_Texture *texture, const Ppu *ppu) {
+/* With a file name, saves what the window shows. */
+static void draw(SDL_Renderer *renderer, SDL_Texture *texture, const Ppu *ppu, const char *shot) {
     void *data;
     int pitch, w = 0, h = 0;
     if (SDL_LockTexture(texture, NULL, &data, &pitch)) {
@@ -88,6 +89,11 @@ static void draw(SDL_Renderer *renderer, SDL_Texture *texture, const Ppu *ppu) {
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
     SDL_RenderClear(renderer);
     SDL_RenderTexture(renderer, texture, NULL, &area);
+    if (shot) {
+        SDL_Surface *surface = SDL_RenderReadPixels(renderer, NULL);
+        if (!surface || !SDL_SaveBMP(surface, shot)) SDL_Log("No picture saved: %s", SDL_GetError());
+        SDL_DestroySurface(surface);
+    }
     SDL_RenderPresent(renderer);
 }
 
@@ -127,6 +133,7 @@ int main(int argc, char **argv) {
     static Nes nes;
     const char *path = NULL, *error = NULL;
     bool mute = false, full = false, hidden = false;
+    const char *shot = NULL;
     int frames = 0;
     SDL_SetMainReady();
     for (int i = 1; i < argc; i++) {
@@ -134,8 +141,9 @@ int main(int argc, char **argv) {
         else if (SDL_strcmp(argv[i], "--fullscreen") == 0) full = true;
         else if (SDL_strcmp(argv[i], "--hidden") == 0) hidden = true;
         else if (SDL_strcmp(argv[i], "--frames") == 0 && i + 1 < argc) frames = SDL_atoi(argv[++i]);
+        else if (SDL_strcmp(argv[i], "--shot") == 0 && i + 1 < argc) shot = argv[++i];
         else if (argv[i][0] != '-') path = argv[i];
-        else return complain(NULL, "usage: SimonsQuestReference [ROM] [--mute] [--fullscreen] [--hidden] [--frames N]");
+        else return complain(NULL, "usage: SimonsQuestReference [ROM] [--mute] [--fullscreen] [--hidden] [--frames N] [--shot FILE.bmp]");
     }
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return complain(NULL, SDL_GetError());
     SDL_Window *window = NULL;
@@ -173,7 +181,7 @@ int main(int argc, char **argv) {
             nes_frame(&nes, buttons_held(tapped));
             play_sound(sound, &nes.apu);
         }
-        draw(renderer, texture, &nes.ppu);
+        draw(renderer, texture, &nes.ppu, frames && frame == frames - 1 ? shot : NULL);
         next += step;
         const Uint64 now = SDL_GetTicksNS();
         if (next > now) SDL_DelayPrecise(next - now);

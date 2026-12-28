@@ -5,6 +5,7 @@
  *   --frames N        how many pictures (600)
  *   --shot N FILE     saves picture N as a .bmp; may be given again
  *   --ram FILE        writes the 2 KB of RAM after each picture
+ *   --log FILE        writes RAM, sprites, the scene's tiles, colors and the picture, each picture
  *   --sound FILE      writes the sound: 32-bit floats, 48000 a second
  *   --missed FILE     adds the code that was not translated, for seeds/
  *   --poke A B AT V   holds the byte of RAM at hexadecimal AT at hexadecimal V from picture A to B
@@ -76,7 +77,7 @@ int main(int argc, char **argv) {
     int lines = 0, shots = 0, pokes = 0, frames = 600;
     bool interpret_all = false, against = false;
     const char *missed_path = NULL, *error = NULL;
-    FILE *ram = NULL, *sound = NULL;
+    FILE *ram = NULL, *sound = NULL, *log = NULL;
     if (argc < 2 || !romfile_find(&rom, argv[1], &error)) {
         fprintf(stderr, "%s\n", error ? error : "usage: play ROM [options]");
         return 2;
@@ -87,6 +88,7 @@ int main(int argc, char **argv) {
         else if (strcmp(what, "--against") == 0) against = true;
         else if (strcmp(what, "--frames") == 0) frames = atoi(value), i++;
         else if (strcmp(what, "--ram") == 0) ram = fopen(value, "wb"), i++;
+        else if (strcmp(what, "--log") == 0) log = fopen(value, "wb"), i++;
         else if (strcmp(what, "--sound") == 0) sound = fopen(value, "wb"), i++;
         else if (strcmp(what, "--missed") == 0) missed_path = value, i++;
         else if (strcmp(what, "--shot") == 0 && i + 2 < argc && shots < MOST_SHOTS) shot[shots].frame = atoi(value), shot[shots++].path = argv[i + 2], i += 2;
@@ -130,6 +132,13 @@ int main(int argc, char **argv) {
         for (int i = 0; i < shots; i++)
             if (shot[i].frame == f) save_picture(shot[i].path, &nes.ppu);
         if (ram) fwrite(nes.ram, 1, sizeof nes.ram, ram);
+        if (log) {
+            fwrite(nes.ram, 1, sizeof nes.ram, log);
+            fwrite(nes.ppu.oam, 1, sizeof nes.ppu.oam, log);
+            fwrite(nes.ppu.names, 1, sizeof nes.ppu.names, log);
+            fwrite(nes.ppu.palette, 1, sizeof nes.ppu.palette, log);
+            fwrite(nes.ppu.picture, 1, sizeof nes.ppu.picture, log);
+        }
         static float samples[APU_ROOM];
         const size_t made = apu_take(&nes.apu, samples);
         if (against) other.apu.made = 0;
@@ -139,6 +148,7 @@ int main(int argc, char **argv) {
            (unsigned long long)nes.interpreted, against ? ", same both ways" : "");
     if (ram) fclose(ram);
     if (sound) fclose(sound);
+    if (log) fclose(log);
     if (missed_path) {
         FILE *file = fopen(missed_path, "a");
         for (int b = 0; file && b < 8; b++)
