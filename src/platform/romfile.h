@@ -1,7 +1,7 @@
 /* Finds the player's own ROM file, which the game comes without, and remembers it. Wherever
  * it says .nes file, a zip file with one in it will do. */
 #pragma once
-#include "nes/rom.h"
+#include "game/rom.h"
 
 /* For tests: looks in this folder alone, and remembers there. NULL for the usual places. */
 void romfile_at(const char *folder);

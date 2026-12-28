@@ -14,7 +14,7 @@ import m6502
 import rom as romfile
 
 BANK, FIXED = 0x4000, 7
-JUMP_TABLE = 0xC5BB          # A picks one of the addresses that follow the JSR
+JUMP_TABLES = {0xC5BB, 0x9E7E}  # A picks one of the addresses that follow the JSR; the second is the music's own
 SET_BANK, HOME_BANK, SHOW_BANK = 0xC183, 0xC185, 0xC187  # A is the bank; the second goes back to what the first set
 WRITES = {"STA", "STX", "STY"}
 CHANGES = {"ASL", "LSR", "ROL", "ROR", "INC", "DEC"}
@@ -73,7 +73,7 @@ class Game:
             if name in ("RTS", "RTI") or (name == "JMP" and mode == "ind"):
                 return
             if name in ("JMP", "JSR"):
-                if operand == JUMP_TABLE:
+                if operand in JUMP_TABLES:
                     self.follow(operand, window, home)
                     if name == "JSR":
                         self.read_table(bank, after, window, home)
@@ -107,9 +107,9 @@ class Game:
         end = (at & 0xC000) + BANK
         while at + 1 < end:
             target = self.word(bank, at)
-            if target < 0x8000:
+            if target < 0x8000 and end & 0x3FFF == 0:
                 return
-            if at < target < end:
+            if at < target < end:  # some tables have holes, with anything in them
                 end = target
             self.follow(target, window, home)
             at += 2

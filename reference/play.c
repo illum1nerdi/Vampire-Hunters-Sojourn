@@ -7,6 +7,7 @@
  *   --ram FILE        writes the 2 KB of RAM after each picture
  *   --sound FILE      writes the sound: 32-bit floats, 48000 a second
  *   --missed FILE     adds the code that was not translated, for seeds/
+ *   --poke A B AT V   holds the byte of RAM at hexadecimal AT at hexadecimal V from picture A to B
  *   --interpret       runs from the ROM instead of the translated code
  *   --against         runs both ways side by side, and stops where they differ
  */
@@ -18,7 +19,7 @@
 #include "platform/colors.h"
 #include "platform/romfile.h"
 
-enum { MOST_SHOTS = 64, MOST_LINES = 65536 };
+enum { MOST_SHOTS = 64, MOST_POKES = 16, MOST_LINES = 65536 };
 
 static uint8_t missed[8][0x4000];
 
@@ -71,7 +72,8 @@ int main(int argc, char **argv) {
     static Nes nes, other;
     static struct { int frame; uint8_t buttons; } input[MOST_LINES];
     struct { int frame; const char *path; } shot[MOST_SHOTS];
-    int lines = 0, shots = 0, frames = 600;
+    struct { int from, to; unsigned at, value; } poke[MOST_POKES];
+    int lines = 0, shots = 0, pokes = 0, frames = 600;
     bool interpret_all = false, against = false;
     const char *missed_path = NULL, *error = NULL;
     FILE *ram = NULL, *sound = NULL;
@@ -88,7 +90,11 @@ int main(int argc, char **argv) {
         else if (strcmp(what, "--sound") == 0) sound = fopen(value, "wb"), i++;
         else if (strcmp(what, "--missed") == 0) missed_path = value, i++;
         else if (strcmp(what, "--shot") == 0 && i + 2 < argc && shots < MOST_SHOTS) shot[shots].frame = atoi(value), shot[shots++].path = argv[i + 2], i += 2;
-        else if (strcmp(what, "--input") == 0) {
+        else if (strcmp(what, "--poke") == 0 && i + 4 < argc && pokes < MOST_POKES) {
+            poke[pokes].from = atoi(value), poke[pokes].to = atoi(argv[i + 2]);
+            poke[pokes].at = strtoul(argv[i + 3], NULL, 16) & 0x7FF, poke[pokes++].value = strtoul(argv[i + 4], NULL, 16);
+            i += 4;
+        } else if (strcmp(what, "--input") == 0) {
             FILE *file = fopen(value, "r");
             char buttons[64];
             while (file && lines < MOST_LINES && fscanf(file, "%d %63s", &input[lines].frame, buttons) == 2) input[lines++].buttons = read_buttons(buttons);
@@ -107,6 +113,8 @@ int main(int argc, char **argv) {
     uint8_t held = 0;
     for (int f = 0, line = 0; f < frames; f++) {
         while (line < lines && input[line].frame <= f) held = input[line++].buttons;
+        for (int i = 0; i < pokes; i++)
+            if (f >= poke[i].from && f <= poke[i].to) nes.ram[poke[i].at] = other.ram[poke[i].at] = (uint8_t)poke[i].value;
         nes_frame(&nes, held);
         if (against) {
             nes_frame(&other, held);

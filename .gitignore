@@ -16,3 +16,6 @@ generated/
 /reference/build*/
 
 __pycache__/
+
+# Pictures of the original game, and pages that show them
+/mockups/

@@ -1,0 +1,19 @@
+# Code that is reached in play but not found by following the program (addresses only).
+1:8E0B
+1:8E0D
+1:8E0E
+1:8E10
+1:8E11
+1:8E13
+1:8E15
+1:8E17
+1:8E18
+1:8E1A
+1:8E1C
+1:8E1E
+1:8E20
+3:81E4
+3:81E6
+7:D9A1
+7:D9A4
+7:D9A7

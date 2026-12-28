@@ -1,0 +1,5 @@
+/* Every way the new game differs from the original, one line each:
+ *
+ *   CHANGE(ID, "name", GROUP, "what it does")
+ *
+ * With all of them off it must play like the original. None yet. */

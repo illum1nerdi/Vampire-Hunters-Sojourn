@@ -85,9 +85,11 @@ static bool try_file(Rom *rom, const char *path, const char **error) {
     return ok;
 }
 
+/* The USA release if there is one, else the European. */
 static bool try_folder(Rom *rom, const char *folder, const char **error) {
     static const char *const patterns[] = { "*.nes", "*.zip" };
     bool ok = false;
+    char *second = NULL;
     for (size_t p = 0; p < SDL_arraysize(patterns) && !ok; p++) {
         int count = 0;
         char **names = SDL_GlobDirectory(folder, patterns[p], SDL_GLOB_CASEINSENSITIVE, &count);
@@ -95,10 +97,16 @@ static bool try_folder(Rom *rom, const char *folder, const char **error) {
             char *path = NULL;
             if (SDL_asprintf(&path, "%s/%s", folder, names[i]) < 0) continue;
             ok = try_file(rom, path, error);
+            if (ok && rom->pal) {
+                ok = false;
+                if (!second) second = SDL_strdup(path);
+            }
             SDL_free(path);
         }
         SDL_free(names);
     }
+    if (!ok && second) ok = try_file(rom, second, error);
+    SDL_free(second);
     return ok;
 }
 

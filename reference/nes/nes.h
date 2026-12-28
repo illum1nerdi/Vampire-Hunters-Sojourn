@@ -8,7 +8,7 @@
 
 #include "apu.h"
 #include "ppu.h"
-#include "rom.h"
+#include "game/rom.h"
 
 enum { NES_RIGHT = 0x01, NES_LEFT = 0x02, NES_DOWN = 0x04, NES_UP = 0x08, NES_START = 0x10, NES_SELECT = 0x20, NES_B = 0x40, NES_A = 0x80 };
 
