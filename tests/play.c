@@ -1,0 +1,142 @@
+/* Runs the game without a window, from a list of button presses, for the checks and for looking.
+ *
+ * usage: play ROM [options]
+ *   --input FILE      lines of "FRAME BUTTONS", such as "300 START" or "310 -"; held until the next
+ *   --frames N        how many pictures (600)
+ *   --shot N FILE     saves picture N as a .bmp; may be given again
+ *   --ram FILE        writes the 2 KB of RAM after each picture
+ *   --sound FILE      writes the sound: 32-bit floats, 48000 a second
+ *   --missed FILE     adds the code that was not translated, for seeds/
+ *   --interpret       runs from the ROM instead of the translated code
+ *   --against         runs both ways side by side, and stops where they differ
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "nes/nes.h"
+#include "platform/colors.h"
+#include "platform/romfile.h"
+
+enum { MOST_SHOTS = 64, MOST_LINES = 65536 };
+
+static uint8_t missed[8][0x4000];
+
+static void note_missed(int bank, uint16_t address) { missed[bank][address & 0x3FFF] = address >= 0xC000 ? 2 : 1; }
+
+static void put32(uint8_t *p, uint32_t v) {
+    for (int i = 0; i < 4; i++) p[i] = (uint8_t)(v >> i * 8);
+}
+
+static void save_picture(const char *path, const Ppu *ppu) {
+    uint8_t head[54] = { 'B', 'M' };
+    put32(head + 2, sizeof head + PICTURE_W * PICTURE_H * 4);
+    put32(head + 10, sizeof head);
+    put32(head + 14, 40);
+    put32(head + 18, PICTURE_W);
+    put32(head + 22, (uint32_t)-PICTURE_H); /* from the top */
+    head[26] = 1, head[28] = 32;
+    FILE *file = fopen(path, "wb");
+    if (!file) return;
+    fwrite(head, 1, sizeof head, file);
+    for (int i = 0; i < PICTURE_W * PICTURE_H; i++) {
+        uint8_t dot[4];
+        put32(dot, nes_color[ppu->picture[i / PICTURE_W][i % PICTURE_W]]);
+        fwrite(dot, 1, 4, file);
+    }
+    fclose(file);
+}
+
+static uint8_t read_buttons(const char *text) {
+    static const char *const names[] = { "RIGHT", "LEFT", "DOWN", "UP", "START", "SELECT", "B", "A" };
+    uint8_t buttons = 0;
+    char copy[64];
+    snprintf(copy, sizeof copy, "%s", text);
+    for (char *name = strtok(copy, "+"); name; name = strtok(NULL, "+"))
+        for (int i = 0; i < 8; i++)
+            if (strcmp(name, names[i]) == 0) buttons |= (uint8_t)(1 << i);
+    return buttons;
+}
+
+static bool same(const Nes *a, const Nes *b) {
+    return a->cpu.cycles == b->cpu.cycles && a->cpu.pc == b->cpu.pc && a->cpu.a == b->cpu.a && a->cpu.x == b->cpu.x && a->cpu.y == b->cpu.y
+        && a->cpu.s == b->cpu.s && (a->cpu.n & 0x80) == (b->cpu.n & 0x80) && !a->cpu.z == !b->cpu.z && a->cpu.c == b->cpu.c && a->cpu.v == b->cpu.v
+        && memcmp(a->ram, b->ram, sizeof a->ram) == 0 && memcmp(a->bank, b->bank, sizeof a->bank) == 0 && memcmp(a->ppu.names, b->ppu.names, sizeof a->ppu.names) == 0
+        && memcmp(a->ppu.oam, b->ppu.oam, sizeof a->ppu.oam) == 0 && memcmp(a->ppu.picture, b->ppu.picture, sizeof a->ppu.picture) == 0
+        && a->apu.made == b->apu.made && memcmp(a->apu.out, b->apu.out, a->apu.made * sizeof(float)) == 0;
+}
+
+int main(int argc, char **argv) {
+    static Rom rom;
+    static Nes nes, other;
+    static struct { int frame; uint8_t buttons; } input[MOST_LINES];
+    struct { int frame; const char *path; } shot[MOST_SHOTS];
+    int lines = 0, shots = 0, frames = 600;
+    bool interpret_all = false, against = false;
+    const char *missed_path = NULL, *error = NULL;
+    FILE *ram = NULL, *sound = NULL;
+    if (argc < 2 || !romfile_find(&rom, argv[1], &error)) {
+        fprintf(stderr, "%s\n", error ? error : "usage: play ROM [options]");
+        return 2;
+    }
+    for (int i = 2; i < argc; i++) {
+        const char *what = argv[i], *value = i + 1 < argc ? argv[i + 1] : "";
+        if (strcmp(what, "--interpret") == 0) interpret_all = true;
+        else if (strcmp(what, "--against") == 0) against = true;
+        else if (strcmp(what, "--frames") == 0) frames = atoi(value), i++;
+        else if (strcmp(what, "--ram") == 0) ram = fopen(value, "wb"), i++;
+        else if (strcmp(what, "--sound") == 0) sound = fopen(value, "wb"), i++;
+        else if (strcmp(what, "--missed") == 0) missed_path = value, i++;
+        else if (strcmp(what, "--shot") == 0 && i + 2 < argc && shots < MOST_SHOTS) shot[shots].frame = atoi(value), shot[shots++].path = argv[i + 2], i += 2;
+        else if (strcmp(what, "--input") == 0) {
+            FILE *file = fopen(value, "r");
+            char buttons[64];
+            while (file && lines < MOST_LINES && fscanf(file, "%d %63s", &input[lines].frame, buttons) == 2) input[lines++].buttons = read_buttons(buttons);
+            if (!file) return fprintf(stderr, "no file %s\n", value), 2;
+            fclose(file);
+            i++;
+        } else return fprintf(stderr, "what is %s?\n", what), 2;
+    }
+    nes_missed = note_missed;
+    nes_start(&nes, &rom);
+    if (interpret_all) nes.code = NULL;
+    if (against) {
+        nes_start(&other, &rom);
+        other.code = NULL;
+    }
+    uint8_t held = 0;
+    for (int f = 0, line = 0; f < frames; f++) {
+        while (line < lines && input[line].frame <= f) held = input[line++].buttons;
+        nes_frame(&nes, held);
+        if (against) {
+            nes_frame(&other, held);
+            if (!same(&nes, &other)) {
+                printf("DIFFERENT at picture %d: pc %04X, interpreted %04X\n", f, nes.cpu.pc, other.cpu.pc);
+                return 1;
+            }
+        }
+        if (nes.jammed) {
+            printf("JAMMED at picture %d: pc %04X, bank %d\n", f, nes.cpu.pc, nes.bank[0]);
+            return 1;
+        }
+        for (int i = 0; i < shots; i++)
+            if (shot[i].frame == f) save_picture(shot[i].path, &nes.ppu);
+        if (ram) fwrite(nes.ram, 1, sizeof nes.ram, ram);
+        static float samples[APU_ROOM];
+        const size_t made = apu_take(&nes.apu, samples);
+        if (against) other.apu.made = 0;
+        if (sound) fwrite(samples, sizeof *samples, made, sound);
+    }
+    printf("%s: %d pictures, %llu cycles, %llu instructions not translated%s\n", rom.release, frames, (unsigned long long)nes.cpu.cycles,
+           (unsigned long long)nes.interpreted, against ? ", same both ways" : "");
+    if (ram) fclose(ram);
+    if (sound) fclose(sound);
+    if (missed_path) {
+        FILE *file = fopen(missed_path, "a");
+        for (int b = 0; file && b < 8; b++)
+            for (int a = 0; a < 0x4000; a++)
+                if (missed[b][a]) fprintf(file, "%d:%04X\n", b, a | (missed[b][a] == 2 ? 0xC000 : 0x8000));
+        if (file) fclose(file);
+    }
+    return 0;
+}

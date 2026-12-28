@@ -1,0 +1,18 @@
+# The original game, and anything made from it
+/game-data/
+/[Rr]om/
+/[Rr]oms/
+*.nes
+*.fds
+*.zip
+generated/
+
+# Build output. It holds code translated from the ROM.
+/build*/
+
+# Third-party checkouts; reference/README.md says how to fetch them
+/reference/nesrecomp/
+/reference/recomp-ui/
+/reference/build*/
+
+__pycache__/
