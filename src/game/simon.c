@@ -444,6 +444,8 @@ static void lower_whip(Game *g, const Rom *rom) {
     enum { MOTION_STAIRS_DOWN = 2, MOTION_STAIRS_UP = 3 };
     Simon *s = &g->simon;
     s->state = s->before;
+    /* The original keeps both in one place, so if he is dying he starts over with that. */
+    if (g->dying) g->dying = s->state == SIMON_STANDS ? DYING : s->state == SIMON_WALKS ? SINKS : LIES;
     if (s->state == SIMON_WALKS) set_motion(s, MOTION_WALK);
     else if (in_air(s->state)) set_pose(g, rom, POSE_STANDS);
     else if (s->state == SIMON_KNEELS) set_pose(g, rom, POSE_LOW);

@@ -4,7 +4,8 @@ usage: compare.py PLAY SIM ROM [--walks N] [--seed S] [--steps N] [--at KIND.ARE
 
 PLAY and SIM are build/play and build/sim. Each walk presses buttons at random, in a way that gets
 somewhere. The original's people and enemies are kept away and its clock stands still, as the new
-game doesn't have those yet. Prints the first difference of each walk, and saves the pictures.
+game doesn't have those yet. Prints the first difference of each walk's steps, how many of its
+pictures are the same, and with --pictures saves the most different one of each walk.
 """
 import argparse, os, random, struct, subprocess, sys, tempfile
 
@@ -28,6 +29,16 @@ PLACES = ['0.0.0', '0.0.128', '2.0.0', '2.0.1', '2.0.2', '2.0.3', '2.0.131', '2.
 
 def f_colors(frame):
     return frame * FRAME + PICTURE - 32
+
+
+def crowded(sprites):
+    """Whether the console leaves some out, as there are more than eight of them on a line."""
+    lines = [0] * 256
+    for i in range(0, 256, 4):
+        if sprites[i] < 0xEF:
+            for y in range(sprites[i], min(sprites[i] + 16, 256)):
+                lines[y] += 1
+    return max(lines) > 8
 
 
 def signed(v):
@@ -89,7 +100,7 @@ def save_picture(path, pictures):
     out.save(path)
 
 
-def run(args, place, buttons, name):
+def run(args, place, buttons, whip, shield, name):
     with tempfile.TemporaryDirectory() as folder:
         input_path, log_path = os.path.join(folder, 'input.txt'), os.path.join(folder, 'log')
         lines, last = ['60 START', '70 -', '200 START', '210 -'], None
@@ -99,8 +110,10 @@ def run(args, place, buttons, name):
                 last = b
         with open(input_path, 'w') as f:
             f.write('\n'.join(lines) + '\n')
-        # An empty list of who is there, and a clock that stands still.
-        pokes = [(300, 99999, 0x3D, 0x03), (300, 99999, 0x3E, args.nobody), (300, 99999, 0x84, 0)]
+        # An empty list of who is there, and a clock that stands still. These addresses hold FF.
+        nobody = 0xCAB6 if 'europe' in args.rom.lower() else 0xCB03
+        pokes = [(300, 99999, 0x3D, nobody & 255), (300, 99999, 0x3E, nobody >> 8), (300, 99999, 0x84, 0),
+                 (300, 99999, 0x434, whip), (300, 99999, 0x4F, shield)]
         if place != '0.0.0':
             kind, area, section = (int(p) for p in place.split('.'))
             pokes += [(START + 30, START + 30, at, v) for at, v in ((0x30, kind), (0x50, area), (0x51, section), (0x2C, 8))]
@@ -118,13 +131,14 @@ def run(args, place, buttons, name):
     feed = bytearray()
     for f in stepped:
         jump = place != '0.0.0' and f == START + 30
-        feed += bytes([ram(f)[0xF7], ram(f)[0x1D], int(jump)]) + (bytes(int(p) for p in place.split('.')) if jump else bytes(3))
+        feed += bytes([ram(f)[0xF7], ram(f)[0x1D], int(jump)]) + (bytes(int(p) for p in place.split('.')) if jump else bytes(3)) + bytes([whip, shield])
     done = subprocess.run([os.path.abspath(args.sim), args.rom], input=bytes(feed), stdout=subprocess.PIPE, check=True).stdout
-    seen, pictures, wrong_pictures, known, worst, most = set(), 0, 0, 0, None, 0
+    seen, pictures, wrong_pictures, known, worst, most, steps = set(), 0, 0, 0, None, 0, 0
     for i, f in enumerate(stepped[:-1]):
         r = ram(stepped[i + 1] - 1)  # when the step is done
-        if r[0x18] == 7:
-            break  # the game is over
+        if r[0x18] == 7 or r[0x2C] == 9:
+            break  # the game is over, or he went into a house, which the new game can't do yet
+        steps += 1
         new = dict(zip(NAMES, struct.unpack_from(STATE, done, i * STEP)))
         old = original_state(r)
         seen.add((new['state'], new['kind'], new['area'], new['section']))
@@ -142,6 +156,11 @@ def run(args, place, buttons, name):
         if wrong:
             print(f'{name}: DIFFERENT at picture {f}, step {i}, {old["kind"]}.{old["area"]}.{old["section"]}, state {old["state"]}: '
                   + ', '.join(f'{k} {old[k]} is {new[k]}' for k in wrong))
+            if args.all:
+                for j in range(max(i - 12, 0), i + 1):
+                    r, n = ram(stepped[j + 1] - 1), dict(zip(NAMES, struct.unpack_from(STATE, done, j * STEP)))
+                    o = original_state(r)
+                    print(f'  step {j}: buttons {names_of(r[0xF7])}, part {r[0x2C]}; ' + ', '.join(f'{k} {o[k]}' + ('' if o[k] == n[k] else f' ({n[k]})') for k in o))
             return False, seen
         # What a step did is seen two pictures later in the original.
         if i + 2 < len(stepped) and new['mode'] == 0 and not new['dark'] and stepped[i + 2] == f + 2 and ram(f + 2)[0x2C] == 3 and not ram(f + 2)[0x21]:
@@ -150,7 +169,8 @@ def run(args, place, buttons, name):
             # The original's colors come a picture before the rest, so the swamp starts and stops
             # flashing a picture earlier. And falling into a pit makes a splash there.
             early = (log[f_colors(f + 2) + 1:f_colors(f + 2) + 16:4] == bytes([0x15] * 4)) != bool(new['flash'])
-            if early or new['dying']:
+            # The new game has no limit of eight sprites on a line.
+            if early or new['dying'] or crowded(log[f_colors(f + 2) - 2048 - 256:f_colors(f + 2) - 2048]):
                 known += 1
                 continue
             pictures += 1
@@ -166,7 +186,7 @@ def run(args, place, buttons, name):
                     worst_pictures = [a, b, bytes(0x0F if p == q else 0x16 for p, q in zip(a, b))]
     if worst and args.pictures:
         save_picture(os.path.join(args.pictures, name.replace(' ', '-') + '.png'), worst_pictures)
-    print(f'{name}: {len(stepped)} steps the same, {pictures - wrong_pictures} of {pictures} pictures, {known} left out' + (f'; most different: {worst}' if worst else ''))
+    print(f'{name}: {steps} steps the same, {pictures - wrong_pictures} of {pictures} pictures, {known} left out' + (f'; most different: {worst}' if worst else ''))
     return True, seen
 
 
@@ -181,13 +201,14 @@ def main():
     parser.add_argument('--pictures')
     parser.add_argument('--all', action='store_true', help='list each picture that differs')
     args = parser.parse_args()
-    args.nobody = 0xCB
     if args.pictures:
         os.makedirs(args.pictures, exist_ok=True)
     good, seen = 0, set()
     for i in range(args.walks):
         place = (args.at or PLACES)[i % len(args.at or PLACES)]
-        ok, what = run(args, place, walk(random.Random(args.seed + i), args.steps), f'walk {args.seed + i} from {place}')
+        # Each whip in turn, and every other time the shield, which he carries before him.
+        whip, shield = i % 5, i % 2
+        ok, what = run(args, place, walk(random.Random(args.seed + i), args.steps), whip, shield, f'walk {args.seed + i} from {place}')
         good += ok
         seen |= what
     print(f'{good} of {args.walks} walks the same; states seen {sorted({s[0] for s in seen})}, sections {len({s[1:] for s in seen})}')

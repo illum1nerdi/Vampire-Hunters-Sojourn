@@ -70,6 +70,7 @@ typedef struct Game {
     uint8_t mode; /* Mode */
     uint8_t mode_wait;
     uint8_t dark; /* steps until the picture shows */
+    bool paused;
 
     /* Where he is. A section seen from the right has bit 7 set, as in the original. */
     uint8_t kind, area, section;

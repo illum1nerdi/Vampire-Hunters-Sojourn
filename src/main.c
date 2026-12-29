@@ -1,0 +1,138 @@
+/* The game in a window. */
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+
+#include "game/render.h"
+#include "platform/askrom.h"
+#include "platform/colors.h"
+#include "platform/input.h"
+#include "platform/romfile.h"
+
+#define TITLE "Vampire Hunter's Sojourn"
+/* On a television the console's dots are 8/7 as wide as they are tall. */
+#define SHAPE ((float)VIEW_W * 8 / 7 / VIEW_H)
+
+static Rom rom;
+static Game game;
+static Picture picture;
+
+typedef struct {
+    const char *rom_path, *shot;
+    bool full, hidden, original;
+    int steps; /* 0: until he quits */
+} Options;
+
+static bool read_options(int argc, char **argv, Options *o) {
+    for (int i = 1; i < argc; i++) {
+        const char *what = argv[i], *value = i + 1 < argc ? argv[i + 1] : NULL;
+        if (SDL_strcmp(what, "--mute") == 0) continue; /* there is no sound yet */
+        if (SDL_strcmp(what, "--fullscreen") == 0) o->full = true;
+        else if (SDL_strcmp(what, "--hidden") == 0) o->hidden = true;
+        else if (SDL_strcmp(what, "--original") == 0) o->original = true;
+        else if (SDL_strcmp(what, "--steps") == 0 && value) o->steps = SDL_atoi(value), i++;
+        else if (SDL_strcmp(what, "--shot") == 0 && value) o->shot = value, i++;
+        else if (what[0] != '-' && !o->rom_path) o->rom_path = what;
+        else return false;
+    }
+    return true;
+}
+
+static int complain(SDL_Window *window, bool quiet, const char *what) {
+    SDL_Log("%s", what);
+    if (!quiet) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, TITLE, what, window);
+    SDL_Quit();
+    return 1;
+}
+
+/* With a file name, saves what the window shows. */
+static void draw(SDL_Renderer *renderer, SDL_Texture *texture, const char *shot) {
+    void *data;
+    int pitch, w = 0, h = 0;
+    render_game(&game, &rom, &picture);
+    if (SDL_LockTexture(texture, NULL, &data, &pitch)) {
+        for (int y = 0; y < VIEW_H; y++) {
+            uint32_t *row = (uint32_t *)((uint8_t *)data + y * pitch);
+            for (int x = 0; x < VIEW_W; x++) row[x] = 0xFF000000u | nes_color[picture.dot[y][x]];
+        }
+        SDL_UnlockTexture(texture);
+    }
+    SDL_GetRenderOutputSize(renderer, &w, &h);
+    const float tall = SDL_min((float)h, (float)w / SHAPE), wide = tall * SHAPE;
+    const SDL_FRect area = { ((float)w - wide) / 2, ((float)h - tall) / 2, wide, tall };
+    /* A pause shows by a darker picture until there is a menu. */
+    const uint8_t light = game.paused ? 110 : 255;
+    SDL_SetTextureColorMod(texture, light, light, light);
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+    SDL_RenderClear(renderer);
+    SDL_RenderTexture(renderer, texture, NULL, &area);
+    if (shot) {
+        SDL_Surface *surface = SDL_RenderReadPixels(renderer, NULL);
+        if (!surface || !SDL_SaveBMP(surface, shot)) SDL_Log("No picture saved: %s", SDL_GetError());
+        SDL_DestroySurface(surface);
+    }
+    SDL_RenderPresent(renderer);
+}
+
+static void set_changes(bool on) {
+    for (int i = 0; i < GROUP_COUNT; i++) change_set_group(&game, (ChangeGroup)i, on);
+}
+
+int main(int argc, char **argv) {
+    Options options = { 0 };
+    const char *error = NULL;
+    if (!read_options(argc, argv, &options))
+        return complain(NULL, true, "usage: VampireHuntersSojourn [ROM] [--original] [--fullscreen] [--mute] [--hidden] [--steps N] [--shot FILE.bmp]");
+    SDL_SetAppMetadata(TITLE, NULL, NULL);
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return complain(NULL, options.hidden, SDL_GetError());
+
+    SDL_Window *window = NULL;
+    SDL_Renderer *renderer = NULL;
+    const SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | (options.hidden ? SDL_WINDOW_HIDDEN : 0) | (options.full ? SDL_WINDOW_FULLSCREEN : 0);
+    if (!SDL_CreateWindowAndRenderer(TITLE, (int)(VIEW_H * 3 * SHAPE + 0.5f), VIEW_H * 3, flags, &window, &renderer)) return complain(NULL, options.hidden, SDL_GetError());
+    SDL_Texture *texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, VIEW_W, VIEW_H);
+    if (!texture) return complain(window, options.hidden, SDL_GetError());
+    SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_PIXELART);
+
+    if (!romfile_find(&rom, options.rom_path, &error)) {
+        if (options.hidden) return complain(window, true, error ? error : "no ROM file");
+        if (!askrom_run(window, renderer, &rom, error)) {
+            SDL_Quit();
+            return 0;
+        }
+    }
+    bool modern = !options.original;
+    set_changes(modern);
+    game_start(&game, &rom);
+
+    /* The original steps once per picture of its console. */
+    const Uint64 step = (Uint64)(SDL_NS_PER_SECOND / (rom.pal ? 50.0070 : 60.0988));
+    Uint64 next = SDL_GetTicksNS();
+    bool quit = false;
+    for (int steps = 1; !quit; steps++) {
+        SDL_Event event;
+        while (SDL_PollEvent(&event)) {
+            input_event(&event);
+            if (event.type == SDL_EVENT_QUIT) quit = true;
+            if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST && !options.hidden && game.mode == MODE_PLAY) game.paused = true;
+            if (event.type != SDL_EVENT_KEY_DOWN || event.key.repeat) continue;
+            const SDL_Scancode key = event.key.scancode;
+            if (key == SDL_SCANCODE_ESCAPE) quit = true;
+            if (key == SDL_SCANCODE_F1) set_changes(modern = !modern);
+            if (key == SDL_SCANCODE_F5) game_start(&game, &rom);
+            if (key == SDL_SCANCODE_F11 || (key == SDL_SCANCODE_RETURN && event.key.mod & SDL_KMOD_ALT))
+                SDL_SetWindowFullscreen(window, !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));
+        }
+        if (input_lost() && game.mode == MODE_PLAY) game.paused = true;
+        game_step(&game, &rom, input_take());
+        if (options.steps && steps >= options.steps) quit = true;
+        draw(renderer, texture, quit ? options.shot : NULL);
+        next += step;
+        const Uint64 now = SDL_GetTicksNS();
+        if (next > now) SDL_DelayPrecise(next - now);
+        else if (now - next > SDL_NS_PER_SECOND / 10) next = now; /* it was held up; don't hurry after */
+    }
+    SDL_DestroyRenderer(renderer);
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+    return 0;
+}

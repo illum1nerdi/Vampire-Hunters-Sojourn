@@ -11,8 +11,11 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
 
 - `reference/`: the original game, translated from your ROM to C when you build it, and running on
   SDL3. It shows how the original behaves. See [reference/README.md](reference/README.md).
-- `src/`: the new game. So far it only finds and checks the ROM file. `src/game/changes.def` will list
-  every way in which it differs from the original, each with its own switch.
+- `src/`: the new game. So far Simon walks, jumps, climbs stairs and whips through the first town and
+  the roads on both sides of it. There are no people, enemies, items, night or sound yet, and the doors
+  of the houses don't open. `src/game/changes.def` lists every way in which it differs from the
+  original, each with its own switch.
+- `tests/`: checks that play the new game beside the original.
 
 ## Building
 
@@ -25,8 +28,39 @@ cmake -S . -B build -G Ninja
 cmake --build build
 ```
 
-If SDL3 3.4 or later isn't installed, CMake downloads and builds it. The original is then
-`build/SimonsQuestReference.exe`. It holds the game's code, so don't share it.
+If SDL3 3.4 or later isn't installed, CMake downloads and builds it. The new game is then
+`build/VampireHuntersSojourn.exe`, and the original `build/SimonsQuestReference.exe`. The second one
+holds the original's code, so don't share it.
+
+## Playing
+
+| | Keyboard | Controller |
+|---|---|---|
+| Walk, climb, kneel | arrows or WASD | D-pad or left stick |
+| Jump | X, K or Space | the lower button (A on an Xbox controller) |
+| Whip | Z or J | the left button (X on an Xbox controller) |
+| Pause | Enter | Start |
+
+F1 switches between the new game's changes and the original's way, F5 starts over, F11 fills the
+screen and Escape quits. Options: a ROM file, `--original` (starts with all changes off),
+`--fullscreen`, and for tests `--mute`, `--hidden`, `--steps N` and `--shot FILE.bmp`.
+
+## Checking it against the original
+
+```sh
+python tests/compare.py build/play.exe build/sim.exe "game-data/your ROM.zip" --walks 11 --steps 2000
+```
+
+It presses the same random buttons in both and compares Simon, his whip, the view and the picture at
+every step, with all changes off. The steps have to be the same. These differences between the
+pictures are known:
+
+- The original shows bits of other rows, or their colors, in the top 13 and lowest 11 lines, where a
+  television of its time showed nothing. The check leaves those lines out. Now and then such colors
+  reach up to five lines higher; the check counts those pictures as different.
+- The original leaves out sprites when there are more than eight on a line. The new game never does.
+- The swamp's flash starts and stops one picture earlier in the original.
+- The splash of a fall into a pit isn't drawn yet.
 
 ## Legal
 

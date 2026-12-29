@@ -183,6 +183,8 @@ void game_enter(Game *g, int kind, int area, int section) {
 void game_step(Game *g, const Rom *rom, uint8_t buttons) {
     g->pressed = buttons & (uint8_t)~g->held;
     g->held = buttons;
+    if (g->pressed & BUTTON_START && g->mode == MODE_PLAY && !g->dying) g->paused = !g->paused;
+    if (g->paused) return;
     g->clock++;
     if (g->dark) g->dark--;
     switch (g->mode) {

@@ -30,6 +30,21 @@ target_link_libraries(files PUBLIC SDL3::SDL3)
 add_library(game STATIC src/game/game.c src/game/simon.c src/game/world.c src/game/picture.c src/game/render.c src/game/hud.c src/game/changes.c)
 target_link_libraries(game PUBLIC files)
 
+# The game in its window.
+add_executable(VampireHuntersSojourn src/main.c src/platform/input.c src/platform/askrom.c)
+target_link_libraries(VampireHuntersSojourn PRIVATE game)
+if(WIN32)
+    set_target_properties(VampireHuntersSojourn PROPERTIES WIN32_EXECUTABLE ON)
+    add_custom_command(TARGET VampireHuntersSojourn POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL3::SDL3> "$<TARGET_FILE_DIR:VampireHuntersSojourn>")
+    # MSYS2's SDL3.dll needs this one as well.
+    get_filename_component(compiler_folder "${CMAKE_C_COMPILER}" DIRECTORY)
+    if(EXISTS "${compiler_folder}/libiconv-2.dll")
+        add_custom_command(TARGET VampireHuntersSojourn POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${compiler_folder}/libiconv-2.dll" "$<TARGET_FILE_DIR:VampireHuntersSojourn>")
+    endif()
+endif()
+
 # For the checks: the new game without a window.
 add_executable(sim tests/sim.c)
 target_link_libraries(sim PRIVATE game)

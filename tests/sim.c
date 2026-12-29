@@ -2,8 +2,8 @@
  * does. For the checks; tests/compare.py puts it beside the original.
  *
  * usage: sim ROM < steps > log
- * Each step in is six bytes: the buttons, the original's clock, and 1 to go to the
- * place of the last three: kind, area and section. */
+ * Each step in is eight bytes: the buttons, the original's clock, and 1 to go to the
+ * place of the next three: kind, area and section. Then his whip, and 1 if he holds the shield. */
 #include <stdio.h>
 #include <string.h>
 
@@ -24,7 +24,7 @@ int main(int argc, char **argv) {
     static Game game;
     static Picture picture;
     const char *error = NULL;
-    uint8_t in[6];
+    uint8_t in[8];
 #ifdef _WIN32
     _setmode(_fileno(stdin), _O_BINARY);
     _setmode(_fileno(stdout), _O_BINARY);
@@ -37,6 +37,8 @@ int main(int argc, char **argv) {
     while (fread(in, 1, sizeof in, stdin) == sizeof in) {
         if (in[2]) game_enter(&game, in[3], in[4], in[5]);
         game.clock = in[1] - 1u;
+        game.whip = in[6];
+        game.shield = in[7];
         game_step(&game, &rom, in[0]);
         render_game(&game, &rom, &picture);
         uint8_t out[40] = { 0 }, *at = out;
