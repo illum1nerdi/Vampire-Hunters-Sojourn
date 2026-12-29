@@ -16,18 +16,19 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
   can be slain and leave hearts, and he reaches new levels. The two masters of mansions guard what they
   do in the original. The ferry crosses the lake, the hermit comes for garlic, and he who kneels long enough with the
   right crystal finds the hidden ways and the whirlwind. In his castle Dracula waits, and
-  the days it took to slay him choose one of three endings: 15 or more, 8 to 14, or fewer. The people of the towns talk, the doors of
+  the days it took to slay him choose one of three endings: 15 or more, 8 to 14, or fewer. The people of the towns talk in a wide blue box, the doors of
   their houses open by day, and merchants sell what they do in the original. The mansions
   have their moving blocks, spikes and hidden books, and the orbs with Dracula's parts. On the original's
   pause screen he chooses a weapon and a relic. He throws every weapon there is, uses laurels and garlic,
   and breaks blocks with holy water or the nail. The game starts with the original's title. When his lives
   are gone he can go on where he was or see his password, and the title takes passwords, also those
   from the original. That is the only way to save yet. All of it has the original's music and sounds.
+  Merchants say what a thing does and costs, and don't sell him what he has or a whip worse than his.
   `src/game/changes.def` lists every way in which it differs from the
   original, each with its own switch.
   `src/game/looks.c` shades the enemies in two more looks, True colors and Darker, worked out from your
   ROM while the game runs. `src/game/people.c` does the same for Simon, the people and most of his weapons.
-- `tests/`: checks that play the new game beside the original, and checks of the HUD, the enemies' looks, the CRT's signal, Simon's and the people's shading, and the sound.
+- `tests/`: checks that play the new game beside the original, and checks of the HUD, the talk and shop box, the enemies' looks, the CRT's signal, Simon's and the people's shading, and the sound.
 
 ## Building
 
@@ -57,6 +58,7 @@ holds the original's code, so don't share it.
 | Jump | X, K or Space | the lower button (A on an Xbox controller) |
 | Enter a house or mansion | Up, before its door; houses open by day | the same |
 | Whip, talk, answer | Z or J | the left button (X on an Xbox controller) |
+| Leave a talk or a shop | the jump button | the same |
 | Throw the chosen weapon | Up and whip | the same |
 | Choose a weapon and a relic | Enter | Start |
 | Pause | Backspace | Select or Back |
@@ -158,6 +160,13 @@ an outline changes, a color isn't the look's, or the result isn't the approved o
 ```sh
 build/looks_check.exe "game-data/your ROM.zip"
 build/people_check.exe "game-data/your ROM.zip"
+```
+
+The new box for people and merchants has one too. It reads every text to its end, makes every trade with the
+switches on and off, and checks that nobody moves meanwhile:
+
+```sh
+build/dialog_check.exe "game-data/your ROM.zip"
 ```
 
 ## Legal

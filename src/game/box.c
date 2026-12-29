@@ -4,7 +4,7 @@
 #include "game.h"
 #include "places.h"
 
-enum { BOX_ROWS = 12, STATUS_ROWS = 18, ROWS_CLOSING = 18, SIGNS_MOST = 255 };
+enum { BOX_ROWS = 12, STATUS_ROWS = 18, ROWS_CLOSING = 18 };
 
 /* What a box does, one part after the other. */
 typedef enum { STARTS, OPENS, RESTS, BEGINS, WRITES, STAYS, SHUTS, CLOSES, ENDS, ASKS, OFFERS, CHOOSES, BLINKS, HEALS, GIVES, FILLS, USES, AGREES } Part;
@@ -20,14 +20,13 @@ static const uint8_t COURSE[][12] = {
 
 /* ---- the text ---- */
 
-enum { TEXT_BANK = 3, TEXTS = 0x8B82, TEXT_LINE = 0xFE };
+enum { TEXT_BANK = 3, TEXTS = 0x8B82 };
 
-/* A text can have another one in it. Returns how many signs and new lines it has. */
-static int read_text(const Rom *rom, uint8_t number, uint8_t out[SIGNS_MOST]) {
+int box_text(const Rom *rom, uint8_t number, uint8_t out[TEXT_MOST]) {
     enum { END = 0xFF, OTHER = 0xFC, BACK = 0xFB };
     unsigned at = rom_word(rom, TEXT_BANK, TEXTS + number * 2u), back = at;
     int count = 0;
-    for (int i = 0; i < 2 * SIGNS_MOST && count < SIGNS_MOST; i++) {
+    for (int i = 0; i < 2 * TEXT_MOST && count < TEXT_MOST; i++) {
         const uint8_t sign = rom_byte(rom, TEXT_BANK, at++);
         if (sign == END) break;
         if (sign == OTHER) {
@@ -110,7 +109,7 @@ static void use(Game *g) {
 void box_step(Game *g, const Rom *rom) {
     enum { SIGN = 5, STAY = 60 };
     Box *b = &g->box;
-    uint8_t text[SIGNS_MOST];
+    uint8_t text[TEXT_MOST];
     const Part part = (Part)COURSE[b->kind][b->at];
     switch (part) {
     case GIVES:
@@ -154,7 +153,7 @@ void box_step(Game *g, const Rom *rom) {
             break;
         }
         b->wait = SIGN;
-        if (b->signs == read_text(rom, b->text, text)) {
+        if (b->signs == box_text(rom, b->text, text)) {
             b->wait = STAY;
             b->at++;
         } else {
@@ -321,8 +320,8 @@ void box_draw(const Game *g, const Rom *rom, Tiles tiles, const uint8_t colors[3
         draw_used(&s, g);
         return;
     }
-    uint8_t text[SIGNS_MOST];
-    const int count = read_text(rom, b->text, text);
+    uint8_t text[TEXT_MOST];
+    const int count = box_text(rom, b->text, text);
     for (int i = 0, col = INDENT, row = INDENT; i < b->signs && i < count; i++) {
         if (text[i] == TEXT_LINE) {
             col = INDENT;

@@ -96,11 +96,14 @@ typedef struct {
 
 enum { FADED = 0xFF };
 
+enum { BUTTON_SQUARE = '#' };
+
 typedef struct Game {
     Front front; /* the title and the like; while it is on, nothing else happens */
     uint64_t changes; /* a bit for each Change that is on */
     uint32_t clock;   /* counts the steps */
     uint8_t held, pressed; /* buttons */
+    uint8_t whip_button;   /* what is written on the whip's button: a letter or BUTTON_SQUARE; 0 is the key Z */
     uint8_t held_before;   /* the player's; before Dracula comes he walks by himself */
 
     uint8_t mode; /* Mode */

@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "clock.h"
+#include "dialog.h"
 #include "enemies.h"
 #include "places.h"
 #include "simon.h"
@@ -452,6 +453,7 @@ static void play(Game *g, const Rom *rom) {
         if (g->pressed & BUTTON_WHIP || g->box.at_once) {
             g->near_someone = 0;
             g->mode = MODE_TALK;
+            g->box.modern = change_on(g, CHANGE_BOX);
             return;
         }
         g->near_someone--;
@@ -514,7 +516,8 @@ void game_step(Game *g, const Rom *rom, uint8_t buttons) {
     case MODE_TEXT: case MODE_FADES: case MODE_TURNS: case MODE_BRIGHTENS: clock_change_step(g, rom); break;
     case MODE_LEVEL: level_step(g); break;
     case MODE_TALK:
-        box_step(g, rom);
+        if (g->box.modern) dialog_step(g, rom);
+        else box_step(g, rom);
         if (!g->box.on) g->mode = MODE_PLAY;
         break;
     case MODE_DOOR: through_door(g, rom); break;

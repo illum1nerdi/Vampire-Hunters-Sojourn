@@ -19,3 +19,6 @@ typedef struct {
 
 /* Draws over a finished picture of NES color numbers, one byte a dot, with pitch bytes a row. The digits come from the ROM. */
 void hud_draw(const Rom *rom, const HudState *state, uint8_t *picture, int pitch);
+
+/* One weapon's picture, 16 by 16 dots on black. All of it has to be inside. color: NULL for the HUD's own. */
+void hud_item(uint8_t *picture, int pitch, int weapon, const uint8_t color[3], int x, int y);

@@ -110,13 +110,17 @@ static int knife(const Icon *w, int x, int y) {
     return 0;
 }
 
-static void icon(Sheet s, int weapon, int count) {
+void hud_item(uint8_t *picture, int pitch, int weapon, const uint8_t color[3], int at_x, int at_y) {
     const Icon *w = &ICONS[weapon];
     for (int y = 0; y < ICON; y++)
         for (int x = 0; x < ICON; x++) {
             const int c = w->tip ? knife(w, x, y) : w->art[y] && w->art[y][x] != '.' ? w->art[y][x] - '0' : 0;
-            dot(s, ICON_AT + x, ICON_AT + y, c ? w->color[c - 1] : BLACK);
+            dot((Sheet){ picture, pitch }, at_x + x, at_y + y, c ? (color ? color : w->color)[c - 1] : BLACK);
         }
+}
+
+static void icon(Sheet s, int weapon, int count) {
+    hud_item(s.at, s.pitch, weapon, NULL, ICON_AT, ICON_AT);
     if (weapon != WEAPON_LAURELS && weapon != WEAPON_GARLIC) return;
     box(s, ICON_AT + 12, ICON_AT + 10, 4, 6, BLACK);
     const char *small = TINY[count < 0 ? 0 : count > 9 ? 9 : count];

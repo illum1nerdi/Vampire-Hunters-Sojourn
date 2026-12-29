@@ -25,6 +25,7 @@ typedef struct {
     uint8_t at;    /* the part of its course */
     uint8_t text;
     uint8_t goods; /* what is sold or given */
+    uint8_t who;   /* the ActorType he speaks to or found */
     uint8_t rows;  /* so many of its rows are drawn */
     uint8_t full;  /* and so many of those have what he owns in them */
     bool hides;    /* nobody else is drawn */
@@ -35,7 +36,16 @@ typedef struct {
     bool over_relic, over_weapon; /* the status box shows which is in use; the one he can change blinks */
     bool yes;           /* where the cursor is */
     uint16_t col, row;  /* its corner in the room, in tiles */
+    /* Only in the new game's box; see dialog.h. */
+    bool modern;
+    bool sold, rang;    /* he bought it; the sound of a gift was heard */
+    uint8_t page;
 } Box;
+
+/* A text's signs: tiles of the scene, or TEXT_LINE for a new line. Returns how many. A text can have
+ * another one in it. */
+enum { TEXT_MOST = 255, TEXT_LINE = 0xFE };
+int box_text(const Rom *rom, uint8_t number, uint8_t out[TEXT_MOST]);
 
 void box_open(Box *box, BoxKind kind, uint8_t text, uint8_t goods);
 

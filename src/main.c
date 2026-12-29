@@ -165,6 +165,7 @@ int main(int argc, char **argv) {
         }
         if (input_lost() && game.mode == MODE_PLAY) held_up = true;
         const uint8_t buttons = input_take();
+        game.whip_button = input_whip_button();
         if (held_up) {
             held_up = !(buttons & (uint8_t)~held);
             game.held = buttons; /* the button that goes on does nothing else */

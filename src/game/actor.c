@@ -378,6 +378,7 @@ static void meet(Game *g, const Rom *rom, const Actor *a) {
         break;
     default: box_open(&g->box, BOX_TALK, a->says, 0); break;
     }
+    g->box.who = a->type;
 }
 
 static void touch(Game *g, const Rom *rom, Actor *a) {
@@ -397,6 +398,7 @@ static void touch(Game *g, const Rom *rom, Actor *a) {
         game_sound(g, SOUND_FOUND);
         box_open(&g->box, BOX_TALK, a->health, 0);
         g->box.at_once = true;
+        g->box.who = a->type;
         g->near_someone = 1;
         actor_remove(a);
         return;
