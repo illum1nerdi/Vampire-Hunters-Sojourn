@@ -2,4 +2,5 @@
  *
  *   CHANGE(ID, "name", GROUP, "what it does")
  *
- * With all of them off it must play like the original. None yet. */
+ * GROUP is the player's option that it belongs to: GRAPHICS, MUSIC or GAMEPLAY. The rules ask
+ * change_on(game, CHANGE_ID). With all of them off it must play like the original. None yet. */

@@ -14,3 +14,14 @@ typedef struct {
 
 /* Takes an image with its 16-byte header. False if it is no release we know; the error then says why. */
 bool rom_load(Rom *rom, const uint8_t *image, size_t size, const char **error);
+
+/* Bank 7 is always there from C000 on; the others are at 8000 to BFFF. */
+enum { FIXED_BANK = 7 };
+
+/* A byte or little-endian word at an address of the original's. Below 8000 is no ROM: 0. */
+uint8_t rom_byte(const Rom *rom, int bank, unsigned address);
+unsigned rom_word(const Rom *rom, int bank, unsigned address);
+
+/* Where this release has what the USA release has at an address. Only for addresses written in
+ * our code; those read from the ROM are right already. */
+unsigned rom_place(const Rom *rom, unsigned usa);

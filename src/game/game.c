@@ -1,0 +1,212 @@
+#include "game.h"
+
+#include <string.h>
+
+#include "simon.h"
+
+enum { LOAD_STEPS = 32, DARK_STEPS = 3, WAIT_STEPS = 61, START_HEALTH = 48, START_HEARTS = 50, START_LIVES = 3 };
+enum { FROM_RIGHT = 0x80, LEFT_OF_FIRST = 0xFF };
+
+TileClass game_tile(const Game *g, const Rom *rom, int x, int y) {
+    enum { TOP = 13 }; /* the view starts so many lines down in the picture */
+    y = (uint8_t)y;
+    if (y < TOP) return TILE_AIR;
+    return world_class(rom, &g->room, (g->view_x + (uint8_t)x) / 8 % (g->room.width * SCREEN_COLS), (g->view_y + y - TOP) / 8);
+}
+
+static int section_number(const Game *g) { return g->section & 0x7F; }
+
+/* The new section's room is lower or higher by what the area's list says. */
+static void read_drop(Game *g, const Rom *rom) {
+    if (g->section & FROM_RIGHT) g->drop = (int8_t)-world_drop(rom, g->record, section_number(g));
+    else g->drop = (int8_t)world_drop(rom, g->record, g->section - 1);
+}
+
+/* To the first section of an area, or the last one when he comes from the right. */
+static void first_section(Game *g, const Rom *rom) {
+    g->record = world_area(rom, g->kind, g->area);
+    g->section = g->section & FROM_RIGHT ? world_last_section(rom, g->record) | FROM_RIGHT : 0;
+}
+
+static void load_room(Game *g, const Rom *rom) {
+    g->record = world_area(rom, g->kind, g->area);
+    g->room = world_room(rom, g->kind, g->record, section_number(g));
+}
+
+/* Another kind of area takes one more step. */
+static void leave_kind(Game *g) {
+    g->room.branch = 0;
+    g->mode = MODE_AREA;
+}
+
+/* An exit of three bytes. False if it leads to another kind of area. */
+static bool take_exit(Game *g, const Rom *rom, unsigned at) {
+    const uint8_t what = rom_byte(rom, 2, at), one = rom_byte(rom, 2, at + 1), two = rom_byte(rom, 2, at + 2);
+    switch (what) {
+    case 0xFF:
+    case 0xFC:
+        g->kind = one;
+        g->area = two;
+        if (what == 0xFC) g->drop = 1;
+        g->drop_turns = what == 0xFF && g->section & FROM_RIGHT;
+        leave_kind(g);
+        return false;
+    case 0xFB:
+        g->area = one;
+        g->section = two;
+        g->record = world_area(rom, g->kind, g->area);
+        return true;
+    case 0xFA:
+        g->area = two;
+        first_section(g, rom);
+        g->drop = 1;
+        return true;
+    default:
+        g->area = two;
+        first_section(g, rom);
+        if (g->section & FROM_RIGHT) read_drop(g, rom);
+        return true;
+    }
+}
+
+/* Some rooms lead elsewhere from their lower screens. True if he takes that way. */
+static bool take_branch(Game *g, const Rom *rom, bool *stays) {
+    const bool to_right = !(g->section & FROM_RIGHT);
+    if (!g->room.branch || to_right != (g->room.branch == 0xFE) || g->view_y < SCREEN_HEIGHT) return false;
+    const int left = (to_right ? g->section - 1 : g->section + 1) & 0x7F; /* the section he left */
+    g->drop = -1;
+    *stays = world_section_byte(rom, g->record, left, 2) != 0xFF;
+    if (*stays) {
+        g->area = world_section_byte(rom, g->record, left, 4);
+        first_section(g, rom);
+        g->drop = -1;
+        return true;
+    }
+    const int area = world_section_byte(rom, g->record, left, 4);
+    g->kind = world_section_byte(rom, g->record, left, 3);
+    g->area = (uint8_t)area;
+    g->drop_turns = false;
+    leave_kind(g);
+    return true;
+}
+
+/* False if the area is of another kind, and there is more to do. */
+static bool find_section(Game *g, const Rom *rom) {
+    enum { LEFT_EXIT = 3, RIGHT_EXIT = 6 };
+    bool stays = true;
+    g->record = world_area(rom, g->kind, g->area);
+    read_drop(g, rom);
+    if (take_branch(g, rom, &stays)) {
+        if (!stays) return false;
+    } else if (g->section == LEFT_OF_FIRST) {
+        if (!take_exit(g, rom, g->record + LEFT_EXIT)) return false;
+    }
+    while (section_number(g) > world_last_section(rom, g->record))
+        if (!take_exit(g, rom, g->record + RIGHT_EXIT)) return false;
+    load_room(g, rom);
+    return true;
+}
+
+static void start_loading(Game *g) {
+    g->mode = MODE_LOAD;
+    g->mode_wait = LOAD_STEPS;
+}
+
+/* Puts him and the view at the side where he comes in. */
+static void come_in(Game *g) {
+    enum { SCREENS_MOST = 4, AT_LEFT = 0x10, AT_RIGHT = 0xE9 };
+    const bool from_right = g->section & FROM_RIGHT;
+    const unsigned down = (uint8_t)(g->view_y / SCREEN_HEIGHT + g->drop);
+    g->view_x = (uint16_t)(from_right ? (g->room.width - 1) * SCREEN_WIDTH : 0);
+    g->view_y = (uint16_t)(g->view_y % SCREEN_HEIGHT + (down < SCREENS_MOST ? down : 0) * SCREEN_HEIGHT);
+    g->simon.x = from_right ? AT_RIGHT : AT_LEFT;
+    g->simon.right = !from_right;
+    start_loading(g);
+}
+
+static void to_next_section(Game *g, const Rom *rom) {
+    /* One place that the original sends elsewhere. */
+    if (g->kind == KIND_WOODS && g->area == 6 && g->section == 1) g->area = 7;
+    if (find_section(g, rom)) come_in(g);
+}
+
+static void to_next_area(Game *g, const Rom *rom) {
+    first_section(g, rom);
+    if (g->section & FROM_RIGHT && g->drop_turns) read_drop(g, rom);
+    load_room(g, rom);
+    come_in(g);
+}
+
+static void back_to_life(Game *g) {
+    const Checkpoint *back = &g->back;
+    g->view_x = back->view_x;
+    g->view_y = back->view_y;
+    g->simon.x = back->x;
+    g->simon.y = back->y;
+    g->kind = back->kind;
+    g->area = back->area;
+    g->section = back->section;
+    g->dying = 0;
+    g->whip_move.out = false;
+    g->whip_move.part[0].figure = g->whip_move.part[1].figure = 0;
+    g->simon.x_part = g->simon.y_part = 0;
+    g->simon.speed_y = 0;
+    g->simon.figure = g->simon.blink = 0;
+    g->simon.state = g->simon.before = SIMON_STANDS;
+    g->simon.jumping = false;
+    g->place_on_ground = true;
+    g->health = g->health_most;
+    g->mode = MODE_WAIT;
+    g->mode_wait = WAIT_STEPS;
+}
+
+void game_start(Game *g, const Rom *rom) {
+    const uint64_t changes = g->changes;
+    memset(g, 0, sizeof *g);
+    g->changes = changes;
+    g->health = g->health_most = START_HEALTH;
+    g->hearts = START_HEARTS;
+    g->lives = START_LIVES;
+    g->simon.x = 0x80;
+    g->simon.y = 0xBD;
+    load_room(g, rom);
+    start_loading(g);
+}
+
+void game_enter(Game *g, int kind, int area, int section) {
+    g->kind = (uint8_t)kind;
+    g->area = (uint8_t)area;
+    g->section = (uint8_t)section;
+    g->mode = MODE_SECTION;
+}
+
+void game_step(Game *g, const Rom *rom, uint8_t buttons) {
+    g->pressed = buttons & (uint8_t)~g->held;
+    g->held = buttons;
+    g->clock++;
+    if (g->dark) g->dark--;
+    switch (g->mode) {
+    case MODE_PLAY:
+        simon_step(g, rom);
+        whip_step(g, rom);
+        break;
+    case MODE_SECTION: to_next_section(g, rom); break;
+    case MODE_AREA: to_next_area(g, rom); break;
+    case MODE_LOAD:
+        if (--g->mode_wait) break;
+        if (g->place_on_ground) simon_to_ground(g, rom);
+        g->place_on_ground = false;
+        g->mode = MODE_PLAY;
+        g->dark = DARK_STEPS + 1;
+        break;
+    case MODE_WAIT:
+        if (--g->mode_wait) break;
+        load_room(g, rom);
+        start_loading(g);
+        break;
+    case MODE_DEAD:
+        if (--g->lives) back_to_life(g);
+        else game_start(g, rom); /* the original asks first */
+        break;
+    }
+}

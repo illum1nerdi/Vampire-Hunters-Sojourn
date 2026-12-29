@@ -40,3 +40,19 @@ bool rom_load(Rom *rom, const uint8_t *image, size_t size, const char **error) {
     *error = "This is not the USA or European release of Castlevania II: Simon's Quest, or it was changed.";
     return false;
 }
+
+uint8_t rom_byte(const Rom *rom, int bank, unsigned address) {
+    address &= 0xFFFF;
+    if (address < 0x8000) return 0;
+    return rom->prg[(address >= 0xC000 ? FIXED_BANK : bank) * 0x4000 + (address & 0x3FFF)];
+}
+
+unsigned rom_word(const Rom *rom, int bank, unsigned address) {
+    return rom_byte(rom, bank, address) | (unsigned)rom_byte(rom, bank, address + 1) << 8;
+}
+
+unsigned rom_place(const Rom *rom, unsigned usa) {
+    /* The European release leaves something out of bank 7, and all behind it moves up. */
+    enum { LEFT_OUT = 0xCA60, SHORTER = 0x4D };
+    return rom->pal && usa >= LEFT_OUT ? usa - SHORTER : usa;
+}
