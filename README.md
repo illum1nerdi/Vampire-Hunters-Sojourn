@@ -1,5 +1,7 @@
 # Vampire Hunter's Sojourn
 
+<p align="center"><img src="assets/road.png" alt="Vampire Hunter's Sojourn: a hunter with a torch looks up at a ruined castle before the moon" width="640"></p>
+
 A rebuild of the NES game *Castlevania II: Simon's Quest* for PC, Mac, Linux and Android, with better
 graphics and sound in the style of the NES's last years, and a list of fixes. It is at its very start.
 
