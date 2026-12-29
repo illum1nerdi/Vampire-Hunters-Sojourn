@@ -18,6 +18,9 @@ void actor_move(Actor *actor); /* by its speeds; it may be gone after that */
 void actor_snap(const Game *game, Actor *actor); /* up onto the tile's edge */
 void actor_set_motion(Actor *actor, const Rom *rom, uint8_t row);
 void actor_remove(Actor *actor);
+
+/* It stays with the scene when the view moves; it may be gone after that. */
+void actor_follow_view(Actor *actor, int dx, int dy);
 Actor *actor_free(Game *game); /* a place for a new one, or NULL */
 
 /* Both are false in every other step, in which the original doesn't look. */

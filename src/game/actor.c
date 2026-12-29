@@ -171,7 +171,7 @@ static bool settle_y(Actor *a, bool over, uint8_t high) {
 }
 
 /* The view moved, so everyone moves the other way in it. */
-static void follow_view(Actor *a, int dx, int dy) {
+void actor_follow_view(Actor *a, int dx, int dy) {
     enum { HIGH = 0x10 };
     if (a->state & STATE_NEW) {
         a->state &= (uint8_t)~STATE_NEW;
@@ -216,6 +216,7 @@ void actor_move(Actor *a) {
 
 void actors_clear(Game *g) {
     for (int i = 0; i < ACTORS; i++) actor_remove(&g->actors[i]);
+    for (int i = 0; i < THROWN; i++) actor_remove(&g->thrown[i]);
 }
 
 static void read_list(Game *g, const Rom *rom) {
@@ -344,14 +345,15 @@ static void meet(Game *g, const Rom *rom, const Actor *a) {
 }
 
 static void touch(Game *g, const Rom *rom, Actor *a) {
-    enum { SMALL_HEART = 0x8B, HALF_HEART, BIG_HEART, SAFE = 0x40, DAMAGES = 0x8BB7, LEVELS = 0x8BF1 };
+    enum { SMALL_HEART = 0x8B, HALF_HEART, BIG_HEART, SAFE = 0x40, FIRST_PART = 8, DAMAGES = 0x8BB7, LEVELS = 0x8BF1 };
     if (a->state & STATE_NO_TOUCH) return;
     if (a->state & STATE_TALKS) {
         meet(g, rom, a);
         return;
     }
-    if (a->state & STATE_ITEM && (a->type == ACTOR_FIND || a->type == ACTOR_BOOK)) {
+    if (a->state & STATE_ITEM && (a->type == ACTOR_FIND || a->type == ACTOR_BOOK || a->type == ACTOR_ORB)) {
         if (a->type == ACTOR_FIND) g->weapons |= HAS_FLAME;
+        if (a->type == ACTOR_ORB) g->relics |= (uint8_t)(1 << ((a->health & 15) - FIRST_PART));
         game_sound(g, SOUND_FOUND);
         box_open(&g->box, BOX_TALK, a->health, 0);
         g->box.at_once = true;
@@ -372,7 +374,7 @@ static void touch(Game *g, const Rom *rom, Actor *a) {
         a->speed_x = (int16_t)-a->speed_x;
         return;
     }
-    if (g->safe) return;
+    if (g->safe || g->laurel_for) return;
     const unsigned level = rom_word(rom, BANK, LEVELS + g->level * 2u);
     simon_hurt(g, rom_byte(rom, BANK, level + (unsigned)half_byte(rom, BANK, DAMAGES, a->type)));
     g->safe = SAFE;
@@ -395,9 +397,9 @@ static void touch_simon(Game *g, const Rom *rom) {
     }
 }
 
-static void slay(Game *g, Actor *a) {
+static void slay(Game *g, Actor *a, bool by_whip) {
     game_sound(g, SOUND_SLAIN);
-    if (a->state & STATE_SHOT) {
+    if (by_whip && a->state & STATE_SHOT) {
         actor_remove(a);
         return;
     }
@@ -423,7 +425,7 @@ static void whip_hits(Game *g, const Rom *rom) {
         if (!a->health) return;
         const bool dead = a->health <= force;
         a->health = (uint8_t)(a->health - force);
-        if (dead) slay(g, a);
+        if (dead) slay(g, a, true);
         else {
             game_sound(g, SOUND_HIT);
             a->hurt = HURT;
@@ -432,7 +434,53 @@ static void whip_hits(Game *g, const Rom *rom) {
     }
 }
 
+/* The stake is for the orb. */
+static void break_orb(Game *g, Actor *orb) {
+    orb->step = orb->blink = 1;
+    game_sound(g, SOUND_STOP);
+    game_sound(g, SOUND_ORB);
+    g->mode = MODE_SHAKES;
+    g->mode_wait = SHAKES_FOR;
+}
+
+static void weapons_hit(Game *g, const Rom *rom) {
+    enum { BY_WHIP = 0x8BE2, BY_WEAPON = 0x8BE7, SMALL = 4, HURT = 0x20 };
+    for (int i = 0; i < THROWN; i++) {
+        Actor *one = &g->thrown[i];
+        if (!one->type || one->away) continue;
+        const bool as_whip = one->type == WEAPON_SILVER_KNIFE || one->type == WEAPON_GOLDEN_KNIFE || one->type == WEAPON_DIAMOND || one->type == WEAPON_SACRED_FLAME;
+        uint8_t force = rom_byte(rom, BANK, as_whip ? BY_WHIP + g->whip : BY_WEAPON + one->type);
+        if (as_whip && one->type != WEAPON_GOLDEN_KNIFE) force /= 2;
+        for (int j = 0; j < ACTORS; j++) {
+            Actor *a = &g->actors[j];
+            if (!a->type || a->type == ACTOR_SLAIN || a->type == ACTOR_LEFT || a->hurt) continue;
+            if (a->type != ACTOR_ORB && (a->away || a->state & (STATE_NO_TOUCH | STATE_TALKS | STATE_SHOT))) continue;
+            const Size size = size_of(rom, a);
+            if (!within(distance(one->x, a->x), size.wide, SMALL)) continue;
+            if ((int8_t)(distance(one->y, (uint8_t)(a->y + size.down)) - size.tall - SMALL) > 0) continue;
+            if (one->type == WEAPON_OAK_STAKE) {
+                if (a->type != ACTOR_ORB) return;
+                actor_remove(one);
+                break_orb(g, a);
+                return;
+            }
+            if (a->state & STATE_ITEM) continue;
+            if (one->type == WEAPON_GOLDEN_KNIFE && !one->count) one->count++;
+            if (!a->health) continue;
+            const bool dead = a->health <= force;
+            a->health = (uint8_t)(a->health - force);
+            if (dead) slay(g, a, false);
+            else {
+                game_sound(g, SOUND_HIT);
+                a->hurt = HURT;
+            }
+            return;
+        }
+    }
+}
+
 void actors_touch(Game *g, const Rom *rom) {
+    weapons_hit(g, rom);
     touch_simon(g, rom);
     whip_hits(g, rom);
 }
@@ -443,7 +491,7 @@ void actors_step(Game *g, const Rom *rom, int view_dx, int view_dy) {
     for (g->acting = 0; g->acting < ACTORS; g->acting++) {
         Actor *a = &g->actors[g->acting];
         if (!a->type || a->type & 0x80) continue;
-        follow_view(a, view_dx, view_dy);
+        actor_follow_view(a, view_dx, view_dy);
         if (!a->type || a->away & (AWAY_Y | AWAY_LOW)) continue;
         if (a->hurt) {
             a->hurt--;

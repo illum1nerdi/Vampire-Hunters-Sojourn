@@ -70,9 +70,11 @@ typedef enum {
     MODE_LEVEL,   /* he reached a new level */
     MODE_TALK,    /* someone speaks to him, or sells him something */
     MODE_DOOR,    /* into a house, or out of it */
+    MODE_SHAKES,  /* the orb broke */
     MODE_STATUS,  /* the box in which he chooses a weapon and a relic */
     MODE_PAUSE    /* only that all stands still */
 } Mode;
+enum { SHAKES_FOR = 0x80 };
 
 /* When the next room is there, its music starts, unless it plays already. */
 enum { MUSIC_BY_PLACE, MUSIC_AT_THE_DOOR, MUSIC_STAYS = 0xFF };
@@ -125,6 +127,7 @@ typedef struct Game {
     uint8_t music, music_due;
 
     Actor actors[ACTORS];
+    Actor thrown[THROWN]; /* his weapons; the type is a Weapon */
     uint8_t acting;     /* whose turn it is */
     uint16_t who;       /* the room's list of them in the ROM */
     uint16_t last_view_x, last_view_y; /* where the view was before the last step */
@@ -132,6 +135,8 @@ typedef struct Game {
     int8_t moved_x, moved_y; /* how the view moved, as they see it */
     bool who_at_once;   /* all in the view come, not only those at its edge */
     uint8_t safe;       /* steps until he can be hurt again */
+    uint8_t laurel_for; /* and by laurels, in every other step */
+    bool over_pit;      /* in the room's last row */
     bool shield_up;     /* it is before him */
     uint8_t level;      /* 0 to 6 */
     uint16_t experience;

@@ -3,11 +3,11 @@
  *
  * usage: sim ROM [BANK ADDRESS VALUE]... < steps > log       changes bytes of the ROM, all in hexadecimal
  *        sim --known      prints the types of enemies the game has
- * Each step in is 23 bytes: the buttons, the original's clock, its random number, and 1 to
+ * Each step in is 24 bytes: the buttons, the original's clock, its random number, and 1 to
  * go to the place of the next three: kind, area and section, or 2 to go in by its door. Then his whip, the relic in
  * use, and with a new place the time: 1 at night, hour, minute, his level, his
  * experience in two bytes, his hearts, relics, other things and health. The last one is the
- * clock of the original's sound after the step: it stands still while the console is behind. After it, for the new place, his weapons, laurels and garlic. */
+ * clock of the original's sound after the step: it stands still while the console is behind. After it, for the new place, his weapons, laurels, garlic and the weapon in use. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,7 +35,7 @@ int main(int argc, char **argv) {
     uint8_t asked[64];
     unsigned asked_count = 0, steps = 0;
     const char *error = NULL;
-    uint8_t in[23];
+    uint8_t in[24];
 #ifdef _WIN32
     _setmode(_fileno(stdin), _O_BINARY);
     _setmode(_fileno(stdout), _O_BINARY);
@@ -80,6 +80,7 @@ int main(int argc, char **argv) {
             game.weapons = in[20];
             game.laurels = in[21];
             game.garlic = in[22];
+            game.weapon = in[23];
             game.experience = (uint16_t)(in[13] | in[14] << 8);
         }
         game.clock = in[1] - 1u;
@@ -97,7 +98,7 @@ int main(int argc, char **argv) {
             asked_count = 0;
         }
         render_game(&game, &rom, &picture);
-        uint8_t out[320] = { 0 }, *at = out;
+        uint8_t out[384] = { 0 }, *at = out;
         const Simon *s = &game.simon;
         put(&at, game.mode, 1), put(&at, game.dark, 1), put(&at, game.dying, 1);
         put(&at, game.kind, 1), put(&at, game.area, 1), put(&at, game.section, 1);
@@ -112,14 +113,14 @@ int main(int argc, char **argv) {
         put(&at, game.laurels, 1), put(&at, game.garlic, 1), put(&at, game.weapons, 1), put(&at, game.relics, 1), put(&at, game.things, 1);
         put(&at, game.whip, 1);
         for (int i = 0; i < SOUND_CHANNELS; i++) put(&at, sound.voice[i].id, 1);
-        put(&at, game.weapon, 1), put(&at, game.relic, 1), put(&at, game.in_weapons, 1);
+        put(&at, game.weapon, 1), put(&at, game.relic, 1), put(&at, game.in_weapons, 1), put(&at, game.room.broken_count, 1);
         at = out + 64;
-        for (int i = 0; i < ACTORS; i++) {
-            const Actor *a = &game.actors[i];
+        for (int i = 0; i < ACTORS + THROWN; i++) {
+            const Actor *a = i < ACTORS ? &game.actors[i] : &game.thrown[i - ACTORS];
             put(&at, a->type, 1), put(&at, a->place, 1), put(&at, a->state, 1), put(&at, a->away, 1);
             put(&at, a->x, 1), put(&at, a->x_part, 1), put(&at, a->y, 1), put(&at, a->y_part, 1);
             put(&at, a->speed_x, 2), put(&at, a->speed_y, 2), put(&at, a->right, 1), put(&at, a->figure, 1);
-            put(&at, a->blink, 1), put(&at, a->health, 1), put(&at, a->hurt, 1), put(&at, a->step, 1);
+            put(&at, a->blink, 1), put(&at, i < ACTORS ? a->health : a->count, 1), put(&at, a->hurt, 1), put(&at, a->step, 1);
         }
         fwrite(out, 1, sizeof out, stdout);
         fwrite(picture.dot, 1, sizeof picture.dot, stdout);

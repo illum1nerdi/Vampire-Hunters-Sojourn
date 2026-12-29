@@ -15,9 +15,10 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
   the roads on both sides of it, by day and by night. The enemies of those roads are there, hurt him,
   can be slain and leave hearts, and he reaches new levels. The people of the towns talk, the doors of
   their houses open by day, and merchants sell what they do in the original. The first mansion is open,
-  with its enemies, moving blocks, spikes and hidden books. All of it has the original's music and
-  sounds. Of all he can get, only the whips work yet. On the original's pause screen he can choose a weapon
-  and a relic, but he can't throw anything yet. `src/game/changes.def` lists every way in which it differs from the
+  with its enemies, moving blocks, spikes and hidden books, and the orb with Dracula's rib. On the original's
+  pause screen he chooses a weapon and a relic. He throws every weapon there is, uses laurels and garlic,
+  and breaks blocks with holy water or the nail. All of it has the original's music and sounds.
+  `src/game/changes.def` lists every way in which it differs from the
   original, each with its own switch.
   `src/game/looks.c` shades the enemies in two more looks, True colors and Darker, worked out from your
   ROM while the game runs.
@@ -51,6 +52,7 @@ holds the original's code, so don't share it.
 | Jump | X, K or Space | the lower button (A on an Xbox controller) |
 | Enter a house or mansion | Up, before its door; houses open by day | the same |
 | Whip, talk, answer | Z or J | the left button (X on an Xbox controller) |
+| Throw the chosen weapon | Up and whip | the same |
 | Choose a weapon and a relic | Enter | Start |
 | Pause | Backspace | Select or Back |
 
@@ -65,10 +67,11 @@ screen and Escape quits. Options: a ROM file, `--original` (starts with all chan
 python tests/compare.py build/play.exe build/sim.exe "game-data/your ROM.zip" --walks 11 --steps 2000
 ```
 
-It presses the same random buttons in both and compares Simon, his whip and things, the enemies and people, the text boxes, the time, the
+It presses the same random buttons in both and compares Simon, his whip, weapons and things, the enemies and people, the text boxes, the time, the
 view and the picture at every step, with all changes off. The original's random numbers are fed to the
 new game. Enemies that the new game doesn't have yet are kept away from the original
-(`src/game/enemies.c` says which it has). `--pauses` puts in pauses, and gives him things to choose. `--trade` lets him stay near people to talk and
+(`src/game/enemies.c` says which it has). `--pauses` puts in pauses, gives him things
+to choose and lets him throw them; `--weapon N` and `--relic N` say which he starts with. `--trade` lets him stay near people to talk and
 buy, and `--who AE:04` puts someone else in place of the first one there: a type and a number from the
 original's lists, here the merchant with the dagger. The steps have to be the same. These differences between the
 pictures are known:
@@ -79,6 +82,8 @@ pictures are known:
 - The original leaves out sprites when there are more than eight on a line, and changes in each picture
   which of two that overlap is in front. The new game shows all, always in the same order. The check
   finds these places dot by dot, and says how many pictures had them.
+- While the scene shakes, the original shows two columns of the scene's other end at the right edge.
+  The check counts those pictures as different.
 - The swamp's flash starts and stops one picture earlier in the original. The check leaves those
   pictures out, and the first two or three of each text box.
 

@@ -3,7 +3,7 @@
 #include "motion.h"
 #include "rom.h"
 
-enum { ACTORS = 12 };
+enum { ACTORS = 12, THROWN = 3 };
 
 /* The original's numbers. The rooms' lists in the ROM have these. */
 typedef enum {
@@ -16,6 +16,7 @@ typedef enum {
     ACTOR_ZOMBIE = 0x17,
     ACTOR_SPIDER = 0x1F,
     ACTOR_BLOCK = 0x21, ACTOR_LEDGE, /* they move, and he can stand on them */
+    ACTOR_ORB = 0x25,               /* with a part of Dracula in it */
     ACTOR_FIND = 0x26, ACTOR_BOOK,   /* hidden, both */
     /* People. In the lists they have bit 7 set as well. */
     ACTOR_SIGN = 0x24, /* or a place that tells something */
@@ -73,7 +74,7 @@ void actors_arrive(struct Game *game, const Rom *rom);
 /* Moves them. The view moved by so many dots in this step. */
 void actors_step(struct Game *game, const Rom *rom, int view_dx, int view_dy);
 
-/* Who touches Simon, and whom the whip hits. */
+/* Who touches Simon, and whom the whip and the weapons hit. */
 void actors_touch(struct Game *game, const Rom *rom);
 
 /* Three drops fly up at a place. */

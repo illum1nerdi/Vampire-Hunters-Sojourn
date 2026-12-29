@@ -7,12 +7,19 @@ enum { SCREEN_ROWS = 28, SCREEN_COLS = 32, SCREEN_WIDTH = 256, SCREEN_HEIGHT = 2
 
 enum { KIND_TOWN, KIND_MANSION, KIND_WOODS, KIND_MARSH, KIND_LATER_WOODS, KIND_CASTLE };
 
+enum { BROKEN_MOST = 10 };
+
 /* Where a room's parts are in the ROM. */
 typedef struct {
     uint8_t width, height; /* in screens */
     uint8_t branch;        /* 0, or the kind of way up or down it has, as in the ROM */
     uint16_t screens, stairs, blocks, solids;
+    struct { uint8_t col, row; } broken[BROKEN_MOST]; /* blocks of two by two tiles that are gone; counted in blocks */
+    uint8_t broken_count;
 } Room;
+
+/* Breaks the block at a tile. The original forgets it when the room is loaded again. */
+void world_break(Room *room, int col, int row);
 
 /* What is at a place, as the original tells tiles apart. A swamp is a door in a town. */
 typedef enum { TILE_AIR, TILE_SOLID, TILE_SOLID_TOO, TILE_SWAMP } TileClass;

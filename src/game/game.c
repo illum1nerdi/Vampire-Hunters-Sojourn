@@ -4,6 +4,7 @@
 
 #include "clock.h"
 #include "simon.h"
+#include "weapons.h"
 
 enum { LOAD_STEPS = 32, DARK_STEPS = 3, WAIT_STEPS = 61, START_HEALTH = 48, START_HEARTS = 50, START_LIVES = 3, START_HOUR = 12 };
 enum { FROM_RIGHT = 0x80, LEFT_OF_FIRST = 0xFF };
@@ -321,9 +322,11 @@ static void play(Game *g, const Rom *rom) {
     const bool was_dying = g->dying;
     simon_step(g, rom);
     if (g->mode == MODE_PLAY) load_columns(g, false);
-    whip_step(g, rom);
     /* In the very step in which he dies, the original moves them as in the step before. */
     if (was_dying || !g->dying) g->moved_x = (int8_t)(x - g->view_x), g->moved_y = (int8_t)(y - g->view_y);
+    whip_step(g, rom);
+    weapons_step(g, rom);
+    whip_breaks(g, rom);
     if (g->moved_x || g->moved_y || g->who_at_once) actors_arrive(g, rom);
     actors_step(g, rom, g->moved_x, g->moved_y);
     actors_touch(g, rom);
@@ -357,8 +360,8 @@ void game_step(Game *g, const Rom *rom, uint8_t buttons) {
     g->held = buttons;
     g->sound_count = 0;
     g->clock++;
+    if (pauses(g, rom)) return; /* not before the dark is over */
     if (g->dark) g->dark--;
-    if (pauses(g, rom)) return;
     switch (g->mode) {
     case MODE_PLAY:
         play(g, rom);
@@ -392,6 +395,10 @@ void game_step(Game *g, const Rom *rom, uint8_t buttons) {
         game_sound(g, SOUND_STOP);
         if (--g->lives) back_to_life(g);
         else game_start(g, rom); /* the original asks first */
+        break;
+    case MODE_SHAKES:
+        if (g->mode_wait) g->mode_wait--;
+        else g->mode = MODE_PLAY;
         break;
     case MODE_STATUS: case MODE_PAUSE: break; /* see pauses */
     }

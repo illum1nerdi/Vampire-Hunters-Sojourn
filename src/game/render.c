@@ -79,6 +79,10 @@ static void draw_actors(const Game *g, const Rom *rom, Tiles tiles, const uint8_
         const Actor *a = &g->actors[i];
         if (a->type && !a->away) draw_enemy(g, rom, tiles, colors, a, out);
     }
+    for (int i = THROWN - 1; i >= 0; i--) {
+        const Actor *a = &g->thrown[i];
+        if (a->type && !a->away) picture_figure(out, rom, tiles, colors, a->figure, a->right, a->blink, a->x, a->y);
+    }
     for (int i = 1; i >= 0; i--) {
         const WhipMove *w = &g->whip_move;
         if (w->out && !w->part[i].aside) picture_figure(out, rom, tiles, colors, w->part[i].figure, w->right, w->blink, w->part[i].x, w->part[i].y);
@@ -88,7 +92,7 @@ static void draw_actors(const Game *g, const Rom *rom, Tiles tiles, const uint8_
 
 static bool seen(const Game *g) {
     switch (g->mode) {
-    case MODE_PLAY: case MODE_TEXT: case MODE_FADES: case MODE_BRIGHTENS: case MODE_LEVEL: case MODE_TALK: case MODE_STATUS: case MODE_PAUSE: return !g->dark;
+    case MODE_PLAY: case MODE_TEXT: case MODE_FADES: case MODE_BRIGHTENS: case MODE_LEVEL: case MODE_TALK: case MODE_SHAKES: case MODE_STATUS: case MODE_PAUSE: return !g->dark;
     default: return false;
     }
 }
@@ -106,9 +110,9 @@ void render_game(const Game *g, const Rom *rom, Picture *out) {
         for (int i = 1; i < 16; i += 4) colors[i] = FLASH_COLOR;
     if (fades(g)) clock_fade(g, colors);
     /* When play stops while he runs, the original's scene stays one step behind. */
-    const bool stops = g->mode != MODE_PLAY;
+    const bool stops = g->mode != MODE_PLAY && g->mode != MODE_SHAKES;
     const int view_x = stops ? g->last_view_x : g->view_x, view_y = stops ? g->last_view_y : g->view_y;
-    draw_scene(g, rom, tiles, colors, view_x, view_y, out);
+    draw_scene(g, rom, tiles, colors, view_x + (g->mode == MODE_SHAKES && g->mode_wait < SHAKES_FOR ? g->clock % 2 * 2 : 0), view_y, out);
     if (g->mode == MODE_TEXT || ((g->mode == MODE_TALK || g->mode == MODE_STATUS) && g->box.hides)) {
         box_draw(g, rom, tiles, colors, view_x, view_y, out);
         if (g->mode == MODE_TEXT) return;
@@ -120,5 +124,5 @@ void render_game(const Game *g, const Rom *rom, Picture *out) {
     if (change_on(g, CHANGE_HUD)) {
         const HudState hud = { g->health, g->health_most, g->hearts, g->weapon, g->weapon == WEAPON_LAURELS ? g->laurels : g->garlic, g->clock };
         hud_draw(rom, &hud, out->dot[0], VIEW_W);
-    } else render_life_bar(g, rom, tiles, colors, out);
+    } else if (g->mode != MODE_SHAKES) render_life_bar(g, rom, tiles, colors, out); /* the original forgets it then */
 }

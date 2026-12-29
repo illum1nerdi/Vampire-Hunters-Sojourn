@@ -669,6 +669,21 @@ static void spider(Game *g, const Rom *rom, Actor *a) {
 }
 
 /* A book, or something else to find, in a wall. The eye shows it, and so does what breaks the wall. */
+/* It blinks where it is until the stake breaks it, and then it is the part of Dracula. */
+static void orb(const Game *g, Actor *a) {
+    enum { ORB = 0x3B, PART = 0xA1, BROKEN = 1 };
+    if (!a->state) {
+        a->state = STATE_NO_TOUCH | STATE_ITEM;
+        a->figure = ORB;
+        return;
+    }
+    if (a->step == BROKEN) {
+        a->state = STATE_ITEM;
+        a->figure = PART;
+    }
+    if (a->step <= BROKEN) a->blink = g->clock & 3;
+}
+
 static void find(Game *g, const Rom *rom, Actor *a) {
     enum { OPEN = 1, BOOK = 0x3B, OTHER = 0x20 };
     if (!a->state) {
@@ -721,7 +736,7 @@ bool enemy_known(uint8_t type) {
     case ACTOR_RAVEN: case ACTOR_LEECH: case ACTOR_SKELETON: case ACTOR_FISHMAN: case ACTOR_LIZARD: case ACTOR_WOLF:
     case ACTOR_WEREWOLF: case ACTOR_GHOUL: case ACTOR_ZOMBIE: case ACTOR_BOG:
     case ACTOR_BLOCK: case ACTOR_LEDGE: case ACTOR_THIN_BLOCK:
-    case ACTOR_KNIGHT: case ACTOR_BONE_THROWER: case ACTOR_GARGOYLE: case ACTOR_SPIDER: case ACTOR_FIND: case ACTOR_BOOK: return true;
+    case ACTOR_KNIGHT: case ACTOR_BONE_THROWER: case ACTOR_GARGOYLE: case ACTOR_SPIDER: case ACTOR_ORB: case ACTOR_FIND: case ACTOR_BOOK: return true;
     default: return false;
     }
 }
@@ -754,6 +769,7 @@ void enemy_step(Game *g, const Rom *rom, Actor *a) {
     case ACTOR_BONE_THROWER: bone_thrower(g, rom, a); break;
     case ACTOR_GARGOYLE: gargoyle(g, rom, a); break;
     case ACTOR_SPIDER: spider(g, rom, a); break;
+    case ACTOR_ORB: orb(g, a); break;
     case ACTOR_FIND: case ACTOR_BOOK: find(g, rom, a); break;
     }
 }

@@ -43,12 +43,20 @@ Room world_room(const Rom *rom, int kind, unsigned area, int section) {
     return room;
 }
 
+void world_break(Room *room, int col, int row) {
+    if (room->broken_count == BROKEN_MOST) return;
+    room->broken[room->broken_count].col = (uint8_t)(col / 2);
+    room->broken[room->broken_count++].row = (uint8_t)(row / 2);
+}
+
 uint8_t world_tile(const Rom *rom, const Room *room, int col, int row, int *palette) {
     const int screen = row / SCREEN_ROWS * room->width + col / SCREEN_COLS;
     const int in_col = col % SCREEN_COLS, in_row = row % SCREEN_ROWS;
     const unsigned blocks = word_at(rom, room->screens + (unsigned)screen * 2);
     const uint8_t block = byte_at(rom, blocks + (unsigned)(in_row / 4 * 8 + in_col / 4));
     if (palette) *palette = rom_byte(rom, BANK_BLOCKS, room->blocks + block + 1u) >> ((in_row & 2) * 2 + (in_col & 2)) & 3;
+    for (int i = 0; i < room->broken_count; i++)
+        if (room->broken[i].col == col / 2 && room->broken[i].row == row / 2) return 0;
     const unsigned tiles = room->blocks + rom_byte(rom, BANK_BLOCKS, room->blocks);
     return rom_byte(rom, BANK_BLOCKS, tiles + block * 16u + (unsigned)((in_row & 3) * 4 + (in_col & 3)));
 }
