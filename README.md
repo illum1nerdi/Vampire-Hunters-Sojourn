@@ -26,8 +26,8 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
   `src/game/changes.def` lists every way in which it differs from the
   original, each with its own switch.
   `src/game/looks.c` shades the enemies in two more looks, True colors and Darker, worked out from your
-  ROM while the game runs.
-- `tests/`: checks that play the new game beside the original, and checks of the HUD, the enemies' looks and the sound.
+  ROM while the game runs. `src/game/people.c` does the same for Simon, the people and most of his weapons.
+- `tests/`: checks that play the new game beside the original, and checks of the HUD, the enemies' looks, Simon's and the people's shading, and the sound.
 
 ## Building
 
@@ -140,6 +140,7 @@ an outline changes, a color isn't the look's, or the result isn't the approved o
 
 ```sh
 build/looks_check.exe "game-data/your ROM.zip"
+build/people_check.exe "game-data/your ROM.zip"
 ```
 
 ## Legal

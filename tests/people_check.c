@@ -1,0 +1,94 @@
+/* Checks the shading of Simon, the people and his weapons: outlines stay, nobody needs more than two palettes,
+ * all others and what flashes are left to the original's drawing, and the painting is the approved one, by a
+ * checksum of all of it.
+ *
+ * usage: people_check ROM [FILE]     writes every figure of the first town and the river: figure, blink, place, then its picture */
+#include <stdio.h>
+#include <string.h>
+
+#include "game/people.h"
+#include "platform/romfile.h"
+
+enum { X = 128, Y = 120, NOTHING = 0xFF, KNIFE = 0xAD, RIVER = 6 };
+/* Of all that is added up below, as it was when it matched the approved mockups. */
+static const uint32_t APPROVED = 0x6614EE81;
+
+static Rom rom;
+static int bad;
+
+static void check(bool good, const char *what, int kind, int area, int figure, int blink) {
+    if (!good && bad++ < 10) printf("BAD: %s (kind %d, area %d, figure %02X, blink %d)\n", what, kind, area, figure, blink);
+}
+
+static bool same_outline(const Picture *a, const Picture *b) {
+    for (int i = 0; i < VIEW_W * VIEW_H; i++)
+        if ((a->dot[i / VIEW_W][i % VIEW_W] == NOTHING) != (b->dot[i / VIEW_W][i % VIEW_W] == NOTHING)) return false;
+    return true;
+}
+
+/* Simon's two palettes, or the first and the one for brown. */
+static bool two_palettes(const Picture *p) {
+    static const uint8_t WITH[2][6] = { { 0x0F, 0x16, 0x20, 0x06, 0x00, 0x10 }, { 0x0F, 0x16, 0x20, 0x07, 0x17, 0x10 } };
+    bool fits[2] = { true, true };
+    for (int i = 0; i < VIEW_W * VIEW_H; i++) {
+        const uint8_t dot = p->dot[i / VIEW_W][i % VIEW_W];
+        if (dot == NOTHING) continue;
+        for (int w = 0; w < 2; w++)
+            if (!memchr(WITH[w], dot, 6)) fits[w] = false;
+    }
+    return fits[0] || fits[1];
+}
+
+int main(int argc, char **argv) {
+    static const uint8_t AREAS[KIND_CASTLE + 1] = { 24, 11, 10, 5, 4, 1 };
+    static Picture before, after, turned;
+    const char *error = NULL;
+    if (!romfile_find(&rom, argc > 1 ? argv[1] : NULL, &error)) return printf("%s\n", error ? error : "no ROM found"), 2;
+    FILE *file = argc > 2 ? fopen(argv[2], "wb") : NULL;
+    uint32_t sum = 2166136261u;
+    int painted = 0;
+    for (int kind = 0; kind <= KIND_CASTLE; kind++)
+        for (int area = kind == KIND_MANSION ? 6 : 0; area < AREAS[kind]; area++)
+            for (int night = 0; night < 2; night++) {
+                const Tiles tiles = world_tiles(&rom, kind, area);
+                uint8_t colors[32];
+                world_colors(&rom, kind, area, 0, night, colors);
+                for (int figure = 0; figure < 256; figure++)
+                    for (int blink = 0; blink < 4; blink++) {
+                        picture_clear(&after, NOTHING);
+                        const bool drawn = people_figure(&after, &rom, tiles, (uint8_t)figure, false, blink, X, Y);
+                        check(drawn == (people_has((uint8_t)figure) && (!blink || (figure == KNIFE && blink == 1))), "wrongly drawn or left out", kind, area, figure, blink);
+                        if (!drawn) continue;
+                        painted++;
+                        picture_clear(&before, NOTHING);
+                        picture_figure(&before, &rom, tiles, colors, (uint8_t)figure, false, blink, X, Y);
+                        check(same_outline(&before, &after), "another outline", kind, area, figure, blink);
+                        check(two_palettes(&after), "more than two palettes", kind, area, figure, blink);
+                        for (const uint8_t *p = after.dot[0], *end = p + sizeof after; p < end; p++) sum = (sum ^ *p) * 16777619u;
+                        picture_clear(&turned, NOTHING);
+                        people_figure(&turned, &rom, tiles, (uint8_t)figure, true, blink, X, Y);
+                        bool mirror = true;
+                        for (int y = 0; y < VIEW_H; y++)
+                            for (int x = 0; x < VIEW_W; x++) mirror &= after.dot[y][x] == turned.dot[y][VIEW_W - 1 - x];
+                        check(mirror, "not the same when it turns", kind, area, figure, blink);
+                        if (file && !night && ((kind == KIND_TOWN && !area) || (kind == KIND_WOODS && area == RIVER))) {
+                            const uint8_t head[4] = { (uint8_t)figure, (uint8_t)blink, (uint8_t)kind, (uint8_t)area };
+                            fwrite(head, 1, sizeof head, file);
+                            for (int y = Y - 64; y < Y + 64; y++) fwrite(after.dot[y] + X - 64, 1, 128, file);
+                        }
+                        /* At every edge it must wrap as the original does. */
+                        for (int edge = 0; edge < 4; edge++) {
+                            const int x = edge == 0 ? 3 : edge == 1 ? 250 : X, y = edge == 2 ? 4 : edge == 3 ? 236 : Y;
+                            picture_clear(&before, NOTHING);
+                            picture_clear(&turned, NOTHING);
+                            picture_figure(&before, &rom, tiles, colors, (uint8_t)figure, edge & 1, blink, x, y);
+                            people_figure(&turned, &rom, tiles, (uint8_t)figure, edge & 1, blink, x, y);
+                            check(same_outline(&before, &turned), "another outline at the edge", kind, area, figure, blink);
+                        }
+                    }
+            }
+    if (file) fclose(file);
+    if (sum != APPROVED) printf("BAD: the painting is not the approved one: %08X\n", (unsigned)sum), bad++;
+    printf("%d figures painted, checksum %08X, %d bad\n", painted, (unsigned)sum, bad);
+    return bad > 0;
+}

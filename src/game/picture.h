@@ -24,6 +24,8 @@ void picture_sprite(Picture *picture, Tiles tiles, const uint8_t colors[32], uin
 enum { FIGURE_MOST = 64 };
 typedef struct { uint8_t number, flags, x, y; } FigurePart;
 int figure_parts(const Rom *rom, uint8_t figure, int blink, FigurePart out[FIGURE_MOST]);
+/* Which of its palette's colors a dot of the sprite has, 0 to 3; 0 is see-through. */
+int picture_sprite_dot(Tiles tiles, FigurePart part, int x, int y);
 /* The same sprite in the view, for a figure at x, y. */
 FigurePart figure_part_at(FigurePart part, bool right, int x, int y);
 

@@ -384,14 +384,6 @@ static void paint(const Figure *f, const Recipe *usual, uint8_t *out) {
 typedef struct { Tiles tiles; uint8_t figure, blink, look; bool used; uint8_t left, top; uint8_t dot[SIZE]; } Painted;
 enum { KEPT = 96 };
 
-/* The original's colors of one sprite, 0 to 3. */
-static int sprite_dot(Tiles tiles, FigurePart part, int x, int y) {
-    const uint8_t *tile = (part.number & 1 ? tiles.sprites : tiles.scene) + (part.number & 0xFE) * 16;
-    const int row = part.flags & 0x80 ? 15 - y : y, bit = part.flags & 0x40 ? x : 7 - x;
-    tile += (row & 8) * 2 + (row & 7);
-    return (tile[0] >> bit & 1) | (tile[8] >> bit & 1) << 1;
-}
-
 /* NULL if it is too large. */
 static const Painted *painted(Tiles tiles, const Enemy *enemy, uint8_t figure, uint8_t blink, Look look, const FigurePart *part, int parts) {
     static Painted kept[KEPT];
@@ -412,7 +404,7 @@ static const Painted *painted(Tiles tiles, const Enemy *enemy, uint8_t figure, u
     for (int i = parts - 1; i >= 0; i--)
         for (int y = 0; y < 16; y++)
             for (int x = 0; x < 8; x++) {
-                const int c = sprite_dot(tiles, part[i], x, y);
+                const int c = picture_sprite_dot(tiles, part[i], x, y);
                 if (c) f.dot[((int8_t)part[i].y - top + y + 1) * WIDE + (int8_t)part[i].x - left + x + 1] = (uint8_t)(c + (part[i].flags & 3) * 4);
             }
     Painted *k = &kept[next];
@@ -451,7 +443,7 @@ void look_figure(Picture *out, const Rom *rom, Tiles tiles, const uint8_t colors
         for (int row = 0; row < 16 && at.y + 1 + row < VIEW_H; row++)
             for (int col = 0; col < 8 && at.x + col < VIEW_W; col++) {
                 const int in = right ? 7 - col : col;
-                if (sprite_dot(tiles, part[i], in, row)) out->dot[at.y + 1 + row][at.x + col] = mine[from[row * WIDE + in]];
+                if (picture_sprite_dot(tiles, part[i], in, row)) out->dot[at.y + 1 + row][at.x + col] = mine[from[row * WIDE + in]];
             }
     }
 }

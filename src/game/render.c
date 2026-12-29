@@ -5,6 +5,7 @@
 #include "clock.h"
 #include "hud.h"
 #include "looks.h"
+#include "people.h"
 
 /* The scene starts so many lines down, and goes on above and below as far as the room has
  * something there. At the top of a room those lines are black. The original has bits of other rows
@@ -46,20 +47,28 @@ void render_life_bar(const Game *g, const Rom *rom, Tiles tiles, const uint8_t c
     }
 }
 
-/* The looks are made for a place's full colors, so while those fade, the enemies are drawn in full
+typedef struct { uint8_t figure, blink; bool right; int x, y; } Shown;
+
+/* Enemies in their look; Simon, the people and his weapons with their shading if that is on. */
+static void draw_look(const Game *g, const Rom *rom, Tiles tiles, const uint8_t colors[32], Shown s, Look look, Picture *out) {
+    const Place place = { g->kind, g->area, g->section & 0x7F, g->night };
+    if (change_on(g, CHANGE_PEOPLE) && people_figure(out, rom, tiles, s.figure, s.right, s.blink, s.x, s.y)) return;
+    look_figure(out, rom, tiles, colors, place, look, s.figure, s.right, s.blink, s.x, s.y);
+}
+
+/* The looks are made for a place's full colors, so while those fade, the figures are drawn in full
  * and their dots darkened after. */
-static void draw_enemy(const Game *g, const Rom *rom, Tiles tiles, const uint8_t colors[32], const Actor *a, Picture *out) {
+static void draw_figure(const Game *g, const Rom *rom, Tiles tiles, const uint8_t colors[32], Shown s, Look look, Picture *out) {
     enum { NOTHING = 0xFF };
     static Picture alone;
-    const Place place = { g->kind, g->area, g->section & 0x7F, g->night };
-    if (!g->enemy_look || !fades(g)) {
-        look_figure(out, rom, tiles, colors, place, (Look)g->enemy_look, a->figure, a->right, a->blink, a->x, a->y);
+    if (!fades(g) || (!look && !change_on(g, CHANGE_PEOPLE))) {
+        draw_look(g, rom, tiles, colors, s, look, out);
         return;
     }
     uint8_t full[32];
-    world_colors(rom, place.kind, place.area, place.section, place.night, full);
+    world_colors(rom, g->kind, g->area, g->section & 0x7F, g->night, full);
     picture_clear(&alone, NOTHING);
-    look_figure(&alone, rom, tiles, full, place, (Look)g->enemy_look, a->figure, a->right, a->blink, a->x, a->y);
+    draw_look(g, rom, tiles, full, s, look, &alone);
     for (int y = 0; y < VIEW_H; y++)
         for (int x = 0; x < VIEW_W; x++)
             if (alone.dot[y][x] != NOTHING) out->dot[y][x] = clock_darker(g, alone.dot[y][x]);
@@ -77,15 +86,15 @@ static void draw_actors(const Game *g, const Rom *rom, Tiles tiles, const uint8_
     if (lines) memcpy(scene, out->dot[bog], (size_t)lines * VIEW_W);
     for (int i = ACTORS - 1; i >= 0; i--) {
         const Actor *a = &g->actors[i];
-        if (a->type && !a->away) draw_enemy(g, rom, tiles, colors, a, out);
+        if (a->type && !a->away) draw_figure(g, rom, tiles, colors, (Shown){ a->figure, a->blink, a->right, a->x, a->y }, (Look)g->enemy_look, out);
     }
     for (int i = THROWN - 1; i >= 0; i--) {
         const Actor *a = &g->thrown[i];
-        if (a->type && !a->away) picture_figure(out, rom, tiles, colors, a->figure, a->right, a->blink, a->x, a->y);
+        if (a->type && !a->away) draw_figure(g, rom, tiles, colors, (Shown){ a->figure, a->blink, a->right, a->x, a->y }, LOOK_ORIGINAL, out);
     }
     for (int i = 1; i >= 0; i--) {
         const WhipMove *w = &g->whip_move;
-        if (w->out && !w->part[i].aside) picture_figure(out, rom, tiles, colors, w->part[i].figure, w->right, w->blink, w->part[i].x, w->part[i].y);
+        if (w->out && !w->part[i].aside) draw_figure(g, rom, tiles, colors, (Shown){ w->part[i].figure, w->blink, w->right, w->part[i].x, w->part[i].y }, LOOK_ORIGINAL, out);
     }
     if (lines) memcpy(out->dot[bog], scene, (size_t)lines * VIEW_W);
 }
@@ -126,7 +135,7 @@ void render_game(const Game *g, const Rom *rom, Picture *out) {
         if (g->mode == MODE_TEXT) return;
     } else {
         draw_actors(g, rom, tiles, colors, out);
-        picture_figure(out, rom, tiles, colors, g->simon.figure, g->simon.right, g->simon.blink, g->simon.x, g->simon.y);
+        draw_figure(g, rom, tiles, colors, (Shown){ g->simon.figure, g->simon.blink, g->simon.right, g->simon.x, g->simon.y }, LOOK_ORIGINAL, out);
     }
     if (fades(g)) return;
     if (g->front.part == FRONT_WON) return; /* Dracula is slain */

@@ -53,6 +53,13 @@ int figure_parts(const Rom *rom, uint8_t figure, int blink, FigurePart out[FIGUR
     return count;
 }
 
+int picture_sprite_dot(Tiles tiles, FigurePart part, int x, int y) {
+    const uint8_t *tile = (part.number & 1 ? tiles.sprites : tiles.scene) + (part.number & 0xFE) * 16;
+    const int row = part.flags & 0x80 ? 15 - y : y, bit = part.flags & 0x40 ? x : 7 - x;
+    tile += (row & 8) * 2 + (row & 7);
+    return (tile[0] >> bit & 1) | (tile[8] >> bit & 1) << 1;
+}
+
 FigurePart figure_part_at(FigurePart part, bool right, int x, int y) {
     if (right) {
         part.flags ^= 0x40;
