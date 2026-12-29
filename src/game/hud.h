@@ -7,7 +7,7 @@
 
 #include "rom.h"
 
-enum { HUD_W = 134, HUD_H = 33 }; /* the most it ever covers */
+enum { HUD_W = 130, HUD_H = 31 }; /* the most it ever covers */
 
 typedef struct {
     int health, max_health; /* max_health is 48 to 96, by level */
@@ -17,7 +17,7 @@ typedef struct {
     unsigned clock;         /* one more each picture; the bar blinks when health is low */
 } HudState;
 
-/* Draws over a finished picture of NES color numbers, one byte a dot, with pitch bytes a row. The digits come from the ROM. */
+/* Draws over a finished picture of NES color numbers, one byte a dot, with pitch bytes a row. The digits and the weapon come from the ROM. */
 void hud_draw(const Rom *rom, const HudState *state, uint8_t *picture, int pitch);
 
 /* At the top right: a window with the sun or the moon on its way over the roofs, and the day in letters.
@@ -30,5 +30,5 @@ typedef struct {
 } Sky;
 void hud_draw_sky(const Rom *rom, const Sky *sky, uint8_t *picture, int pitch);
 
-/* One weapon's picture, 16 by 16 dots on black. All of it has to be inside. color: NULL for the HUD's own. */
+/* The picture of a weapon that merchants sell, 16 by 16 dots on black. All of it has to be inside. */
 void hud_item(uint8_t *picture, int pitch, int weapon, const uint8_t color[3], int x, int y);

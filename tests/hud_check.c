@@ -30,8 +30,8 @@ static int digits(uint8_t from[H][W]) {
     int n = 0;
     for (int d = 0; d < 5; d++) {
         bool drawn = false;
-        for (int y = 25; y < 33; y++)
-            for (int x = 0; x < 8; x++) drawn |= from[y][41 + d * 8 + x] == 0x37 || from[y][41 + d * 8 + x] == 0x17;
+        for (int y = 23; y < 31; y++)
+            for (int x = 0; x < 8; x++) drawn |= from[y][37 + d * 8 + x] == 0x37 || from[y][37 + d * 8 + x] == 0x17;
         n += drawn;
     }
     return n;
@@ -55,7 +55,7 @@ int main(int argc, char **argv) {
                 check(!out, "it draws outside its corner", &s);
                 check(!wrong, "not a color number", &s);
                 int full = 0;
-                while (picture[14][30 + full] == 0x16) full++;
+                while (picture[12][26 + full] == 0x16) full++;
                 check(full == health, "the bar shows another health", &s);
                 s.clock = 16;
                 draw(other, &s);
