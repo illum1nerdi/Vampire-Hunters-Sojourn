@@ -17,11 +17,23 @@ typedef struct { uint8_t from; const char *to; double lift; } Tone;
 enum { TONES = 6 };
 /* whole: how much the light on the whole figure counts beside that on each part, 0 for a half.
  * ink: what black lines inside it turn into where the light is over ink_from. */
-typedef struct { Tone tone[TONES]; double whole; char ink; double ink_from; } Recipe;
+typedef struct { Tone tone[TONES]; double whole; char ink; double ink_from; bool dracula; } Recipe;
 /* A second recipe without tones is the same as the first. */
 typedef struct { uint8_t figure[8]; Recipe look[2]; } Enemy;
 
 static const Enemy ENEMIES[] = {
+    /* dracula: silver with red eyes, the same in both looks */
+    { { 0x33, 0x34 },
+      { { .tone = { { 13, "C", 0 }, { 14, "W", 0 }, { 15, "c", 0 } }, .dracula = true },
+        { .whole = 0 } } },
+    /* what he throws */
+    { { 0x7A, 0x7B, 0x7C, 0x7D },
+      { { .tone = { { 1, "k", 0 }, { 2, "R", 0 }, { 3, "W", 0 } } },
+        { .whole = 0 } } },
+    /* the ball he comes from */
+    { { 0xE8 },
+      { { .tone = { { 1, "k", 0 }, { 2, "R", 0 }, { 3, "W", 0 }, { 5, "R", 0 }, { 6, "W", 0 }, { 7, "R", 0 } } },
+        { .whole = 0 } } },
     /* carmilla's mask */
     { { 0xCA },
       { { .tone = { { 13, "ccCC", -0.03 }, { 14, "QW", 0.3 }, { 15, "kkc", -0.12 } }, .whole = 0.8 },
@@ -174,14 +186,17 @@ static const Enemy ENEMIES[] = {
     { { 0x29 },
       { { .tone = { { 5, "R", 0 }, { 6, "W", 0 }, { 7, "r", 0 } } },
         { .whole = 0 } } },
+    /* dracula's end */
+    { { 0xE9, 0xEA, 0xEB, 0xEC },
+      { { .tone = { { 5, "R", 0 }, { 6, "W", 0 }, { 7, "r", 0 } } },
+        { .whole = 0 } } },
     /* flash of the slain */
     { { 0x78, 0x79, 0xD3, 0xD4, 0xD5, 0xD6 },
       { { .tone = { { 5, "R", 0 }, { 6, "W", 0 }, { 7, "r", 0 } } },
         { .whole = 0 } } },
 };
 
-/* The shades for the main color of an area's palette. Dracula's, 05, isn't chosen yet, so his castle
- * keeps the original's colors. */
+/* The shades for the main color of an area's palette. Dracula's castle has its own. */
 typedef struct { uint8_t main, shade[2][3]; } Ramp;
 static const Ramp RAMPS[] = {
     { 0x00, { { 0x00, 0x10, 0x20 }, { 0x0F, 0x00, 0x10 } } }, { 0x03, { { 0x03, 0x10, 0x20 }, { 0x0F, 0x03, 0x10 } } },
@@ -223,13 +238,21 @@ bool look_colors(const uint8_t colors[32], Place place, Look look, uint8_t out[1
     static const uint8_t SHARED[8] = { 0, 0x0F, 0x16, 0x20, 0, 0x06, 0x00, 0x10 }, PEOPLE[3] = { 0x07, 0x17, 0x10 }, PALE[2][3] = { { 0x04, 0x10, 0x20 }, { 0x0F, 0x00, 0x10 } };
     memcpy(out, colors + 16, 16);
     if (look != LOOK_TRUE && look != LOOK_DARK) return true;
-    const uint8_t first_main = colors[16 + RAMP] & 0x3F, second_main = colors[16 + RAMP_2] & 0x3F;
-    const uint8_t *first = shades(first_main, look), *second = shades(second_main, look);
-    if (!first || !second) return false;
-    /* One mansion has the same color twice. */
-    if (first_main == 0x14 && second_main == 0x14) second = PALE[look - LOOK_TRUE];
     memcpy(out, SHARED, sizeof SHARED);
     out[8] = out[12] = 0;
+    if (place.kind == KIND_CASTLE) {
+        memcpy(out + RAMP, SHARED + 1, 3);
+        memcpy(out + RAMP_2, PALE[1], 3);
+        return true;
+    }
+    const uint8_t first_main = colors[16 + RAMP] & 0x3F, second_main = colors[16 + RAMP_2] & 0x3F;
+    const uint8_t *first = shades(first_main, look), *second = shades(second_main, look);
+    if (!first || !second) {
+        memcpy(out, colors + 16, 16);
+        return false;
+    }
+    /* One mansion has the same color twice. */
+    if (first_main == 0x14 && second_main == 0x14) second = PALE[look - LOOK_TRUE];
     memcpy(out + RAMP, has_people(place) ? PEOPLE : first, 3);
     memcpy(out + RAMP_2, has_people(place) ? first : second, 3);
     return true;
@@ -339,6 +362,32 @@ static void shade(const Figure *f, const Tone *tone, const bool *in, const bool 
     EACH_DOT(f, i) if (in[i]) out[i] = (uint8_t)code(tone->to[step[i]]);
 }
 
+/* Light on Dracula from the right: on his shoulder, his chest and the edge of his cloak, with folds
+ * in the black below. x counts from the left of his narrow figure; the other one has 8 dots more on
+ * each side. */
+static void light_dracula(const Figure *f, uint8_t *out) {
+    static const struct { int top, bottom, from, to, bow; } FOLDS[] = { { 29, 31, 52, 86, 2 }, { 34, 33, 56, 80, 1 }, { 22, 21, 60, 88, 0 } };
+    enum { NARROW = 48, GREY = 13, BLACK = 15 };
+    EACH_DOT(f, i) {
+        const int x = i % WIDE - 1 - (f->w - NARROW) / 2, y = i / WIDE - 1;
+        if (f->dot[i] == GREY) {
+            const bool chest = y >= 22 && y < 43 && x >= 24 && x < 36 && x + y / 3 >= 36;
+            const bool shoulder = y < 20 && x > 32 && !f->dot[i - WIDE];
+            const bool edge = y > 44 && x > 24 && !f->dot[i + 1];
+            if (chest || shoulder || edge) out[i] = (uint8_t)code('Q');
+        }
+        if (f->dot[i] != BLACK) continue;
+        if ((y == 13 && (x == 21 || x == 22)) || (y == 12 && x == 22)) out[i] = (uint8_t)code('R'); /* his eyes */
+        bool deep = true;
+        for (int j = 0; j < AROUND; j++) deep &= f->dot[i + NEXT[j]] == BLACK;
+        for (size_t j = 0; deep && j < sizeof FOLDS / sizeof *FOLDS; j++) {
+            if (y < FOLDS[j].from || y >= FOLDS[j].to) continue;
+            const double down = (double)(y - FOLDS[j].from) / (FOLDS[j].to - FOLDS[j].from);
+            if (x == (int)nearbyint(FOLDS[j].top + (FOLDS[j].bottom - FOLDS[j].top) * down + FOLDS[j].bow * sin(down * 3.14159265358979323846))) out[i] = (uint8_t)code('C');
+        }
+    }
+}
+
 static void paint(const Figure *f, const Recipe *usual, uint8_t *out) {
     static bool all[SIZE], dark[SIZE], body[SIZE], in[16][SIZE];
     static double whole[SIZE], inner[SIZE], own[SIZE], lit[SIZE], part[SIZE];
@@ -375,6 +424,7 @@ static void paint(const Figure *f, const Recipe *usual, uint8_t *out) {
     EACH_DOT(f, i) lit[i] = share * whole[i] + (1 - share) * (.5 * own[i] + .5 * (body[i] ? inner[i] : own[i]));
     for (int c = 1; c < 16; c++)
         if (here[c]) shade(f, &tone[c], in[c], dark, lit, out);
+    if (recipe.dracula && known) light_dracula(f, out);
     if (!recipe.ink) return;
     EACH_DOT(f, i)
         if (dark[i] && out[i] == BLACK_CODE && lit[i] > recipe.ink_from && count(all, i, AROUND) == AROUND && count(body, i, SIDES) >= 2) out[i] = (uint8_t)code(recipe.ink);

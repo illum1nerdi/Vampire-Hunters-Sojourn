@@ -10,7 +10,7 @@
 
 enum { X = 128, Y = 120 };
 /* Of all that is added up below, as it was when it matched the approved mockups. */
-static const uint32_t APPROVED = 0xDEB9BD6F;
+static const uint32_t APPROVED = 0xCE4551B0;
 
 static Rom rom;
 static int bad;
@@ -25,15 +25,14 @@ static void add(const void *data, size_t size) {
 }
 
 int main(int argc, char **argv) {
-    static const uint8_t AREAS[KIND_CASTLE] = { 24, 11, 10, 5, 4 };
+    static const uint8_t AREAS[KIND_CASTLE + 1] = { 24, 11, 10, 5, 4, 1 };
     static uint8_t seen_colors[256][33];
     static Picture before, after, turned;
     const char *error = NULL;
     if (!romfile_find(&rom, argc > 1 ? argv[1] : NULL, &error)) return printf("%s\n", error ? error : "no ROM found"), 2;
     FILE *file = argc > 2 ? fopen(argv[2], "wb") : NULL;
     int palettes = 0, painted = 0;
-    /* The castle is left out: it has only Dracula, who has no other look yet. */
-    for (int kind = 0; kind < KIND_CASTLE; kind++)
+    for (int kind = 0; kind <= KIND_CASTLE; kind++)
         for (int area = kind == KIND_MANSION ? 6 : 0; area < AREAS[kind]; area++) {
             const int last = world_last_section(&rom, world_area(&rom, kind, area));
             for (int night = 0; night < 2; night++)
