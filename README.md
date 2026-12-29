@@ -28,7 +28,7 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
   original, each with its own switch.
   `src/game/looks.c` shades the enemies in two more looks, True colors and Darker, worked out from your
   ROM while the game runs. `src/game/people.c` does the same for Simon, the people and most of his weapons.
-- `tests/`: checks that play the new game beside the original, and checks of the HUD, the talk and shop box, the enemies' looks, the CRT's signal, Simon's and the people's shading, and the sound.
+- `tests/`: checks that play the new game beside the original, and checks of the HUD, the talk and shop box, the journal's clues, the enemies' looks, the CRT's signal, Simon's and the people's shading, and the sound.
 
 ## Building
 
@@ -167,6 +167,13 @@ switches on and off, and checks that nobody moves meanwhile:
 
 ```sh
 build/dialog_check.exe "game-data/your ROM.zip"
+```
+
+Clues that he hears or reads are noted by subject in `src/game/journal.c`. Its check looks up in the ROM that each is
+said where the note says so; with `list` at the end it prints them all:
+
+```sh
+build/journal_check.exe "game-data/your ROM.zip"
 ```
 
 ## Legal

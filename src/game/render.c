@@ -139,6 +139,7 @@ void render_game(const Game *g, const Rom *rom, Picture *out) {
         draw_figure(g, rom, tiles, colors, (Shown){ g->simon.figure, g->simon.blink, g->simon.right, g->simon.x, g->simon.y }, LOOK_ORIGINAL, out);
     }
     if (change_on(g, CHANGE_BOX) && g->mode == MODE_PLAY && g->near_someone && !g->box.at_once) dialog_draw_hint(g, rom, tiles, out);
+    if (g->mode == MODE_PLAY && g->clue_shows) dialog_draw_clue(rom, tiles, out);
     if (g->mode == MODE_TALK && g->box.modern) dialog_draw(g, rom, tiles, view_x & 7, (view_y - TOP) & 7, out);
     if (fades(g)) return;
     if (g->front.part == FRONT_WON) return; /* Dracula is slain */

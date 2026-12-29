@@ -317,6 +317,7 @@ static void start_over(Game *g) {
     Game new = { 0 };
     new.changes = g->changes;
     new.enemy_look = g->enemy_look;
+    new.text_wait = g->text_wait;
     new.held = g->held;
     new.held_before = g->held_before;
     new.pressed = g->pressed;
@@ -449,11 +450,13 @@ static void through_door(Game *g, const Rom *rom) {
 }
 
 static void play(Game *g, const Rom *rom) {
+    if (g->clue_shows) g->clue_shows--;
     if (g->near_someone) {
         if (g->pressed & BUTTON_WHIP || g->box.at_once) {
             g->near_someone = 0;
             g->mode = MODE_TALK;
             g->box.modern = change_on(g, CHANGE_BOX);
+            journal_hear(g, g->box.text);
             return;
         }
         g->near_someone--;

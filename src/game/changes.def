@@ -9,5 +9,6 @@ CHANGE(HUD, "hud", GRAPHICS, "A gold medallion with the sub weapon, a level life
 CHANGE(PEOPLE, "people", GRAPHICS, "Simon, the people and his weapons have shadows in steps of their own colors. The original colors each part evenly.")
 CHANGE(CRT, "crt", ITSELF, "The picture of a CRT television (F10).")
 CHANGE(BOX, "box", GRAPHICS, "People and merchants speak in a wide blue box with a name, at three times the pace, and stay in sight. It says what a thing does and what it costs. The original's narrow box hides everyone.")
+CHANGE(JOURNAL, "journal", GAMEPLAY, "What people and hidden books say about the way is noted by subject, to read again in the menu. The original leaves it to his memory.")
 CHANGE(WHIPS, "whips", GAMEPLAY, "Merchants don't sell him a whip that is worse than his own. The original does, and takes the better one away.")
 CHANGE(OWNED, "owned", GAMEPLAY, "Merchants don't sell him what he has already. The original does, for the full price.")

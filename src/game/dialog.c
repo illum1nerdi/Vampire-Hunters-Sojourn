@@ -76,6 +76,21 @@ static int signs_on_page(const Lines *l, int page) {
     return signs;
 }
 
+void dialog_words(const Rom *rom, uint8_t number, char *out, size_t size) {
+    static const char SIGNS[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.',-!?:";
+    const Lines l = lines_of_text(rom, number);
+    size_t at = 0;
+    for (int i = 0; i < l.count; i++) {
+        if (i && at + 1 < size) out[at++] = ' ';
+        for (int col = 0; col < l.length[i] && at + 1 < size; col++) {
+            const char *c = SIGNS;
+            while (*c && sign_of(*c) != l.sign[i][col]) c++;
+            out[at++] = *c ? *c : ' ';
+        }
+    }
+    out[at] = 0;
+}
+
 /* ---- each step ---- */
 
 static void ring(Game *g) {
@@ -120,10 +135,10 @@ static void speak(Game *g, const Rom *rom) {
     const bool last = (b->page + 1) * LINES >= l.count;
     if (g->pressed & BUTTON_JUMP) shut(g);
     else if (b->signs < all) {
-        if (g->pressed & BUTTON_WHIP) b->signs = (uint8_t)all;
+        if (g->pressed & BUTTON_WHIP || g->text_wait == TEXT_AT_ONCE) b->signs = (uint8_t)all;
         else if (b->wait) b->wait--;
         else {
-            b->wait = 1;
+            b->wait = g->text_wait ? g->text_wait : 1;
             if (b->signs++ % SOUND_EVERY == 0) game_sound(g, SOUND_SIGN);
         }
         if (b->signs >= all && last) ring(g);
@@ -159,8 +174,8 @@ static void put_lines(const Sheet *s, const Lines *l, int first, int signs, int 
 
 static bool shows(const Game *g) { return (g->clock >> 4) % 3 < 2; }
 
-static const char *name_of(const Game *g) {
-    switch (g->box.who) {
+const char *dialog_name(int kind, uint8_t who) {
+    switch (who) {
     case ACTOR_WOMAN: return "WOMAN";
     case ACTOR_ELDER: return "OLD MAN";
     case ACTOR_SITTER: return "OLD WOMAN";
@@ -168,7 +183,7 @@ static const char *name_of(const Game *g) {
     case ACTOR_FOLLOWER: case ACTOR_WALKER: return "TOWNSMAN";
     case ACTOR_PRIEST: return "PRIEST";
     case ACTOR_MERCHANT: return "MERCHANT";
-    case ACTOR_GIVER: return g->kind == KIND_TOWN ? "VILLAGER" : "STRANGER";
+    case ACTOR_GIVER: return kind == KIND_TOWN ? "VILLAGER" : "STRANGER";
     case ACTOR_HERMIT: return "STRANGER";
     case ACTOR_FERRYMAN: return "FERRYMAN";
     case ACTOR_SIGN: return "SIGN";
@@ -176,6 +191,8 @@ static const char *name_of(const Game *g) {
     default: return NULL;
     }
 }
+
+static const char *name_of(const Game *g) { return dialog_name(g->kind, g->box.who); }
 
 /* ---- the shop ---- */
 
@@ -192,7 +209,7 @@ typedef struct { const char *name, *about; uint8_t weapon, color[3]; } Ware;
 static const Ware WARES[] = {
     [SOLD_LAURELS] = { "2 LAURELS", "NOTHING CAN HURT YOU FOR A SHORT TIME.", WEAPON_LAURELS, { GRAY, WHITE, PALE } },
     [SOLD_GARLIC] = { "2 GARLICS", "LAY IT IN A GRAVEYARD TO CALL A STRANGER.", WEAPON_GARLIC, { GRAY, PALE, DARK_RED } },
-    [SOLD_HOLY_WATER] = { "HOLY WATER", "BURNS ON THE GROUND. BREAKS FALSE FLOORS.", WEAPON_HOLY_WATER, { RED, WHITE, RED } },
+    [SOLD_HOLY_WATER] = { "HOLY WATER", "SHATTERS WHERE IT LANDS. BREAKS FALSE FLOORS.", WEAPON_HOLY_WATER, { RED, WHITE, RED } },
     [SOLD_DAGGER] = { "DAGGER", "A KNIFE TO THROW. THROWS COST NOTHING.", WEAPON_DAGGER, { GRAY, PALE, DARK_RED } },
     [SOLD_STAKE] = { "OAK STAKE", "THROW IT AT THE ORB IN A MANSION. GOOD ONCE.", WEAPON_OAK_STAKE, { GRAY, PALE, DARK_RED } },
     [SOLD_CRYSTAL] = { "WHITE CRYSTAL", "HOLD IT TO SEE WHAT IS HIDDEN.", 0, { PALE, GRAY, DARK_RED } },
@@ -289,6 +306,22 @@ void dialog_draw(const Game *g, const Rom *rom, Tiles tiles, int left, int top, 
     if (b->signs >= signs_on_page(&l, b->page) && shows(g)) put_button(&s, g->whip_button, MORE_X, MORE_Y);
 }
 
+static void put_edged(const Sheet *s, const char *text, int x) {
+    for (int j = -1; j <= 1; j++)
+        for (int i = -1; i <= 1; i++) put_text(s, text, x + i, j, BLACK);
+    put_text(s, text, x, 0, WHITE);
+}
+
+void dialog_draw_clue(const Rom *rom, Tiles tiles, Picture *out) {
+    enum { LETTERS = 12, W = LETTERS + 8 * 8, LOW = 220 };
+    static const char *const BOOK[8] = { "111111..", "1222221.", "1233321.", "1222221.", "1233321.", "1222221.", "1111111.", ".122221." };
+    static const uint8_t colors[4] = { DARK_RED, PALE, GRAY, BLACK };
+    const Sheet s = { rom, tiles, (VIEW_W - W) / 2, LOW, out, FRAME };
+    put_fill(out, s.x - 1, s.y - 1, 9, 10, BLACK);
+    put_art(&s, BOOK, 8, 0, 0, colors);
+    put_edged(&s, "NEW CLUE", LETTERS);
+}
+
 void dialog_draw_hint(const Game *g, const Rom *rom, Tiles tiles, Picture *out) {
     enum { OVER = 34, LETTERS = 12 };
     const char *what = g->box.who == ACTOR_MERCHANT ? "TRADE" : g->box.who == ACTOR_SIGN ? "READ" : "TALK";
@@ -300,7 +333,5 @@ void dialog_draw_hint(const Game *g, const Rom *rom, Tiles tiles, Picture *out) 
     const Sheet s = { rom, tiles, x, y, out, FRAME };
     put_fill(out, x - 1, y - 1, 10, 10, BLACK);
     put_button(&s, g->whip_button, 0, 0);
-    for (int j = -1; j <= 1; j++)
-        for (int i = -1; i <= 1; i++) put_text(&s, what, LETTERS + i, j, BLACK);
-    put_text(&s, what, LETTERS, 0, WHITE);
+    put_edged(&s, what, LETTERS);
 }
