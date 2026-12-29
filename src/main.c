@@ -160,9 +160,10 @@ int main(int argc, char **argv) {
     settings = settings_load();
     if (settings.full && !options.hidden) SDL_SetWindowFullscreen(window, true);
 
+    SignalQuality quality = options.signal < 0 ? settings.signal : (SignalQuality)options.signal;
     if (!romfile_find(&rom, options.rom_path, &error)) {
         if (options.hidden) return complain(window, true, error ? error : "no ROM file");
-        if (!askrom_run(window, renderer, &rom, error)) {
+        if (!askrom_run(window, &tube, settings.crt && !options.no_crt, quality, &rom, error)) {
             SDL_Quit();
             return 0;
         }
@@ -171,7 +172,6 @@ int main(int argc, char **argv) {
     set_changes(modern);
     if (options.look >= 0) game.enemy_look = (uint8_t)options.look;
     change_set(&game, CHANGE_CRT, settings.crt && !options.no_crt);
-    SignalQuality quality = options.signal < 0 ? settings.signal : (SignalQuality)options.signal;
     saves_look(&game);
     game_title(&game);
     speaker_start(&rom, options.mute || options.hidden);

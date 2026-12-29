@@ -5,8 +5,10 @@
 A rebuild of the NES game *Castlevania II: Simon's Quest* for PC, Mac, Linux and Android, with better
 graphics and sound in the style of the NES's last years, and a list of fixes. It is at its very start.
 
-**You need your own copy of the game.** Put your `.nes` file, or a `.zip` with it, in a folder named
-`game-data` or `rom` beside this file. Git ignores both. The USA and European cartridges work; the
+**You need your own copy of the game.** The first time it starts, the game asks for your `.nes` file, or a
+`.zip` with it: choose it, or drop it on the window. It remembers which one you took. A file in a folder named
+`game-data` or `rom` beside this one is found without asking. Git ignores both
+folders. The USA and European cartridges work; the
 Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in this repository.
 
 ## What is here
@@ -37,7 +39,8 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
   ROM while the game runs. `src/game/people.c` does the same for Simon, the people and most of his weapons.
   `src/game/arrange.c` reads the tunes from your ROM and makes the fuller music when the game starts;
   `src/game/tunes.c` says what each tune gets.
-- `tests/`: checks that play the new game beside the original, and checks of the HUD, the talk and shop box, the menus and saved games, the journal's clues, the enemies' looks, the CRT's signal, Simon's and the people's shading, the sound, and the fuller music.
+- `tools/art/road.py`: draws the picture above, which also stands behind the first start's box (`src/game/road.c`).
+- `tests/`: checks that play the new game beside the original, and checks of the first start, the HUD, the talk and shop box, the menus and saved games, the journal's clues, the enemies' looks, the CRT's signal, Simon's and the people's shading, the sound, and the fuller music.
 
 ## Building
 
