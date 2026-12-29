@@ -1,5 +1,7 @@
 #include "render.h"
 
+#include "hud.h"
+
 /* The scene starts so many lines down, and goes on above and below as far as the room has
  * something there. At the top of a room those lines are black. The original has bits of other rows
  * and colors in them, where a television of its time showed nothing. */
@@ -55,5 +57,8 @@ void render_game(const Game *g, const Rom *rom, Picture *out) {
         if (w->out && !w->part[i].aside) picture_figure(out, rom, tiles, colors, w->part[i].figure, w->right, w->blink, w->part[i].x, w->part[i].y);
     }
     picture_figure(out, rom, tiles, colors, g->simon.figure, g->simon.right, g->simon.blink, g->simon.x, g->simon.y);
-    render_life_bar(g, rom, tiles, colors, out);
+    if (change_on(g, CHANGE_HUD)) {
+        const HudState hud = { g->health, g->health_most, g->hearts, g->weapon, g->weapon == WEAPON_LAURELS ? g->laurels : g->garlic, g->clock };
+        hud_draw(rom, &hud, out->dot[0], VIEW_W);
+    } else render_life_bar(g, rom, tiles, colors, out);
 }

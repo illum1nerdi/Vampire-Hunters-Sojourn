@@ -27,12 +27,14 @@ target_include_directories(files PUBLIC src)
 target_link_libraries(files PUBLIC SDL3::SDL3)
 
 # The new game's rules and drawing: plain C with no platform code.
-add_library(game STATIC src/game/game.c src/game/simon.c src/game/world.c src/game/picture.c src/game/render.c src/game/changes.c)
+add_library(game STATIC src/game/game.c src/game/simon.c src/game/world.c src/game/picture.c src/game/render.c src/game/hud.c src/game/changes.c)
 target_link_libraries(game PUBLIC files)
 
 # For the checks: the new game without a window.
 add_executable(sim tests/sim.c)
 target_link_libraries(sim PRIVATE game)
+add_executable(hud_check tests/hud_check.c)
+target_link_libraries(hud_check PRIVATE game)
 
 # The original game, translated from the ROM, to compare the new one with. No code is shared with it.
 option(REFERENCE "Build the original as a reference; needs Python and your own ROM" ON)
