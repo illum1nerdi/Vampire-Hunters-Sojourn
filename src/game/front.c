@@ -270,6 +270,24 @@ static void over(Game *g, const Rom *rom) {
     } else if (g->pressed & BUTTON_SELECT) f->chosen ^= 1;
 }
 
+/* ---- Dracula is slain ---- */
+
+void front_won(Game *g) {
+    enum { STAYS_FOR = 0xC0 };
+    memset(&g->front, 0, sizeof g->front);
+    g->front.part = FRONT_WON;
+    g->front.wait = STAYS_FOR;
+}
+
+static void won(Game *g, const Rom *rom) {
+    enum { STAYS, CLEARS, BEGINS };
+    Front *f = &g->front;
+    if (f->at == STAYS && --f->wait) return;
+    if (f->at++ < BEGINS) return;
+    ending_begin(g, rom);
+    go_to(f, FRONT_ENDS);
+}
+
 /* ---- all of it ---- */
 
 void front_step(Game *g, const Rom *rom) {
@@ -277,6 +295,10 @@ void front_step(Game *g, const Rom *rom) {
     if (f->part == FRONT_TITLE && g->pressed & (BUTTON_START | BUTTON_SELECT)) {
         if (g->pressed & BUTTON_START && !f->x) go_to(f, FRONT_MENU);
         else title_again(f, rom);
+    }
+    if (f->part == FRONT_ENDS) {
+        if (ending_step(g, rom)) f->at = f->ending.scene;
+        else front_title(g); /* which comes at once */
     }
     switch (f->part) {
     case FRONT_COMES:
@@ -296,15 +318,18 @@ void front_step(Game *g, const Rom *rom) {
         break;
     case FRONT_OVER: over(g, rom); break;
     case FRONT_SHOWS: show_password(g, rom); break;
+    case FRONT_WON: won(g, rom); break;
     default: break;
     }
 }
 
 /* Here the console's sprites are single tiles. */
-static void draw_cursor(const Front *f, const Rom *rom, uint8_t figure, int x, int y, Picture *out) {
+static void draw_cursor(const Game *g, const Rom *rom, uint8_t figure, int x, int y, Picture *out) {
+    const Front *f = &g->front;
     const Tiles tiles = screen_tiles(&f->screen, rom);
     if (f->part != FRONT_ENTER) {
-        picture_figure(out, rom, tiles, f->screen.color, figure, false, 0, x, y);
+        /* After an ending it still looks where the whip did, if that was out. */
+        picture_figure(out, rom, tiles, f->screen.color, figure, g->whip_move.out && g->whip_move.right, 0, x, y);
         return;
     }
     FigurePart part[FIGURE_MOST];
@@ -316,14 +341,18 @@ static void draw_cursor(const Front *f, const Rom *rom, uint8_t figure, int x, i
 
 void front_draw(const Game *g, const Rom *rom, Picture *out) {
     const Front *f = &g->front;
+    if (f->part == FRONT_ENDS) {
+        ending_draw(g, rom, out);
+        return;
+    }
     screen_draw(&f->screen, rom, f->x, out);
     if (f->part == FRONT_ENTER) {
         static const uint8_t place_x[ROW] = { 0x60, 0x68, 0x70, 0x78, 0x88, 0x90, 0x98, 0xA0 };
-        if (f->points) draw_cursor(f, rom, f->points, 0x30 + f->col * 16, 0x97 + f->row * 16, out);
-        if (f->under) draw_cursor(f, rom, f->under, place_x[f->place % ROW], 0x67 + f->place / ROW * 16, out);
+        if (f->points) draw_cursor(g, rom, f->points, 0x30 + f->col * 16, 0x97 + f->row * 16, out);
+        if (f->under) draw_cursor(g, rom, f->under, place_x[f->place % ROW], 0x67 + f->place / ROW * 16, out);
     } else if (f->points) {
         const bool over = f->part == FRONT_OVER;
-        draw_cursor(f, rom, f->points, over ? 0x60 : 0x58, over ? (f->beside ? 0xA0 : 0x88) : (f->beside ? 0x98 : 0x80), out);
+        draw_cursor(g, rom, f->points, over ? 0x60 : 0x58, over ? (f->beside ? 0xA0 : 0x88) : (f->beside ? 0x98 : 0x80), out);
     }
 }
 

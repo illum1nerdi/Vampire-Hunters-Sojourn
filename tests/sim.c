@@ -3,12 +3,13 @@
  *
  * usage: sim ROM [BANK ADDRESS VALUE]... < steps > log       changes bytes of the ROM, all in hexadecimal
  *        sim --known      prints the types of enemies the game has
- * Each step in is 27 bytes: the buttons, the original's clock, its random number, and 1 to
+ * Each step in is 29 bytes: the buttons, the original's clock, its random number, and 1 to
  * go to the place of the next three: kind, area and section, 2 to go in by its door, or 3 for the title. Then his whip, the relic in
  * use, and with a new place the time: 1 at night, hour, minute, his level, his
  * experience in two bytes, his hearts, relics, other things and health. The last one is the
  * clock of the original's sound after the step: it stands still while the console is behind. After it, for the new place, his weapons, laurels, garlic, the weapon in use and lives.
- * The last two put him at a place in the view, unless both are 0. */
+ * The next two put him at a place in the view, unless both are 0. Then what is left of Dracula's health, or 0,
+ * and with a new place the day, or 0. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,7 +37,7 @@ int main(int argc, char **argv) {
     uint8_t asked[64];
     unsigned asked_count = 0, steps = 0;
     const char *error = NULL;
-    uint8_t in[27];
+    uint8_t in[29];
 #ifdef _WIN32
     _setmode(_fileno(stdin), _O_BINARY);
     _setmode(_fileno(stdout), _O_BINARY);
@@ -97,6 +98,9 @@ int main(int argc, char **argv) {
             game.simon.x = in[25];
             game.simon.y = in[26];
         }
+        if (in[3] && in[28]) game.day = in[28];
+        if (in[3] && in[4] == KIND_CASTLE) game.view_y = 0; /* as he comes there */
+        if (in[27] && game.actors[0].type == ACTOR_DRACULA) game.actors[0].health = in[27];
         game_step(&game, &rom, in[0]);
         for (int i = 0; i < game.sound_count && asked_count < sizeof asked; i++) asked[asked_count++] = game.sounds[i];
         if (steps++ == 0) sound.clock = (uint8_t)(in[19] - 1);

@@ -10,7 +10,7 @@ typedef struct {
 } Screen;
 
 /* The numbers of the pictures in the ROM. */
-enum { SCREEN_EMPTY, SCREEN_TITLE, SCREEN_ENTER = 3, SCREEN_SHOWN, SCREEN_MENU };
+enum { SCREEN_EMPTY, SCREEN_TITLE, SCREEN_GRAVE, SCREEN_ENTER, SCREEN_SHOWN, SCREEN_MENU };
 
 void screen_picture(Screen *screen, const Rom *rom, int picture);
 

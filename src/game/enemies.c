@@ -1432,5 +1432,10 @@ void enemy_step(Game *g, const Rom *rom, Actor *a) {
     case ACTOR_CARMILLA: boss_carmilla(g, rom, a); break;
     case ACTOR_TEAR: boss_tear(a, rom); break;
     case ACTOR_PRIZE: boss_prize(g, rom, a); break;
+    case ACTOR_EMBER: boss_ember(g, a); break;
+    case ACTOR_PYRE: boss_pyre(g, a); break;
+    case ACTOR_DRACULA: boss_dracula(g, rom, a); break;
+    case ACTOR_DRACULA_SHOT: boss_shot(g, a); break;
+    case ACTOR_DRACULA_BURNS: boss_burns(g, a); break;
     }
 }

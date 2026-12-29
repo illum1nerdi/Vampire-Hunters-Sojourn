@@ -16,6 +16,9 @@ void places_enter(Game *g) {
     g->way_here = (g->kind == KIND_WOODS && g->area == LAKE_AREA && section == LAKE) || (g->kind == KIND_MARSH && g->area == CLIFF_AREA && section == CLIFF);
     if (g->way_here && g->view_y < SCREEN_HEIGHT) g->view_locked = true;
     g->kneel_left = 0;
+    g->castle.on = g->kind == KIND_CASTLE && section;
+    g->castle.shut = false;
+    g->castle.at = 0;
 }
 
 /* He kneels for 256 steps. Then the view sinks to the way. */
@@ -45,7 +48,8 @@ static void call_whirlwind(Game *g) {
 void places_step(Game *g) {
     enum { FIRST_WITH_LAKES = 2, FIRST_WITHOUT = 6 };
     g->way_shut = false;
-    if (g->kind == KIND_LATER_WOODS) call_whirlwind(g);
+    if (g->kind == KIND_CASTLE) dracula_comes(g);
+    else if (g->kind == KIND_LATER_WOODS) call_whirlwind(g);
     else if (g->kind == KIND_MARSH || (g->kind == KIND_WOODS && g->area >= FIRST_WITH_LAKES && g->area < FIRST_WITHOUT)) show_way(g);
 }
 

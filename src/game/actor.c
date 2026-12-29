@@ -432,6 +432,13 @@ static void touch_simon(Game *g, const Rom *rom) {
 }
 
 static void slay(Game *g, Actor *a, bool by_whip) {
+    if (a->type == ACTOR_DRACULA) {
+        game_sound(g, SOUND_STOP);
+        game_sound(g, SOUND_MASTER);
+        a->type = ACTOR_DRACULA_BURNS;
+        a->state = a->health = 0;
+        return;
+    }
     if (a->type == ACTOR_DEATH || a->type == ACTOR_CARMILLA) {
         actor_remove(a);
         a->type = ACTOR_PRIZE;

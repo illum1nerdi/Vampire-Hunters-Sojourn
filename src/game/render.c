@@ -99,7 +99,7 @@ static bool seen(const Game *g) {
 
 void render_game(const Game *g, const Rom *rom, Picture *out) {
     enum { FLASH_COLOR = 0x15 };
-    if (g->front.part) {
+    if (g->front.part && g->front.part != FRONT_WON) {
         front_draw(g, rom, out);
         return;
     }
@@ -129,6 +129,7 @@ void render_game(const Game *g, const Rom *rom, Picture *out) {
         picture_figure(out, rom, tiles, colors, g->simon.figure, g->simon.right, g->simon.blink, g->simon.x, g->simon.y);
     }
     if (fades(g)) return;
+    if (g->front.part == FRONT_WON) return; /* Dracula is slain */
     if (change_on(g, CHANGE_HUD)) {
         const HudState hud = { g->health, g->health_most, g->hearts, g->weapon, g->weapon == WEAPON_LAURELS ? g->laurels : g->garlic, g->clock };
         hud_draw(rom, &hud, out->dot[0], VIEW_W);

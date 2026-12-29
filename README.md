@@ -15,8 +15,8 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
   roads and mansions, by day and by night. Their enemies are there, hurt him,
   can be slain and leave hearts, and he reaches new levels. The two masters of mansions guard what they
   do in the original. The ferry crosses the lake, the hermit comes for garlic, and he who kneels long enough with the
-  right crystal finds the hidden ways and the whirlwind. Dracula's castle can be entered, but Dracula and the endings
-  are still missing. The people of the towns talk, the doors of
+  right crystal finds the hidden ways and the whirlwind. In his castle Dracula waits, and
+  the days it took to slay him choose one of three endings: 15 or more, 8 to 14, or fewer. The people of the towns talk, the doors of
   their houses open by day, and merchants sell what they do in the original. The mansions
   have their moving blocks, spikes and hidden books, and the orbs with Dracula's parts. On the original's
   pause screen he chooses a weapon and a relic. He throws every weapon there is, uses laurels and garlic,
@@ -85,7 +85,8 @@ buy, and `--who AE:04` puts someone else in place of the first one there: a type
 original's lists, here the merchant with the dagger. `--special kneel`, with `--relic`, waits for the hidden
 ways and the whirlwind, `--special ferry` goes with the ferryman, and `--special fight` whips and throws a lot:
 with `--at 1.6.2 --who 42:10` he meets the first master with little health left. `--put X,Y` says where he
-starts. The steps have to be the same. These differences between the
+starts. `--special fight --at 5.0.1` leads to Dracula, `--weak 1` lets him have little health, and `--day N` is
+the day; with `--steps 9500` the ending is over too. The steps have to be the same. These differences between the
 pictures are known:
 
 - The original shows bits of other rows, or their colors, in the top 13 and lowest 11 lines, where a
@@ -94,6 +95,9 @@ pictures are known:
 - The original leaves out sprites when there are more than eight on a line, and changes in each picture
   which of two that overlap is in front. The new game shows all, always in the same order. The check
   finds these places dot by dot, and says how many pictures had them.
+- The original has room for 64 sprites in all. The fight with Dracula can need more, most of all
+  with flames burning, and it leaves out the rest. The new game shows all, and the check counts those
+  pictures as different.
 - When a button brings the title back, the original's picture jumps once. The check leaves that picture out.
 - While the scene shakes, the original shows two columns of the scene's other end at the right edge.
   The check counts those pictures as different.

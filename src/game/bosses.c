@@ -1,4 +1,4 @@
-/* The two masters of mansions, and what they throw and leave. */
+/* The two masters of mansions, what they throw and leave, and Dracula. */
 #include "enemies.h"
 
 enum { CIRCLE = 0x3F };
@@ -162,4 +162,183 @@ void boss_prize(Game *g, const Rom *rom, Actor *a) {
     if (a->step) return;
     if (actor_blocked(g, rom, a, 0, FLOOR)) a->step = 1;
     actor_move(a);
+}
+
+/* ---- Dracula ---- */
+
+enum { FIRST_EMBER = 1, LAST_EMBER = 5, PYRE = 1, MIDDLE_X = 0x80 };
+
+static void next_figure(Actor *a, uint8_t first, uint8_t end) {
+    if (++a->figure >= end) a->figure = first;
+}
+
+/* One after the other they rise to the middle. When the last is there, they wait, and sink into one. */
+void boss_ember(Game *g, Actor *a) {
+    enum { FIGURE = 0xE8, WAIT = 0x80, FLOOR = 0x9D };
+    Actor *last = &g->actors[LAST_EMBER];
+    if (a->count) {
+        a->count--;
+        return;
+    }
+    a->figure = FIGURE;
+    if (a->x != MIDDLE_X) {
+        if (g->clock & 1) return;
+        a->y--;
+        if (g->clock & 3) return;
+        a->x++;
+        if (a == last) a->count3 = WAIT;
+        return;
+    }
+    if (last->x != MIDDLE_X) return;
+    if (!(g->clock & 3)) a->blink = (a->blink + 1) & 3;
+    if (last->count3) {
+        if (a == last) a->count3--;
+        return;
+    }
+    if (a->y < FLOOR) {
+        a->y++;
+        return;
+    }
+    a->type = a->figure = a->state = 0;
+}
+
+void boss_pyre(const Game *g, Actor *a) {
+    enum { FIRST_FIGURE = 0xD3, END_FIGURE = 0xD7 };
+    if (!(g->clock & 7)) next_figure(a, FIRST_FIGURE, END_FIGURE);
+}
+
+/* What happens before the fight, while the buttons do nothing: he goes in, and Dracula comes. */
+void dracula_comes(Game *g) {
+    enum { STARTS, HE_COMES, EMBERS, THEY_RISE, PYRE_NEXT, BURNS, DONE };
+    enum { WAIT = 0x80, JUMP_AT = 0x30, STOP_AT = 0x60, EMBER_X = 0x60, EMBER_Y = 0xAD, LONGEST = 0xF0, SOONER = 0x30, THEN = 0x40, SOON = 0x20 };
+    enum { PYRE_FIGURE = 0xD3, PYRE_Y = 0x94, SOUND_PYRE = 0x32, STATE_THERE = 0x82 };
+    uint8_t buttons = 0;
+    if (!g->castle.on) return;
+    switch (g->castle.at) {
+    case STARTS:
+        g->garlic = 0;
+        g->castle.wait = WAIT;
+        g->castle.at = HE_COMES;
+        break;
+    case HE_COMES:
+        if (g->castle.wait && --g->castle.wait) break;
+        g->castle.shut = true;
+        if (g->simon.x == JUMP_AT) buttons = BUTTON_RIGHT | BUTTON_JUMP;
+        else if (g->simon.x < STOP_AT) buttons = BUTTON_RIGHT;
+        else g->castle.at = EMBERS;
+        break;
+    case EMBERS:
+        for (int i = FIRST_EMBER; i <= LAST_EMBER; i++) {
+            Actor *a = &g->actors[i];
+            a->type = ACTOR_EMBER;
+            a->state = STATE_THERE;
+            a->x = EMBER_X;
+            a->y = EMBER_Y;
+            a->figure = 0;
+            a->right = false;
+            a->count = (uint8_t)(LONGEST - SOONER * (LAST_EMBER - i));
+        }
+        g->castle.wait = THEN;
+        g->castle.at = THEY_RISE;
+        break;
+    case THEY_RISE:
+        if (g->castle.wait) g->castle.wait--;
+        else if (!g->actors[LAST_EMBER].type) {
+            g->castle.wait = SOON;
+            g->castle.at = PYRE_NEXT;
+        }
+        break;
+    case PYRE_NEXT:
+        if (--g->castle.wait) break;
+        g->actors[PYRE].type = ACTOR_PYRE;
+        g->actors[PYRE].figure = PYRE_FIGURE;
+        g->actors[PYRE].state = STATE_THERE;
+        g->actors[PYRE].x = MIDDLE_X;
+        g->actors[PYRE].y = PYRE_Y;
+        g->actors[PYRE].right = false;
+        g->castle.wait = WAIT;
+        game_sound(g, SOUND_STOP);
+        game_sound(g, SOUND_PYRE);
+        g->castle.at = BURNS;
+        break;
+    case BURNS:
+        if (--g->castle.wait) break;
+        g->castle.at = DONE;
+        g->castle.on = false;
+        g->actors[PYRE].type = g->actors[PYRE].figure = g->actors[PYRE].state = 0;
+        g->actors[0].state = 0;
+        g->actors[0].type = ACTOR_DRACULA;
+        g->actors[0].x = g->actors[0].y = MIDDLE_X;
+        break;
+    }
+    g->held = g->pressed = buttons;
+}
+
+/* He appears, and then jumps from place to place, and shoots now and then. */
+void boss_dracula(Game *g, const Rom *rom, Actor *a) {
+    enum { FIGURE = 0x33, APPEARS_FOR = 0xC0, MUSIC_AT = 0xA0, HEALTH = 0xF0, JUMPS = 0x33, JUMPS_NEXT = 0x3D, STANDS_FOR = 0x28 };
+    enum { PLACES = 0xB6D9, PLACES_LAST = 0x1F, BANK = 1 };
+    if (!a->state) {
+        a->state = STATE_WALKS;
+        a->blink = a->figure = 0;
+        a->count = 0;
+        a->count2 = a->count3 = JUMPS;
+        a->count4 = APPEARS_FOR;
+        a->health = HEALTH;
+        return;
+    }
+    if (a->count4) {
+        if (g->clock & 1) return;
+        a->count4--;
+        if (a->count4 > MUSIC_AT) return;
+        if (a->count4 == MUSIC_AT) game_sound(g, MUSIC_DRACULA);
+        if (a->count4 < 0x20) a->figure = FIGURE;
+        else if (!(a->count4 & (a->count4 >= 0x80 ? 0 : a->count4 >= 0x60 ? 1 : a->count4 >= 0x40 ? 3 : 7))) a->figure = a->figure ? 0 : FIGURE;
+        return;
+    }
+    if (a->count2) {
+        if (--a->count2 & 15) return;
+    } else if (!(g->clock & 0xFF)) {
+        a->count2 = STANDS_FOR;
+        a->figure++;
+    } else {
+        a->figure = FIGURE;
+        if (g->clock & 1) return;
+        a->count = (a->count + 1) & PLACES_LAST;
+        a->x = rom_byte(rom, BANK, PLACES + a->count * 2u);
+        a->y = rom_byte(rom, BANK, PLACES + a->count * 2u + 1);
+        if (--a->count3) return;
+        a->count3 = JUMPS_NEXT;
+    }
+    actor_shoot_at_simon(g, rom, a, ACTOR_DRACULA_SHOT);
+}
+
+void boss_shot(const Game *g, Actor *a) {
+    enum { FIRST_FIGURE = 0x7A, END_FIGURE = 0x7E, TOP = 0x11, BOTTOM = 0xE0 };
+    if (!a->state) {
+        a->state = STATE_WALKS;
+        a->health = 1;
+        a->figure = FIRST_FIGURE;
+        actor_face(g, a);
+        return;
+    }
+    if (!(g->clock & 3)) next_figure(a, FIRST_FIGURE, END_FIGURE);
+    actor_move(a);
+    if (a->y < TOP || a->y >= BOTTOM) actor_remove(a);
+}
+
+void boss_burns(Game *g, Actor *a) {
+    enum { FIRST_FIGURE = 0xE9, END_FIGURE = 0xED, BURNS_FOR = 0x80 };
+    if (!a->state) {
+        a->figure = FIRST_FIGURE;
+        a->count = BURNS_FOR;
+        a->state = STATE_WALKS;
+        return;
+    }
+    if (!--a->count) {
+        a->type = a->figure = 0;
+        front_won(g);
+        return;
+    }
+    if (!(g->clock & 3)) next_figure(a, FIRST_FIGURE, END_FIGURE);
 }

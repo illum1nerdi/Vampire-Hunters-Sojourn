@@ -22,8 +22,9 @@ ACTOR_NAMES = 'type place state away x x_part y y_part speed_x speed_y right fig
 STEP = HEAD + WIDTH * HEIGHT
 FRONT, FRONT_AT = '<BBBHBBB16s', 360
 FRONT_NAMES = 'part at chosen x place sign wait typed'.split()
-COMES, TITLE, MENU, ENTER, STARTS, OVER, SHOWS_PASSWORD = range(1, 8)  # the parts of the title and the like
+COMES, TITLE, MENU, ENTER, STARTS, OVER, SHOWS_PASSWORD, WON, ENDS = range(1, 10)  # the parts of the title and the like
 PUT_AFTER = 150  # pictures after START until --put
+WEAK_AFTER = 1700  # and until --weak
 FRONT_LEAD = 120  # pictures until the title takes buttons
 PLAYS, LEVEL, TALK = 0, 10, 11
 MODES = {8: 1, 10: 2, 2: 3, 0: 4, 1: 4, 3: PLAYS, 4: 6, 5: 7, 6: 8, 7: 9, 9: 12, 11: 12, 12: 13}
@@ -83,13 +84,13 @@ def original_front(r):
     elif part == 11:
         found = dict(part=SHOWS_PASSWORD, at={0: 0, 1: enters - 5, 2: 6}[at])
     else:
-        found = dict(part={0: COMES, 1: TITLE, 8: MENU, 15: STARTS, 4: STARTS, 7: OVER}.get(part, -part), at=0 if part in (4, 15) else at)
+        found = dict(part={0: COMES, 1: TITLE, 8: MENU, 15: STARTS, 4: STARTS, 7: OVER, 12: WON, 13: WON, 9: WON, 10: ENDS, 14: ENDS}.get(part, -part), at={12: 0, 13: 1, 9: 2, 10: r[0x47A], 14: 8}.get(part, 0 if part in (4, 15) else at))
     if found['part'] == TITLE:
         found |= dict(x=(r[0xFF] & 1) << 8 | r[0xFD])
     if found['part'] == OVER or found['part'] == MENU and at == 4:
         found |= dict(chosen=r[0x23])
     if found['part'] == ENTER and enters >= 2:
-        found |= dict(place=r[0x4F1], sign=r[0x4F4], typed=bytes(r[0x540:0x550]))
+        found |= dict(place=r[0x4F1], sign=r[0x4F4], typed=bytes(r[0x540:0x540 + r[0x4F1]]))  # behind it is what was there before
     if found['part'] == SHOWS_PASSWORD and at == 1 and enters > 6:
         found |= dict(typed=bytes(r[0x530:0x540]))
     return found
@@ -366,6 +367,12 @@ def run(args, place, buttons, whip, shield, time, level, name, who=None, title=F
         put = [int(v) for v in args.put.split(',')] if args.put else (0, 0)
         if args.put:
             pokes += [(START + PUT_AFTER, START + PUT_AFTER, 0x348, put[0]), (START + PUT_AFTER, START + PUT_AFTER, 0x324, put[1])]
+        if kind == 5 and not title:
+            pokes += [(START + 30, START + 30, 0x56, 0), (START + 30, START + 30, 0x57, 0)]
+        if args.day:
+            pokes += [(START + 30, START + 30, 0x83, bcd(args.day))]
+        if args.weak:
+            pokes += [(START + WEAK_AFTER, START + WEAK_AFTER, 0x4C8, args.weak)]
         command = [os.path.abspath(args.play), args.rom, '--input', input_path, '--frames', str(START + 40 + len(buttons)), '--log', log_path, '--patch', patch_path]
         for a, b, at, v in pokes:
             command += ['--poke', str(a), str(b), f'{at:X}', f'{v:X}']
@@ -380,7 +387,10 @@ def run(args, place, buttons, whip, shield, time, level, name, who=None, title=F
     feed = bytearray()
     for f, after in zip(stepped, stepped[1:] + [frames]):
         jump = f == START + 30 and not title
-        feed += bytes([ram(f)[0xF7], ram(f)[0x1D], ram(f - 1)[0x2E], 3 if title and f == first else int(jump) * (1 + (house or mansion)), kind, area, section, whip, shield, night, hour, minute, level, experience & 255, experience >> 8, hearts, relics, things, health, ram(after - 1)[0xA9], weapons, laurels, garlic, weapon, lives, *(put if f == START + PUT_AFTER else (0, 0))])
+        pressed, at = ram(f)[0xF7], f - START - 40
+        if (ram(f)[0x4ED] or ram(f - 1)[0x4ED]) and 0 <= at < len(buttons):
+            pressed = buttons[at]  # the original has its own there
+        feed += bytes([pressed, ram(f)[0x1D], ram(f - 1)[0x2E], 3 if title and f == first else int(jump) * (1 + (house or mansion)), kind, area, section, whip, shield, night, hour, minute, level, experience & 255, experience >> 8, hearts, relics, things, health, ram(after - 1)[0xA9], weapons, laurels, garlic, weapon, lives, *(put if f == START + PUT_AFTER else (0, 0)), args.weak if f == START + WEAK_AFTER else 0, args.day or 0])
     done = subprocess.run([os.path.abspath(args.sim), args.rom] + (' '.join(someone(args.prg, place, who)).split() if who else []), input=bytes(feed), stdout=subprocess.PIPE, check=True).stdout
     thrown, fronts, front_pictures, front_wrong, cards, wrong_cards = set(), set(), 0, 0, 0, 0
     seen, types, pictures, order, wrong_pictures, known, worst, most, steps = set(), set(), 0, 0, 0, 0, None, 0, 0
@@ -394,7 +404,7 @@ def run(args, place, buttons, whip, shield, time, level, name, who=None, title=F
         front, new_front = original_front(r), dict(zip(FRONT_NAMES, struct.unpack_from(FRONT, done, i * STEP + FRONT_AT)))
         if front or new_front['part']:
             front = front or {'part': 0}
-            wrong = [k for k in front if front[k] != new_front[k]]
+            wrong = [k for k in front if front[k] != (new_front[k][:len(front[k])] if k == 'typed' else new_front[k])]
             if wrong:
                 print(f'{name}: DIFFERENT at picture {f}, step {i}, in the title or the like: ' + ', '.join(f'{k} {front[k]} is {new_front[k]}' for k in wrong) + f'; {new_front}')
                 return False, seen
@@ -406,6 +416,11 @@ def run(args, place, buttons, whip, shield, time, level, name, who=None, title=F
                 at = f + lead
                 a, b = log[at * FRAME + PICTURE:(at + 1) * FRAME], done[i * STEP + HEAD:(i + 1) * STEP]
                 front_pictures += 1
+                if front['part'] in (WON, ENDS):  # what it writes comes a picture before the figures
+                    early = log[(at - 1) * FRAME + PICTURE:at * FRAME]
+                    a = bytes(q if q == p else r for p, q, r in zip(b, early, a))
+                    fine = explained(log[f_colors(at) - 2048 - 256:f_colors(at) - 2048], [d for d in range(len(a)) if a[d] != b[d]])
+                    a = bytes(q if d in fine else p for d, (p, q) in enumerate(zip(a, b)))
                 if a != b:
                     front_wrong += 1
                     dots = [d for d in range(len(a)) if a[d] != b[d]]
@@ -528,6 +543,8 @@ def main():
     parser.add_argument('--last-life', action='store_true', help='with little health and one life, to see the end of the game')
     parser.add_argument('--trade', action='store_true', help='talk and buy rather than walk about')
     parser.add_argument('--put', help='X,Y: where in the view he starts, once he is there')
+    parser.add_argument('--weak', type=int, default=0, help='what Dracula has left of his health, once he is there')
+    parser.add_argument('--day', type=int, help='the day; the endings differ from the 8th and the 15th')
     parser.add_argument('--special', choices=('kneel', 'ferry', 'fight'), help='kneel for long, speak to the ferryman and go with him, or whip and throw a lot')
     parser.add_argument('--all', action='store_true', help='list each picture that differs')
     args = parser.parse_args()

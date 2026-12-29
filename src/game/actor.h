@@ -36,8 +36,10 @@ typedef enum {
     ACTOR_DEATH, /* a mansion's master */
     ACTOR_BOG,   /* hides what is low in a swamp */
     ACTOR_CARMILLA, ACTOR_SCYTHE, ACTOR_TEAR, /* the other master, and what the two throw */
-    ACTOR_PRIZE = 0x49, /* what a master leaves */
-    ACTOR_RIDER
+    ACTOR_DRACULA, ACTOR_DRACULA_SHOT,
+    ACTOR_PRIZE, /* what a master leaves */
+    ACTOR_RIDER,
+    ACTOR_EMBER, ACTOR_PYRE, ACTOR_DRACULA_BURNS /* five that rise and become one fire, from which Dracula comes; and his end */
 } ActorType;
 
 /* Bits of state. A new one has none of the first eight but STATE_NEW. */

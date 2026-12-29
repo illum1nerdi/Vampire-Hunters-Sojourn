@@ -1,6 +1,7 @@
 /* What the original has around its game: the title, the choice to start or to type a password,
- * and the end of a game, where he can go on or see his password. */
+ * the end of a game, where he can go on or see his password, and what follows on Dracula. */
 #pragma once
+#include "ending.h"
 #include "password.h"
 #include "screen.h"
 
@@ -14,7 +15,9 @@ typedef enum {
     FRONT_ENTER,  /* he types a password */
     FRONT_STARTS, /* the music fades, and a new game starts */
     FRONT_OVER,
-    FRONT_SHOWS   /* his password */
+    FRONT_SHOWS,  /* his password */
+    FRONT_WON,    /* Dracula is slain, and the scene stands still for a while */
+    FRONT_ENDS
 } FrontPart;
 
 typedef struct {
@@ -28,11 +31,13 @@ typedef struct {
     uint8_t typed[PASSWORD_SIGNS]; /* a sign's number and 1, or 0 */
     uint8_t under, points;         /* the figures of both cursors; 0 when they don't show */
     Screen screen;
+    Ending ending;
 } Front;
 
 /* Go to the title, or to the end of a game. */
 void front_title(struct Game *game);
 void front_over(struct Game *game, const Rom *rom);
+void front_won(struct Game *game);
 
 void front_step(struct Game *game, const Rom *rom);
 void front_draw(const struct Game *game, const Rom *rom, Picture *out);

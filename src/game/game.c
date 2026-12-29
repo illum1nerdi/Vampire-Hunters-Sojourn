@@ -50,6 +50,7 @@ TileClass game_tile_wide(const Game *g, const Rom *rom, int x, int y) {
     if (col < g->loaded_from || col > g->loaded_to) return TILE_AIR;
     int row = (g->view_y + y - SCENE_TOP) / 8;
     if (row > (g->view_y + SCREEN_HEIGHT) / 8 && row >= LOADED_ROWS) row -= LOADED_ROWS;
+    if (g->castle.shut && col < 2 && row >= 16 && row < 24) return TILE_SOLID_TOO;
     return world_class(rom, &g->room, col, row);
 }
 
@@ -215,7 +216,7 @@ static void to_next_area(Game *g, const Rom *rom) {
 }
 
 static void back_to_life(Game *g) {
-    enum { SAFE_AGAIN = 120 };
+    enum { SAFE_AGAIN = 120, GATE_X = 0x80, GATE_Y = 0xBD };
     const Checkpoint *back = &g->back;
     g->view_x = back->view_x;
     g->view_y = back->view_y;
@@ -224,6 +225,13 @@ static void back_to_life(Game *g) {
     g->kind = back->kind;
     g->area = back->area;
     g->section = back->section;
+    if (g->kind == KIND_CASTLE) { /* there he starts at its gate */
+        g->view_x = g->view_y = 0;
+        g->simon.x = GATE_X;
+        g->simon.y = GATE_Y;
+        g->area = g->section = 0;
+        g->hearts = START_HEARTS;
+    }
     g->dying = 0;
     g->whip_move.out = false;
     g->whip_move.part[0].figure = g->whip_move.part[1].figure = 0;
@@ -247,8 +255,10 @@ static void start_over(Game *g) {
     new.changes = g->changes;
     new.enemy_look = g->enemy_look;
     new.held = g->held;
+    new.held_before = g->held_before;
     new.pressed = g->pressed;
     new.clock = g->clock;
+    new.laurel_for = g->laurel_for; /* the original forgets to end it */
     new.health = new.health_most = START_HEALTH;
     new.hearts = START_HEARTS;
     new.lives = START_LIVES;
@@ -391,7 +401,8 @@ static void play(Game *g, const Rom *rom) {
     simon_step(g, rom);
     if (g->mode == MODE_PLAY) load_columns(g, false);
     /* In the very step in which he dies, the original moves them as in the step before. */
-    if (was_dying || !g->dying) g->moved_x = (int8_t)(x - g->view_x), g->moved_y = (int8_t)(y - g->view_y);
+    if (was_dying || !g->dying) g->moved_x = (int8_t)(x - g->view_x), g->moved_y = (int8_t)(y - g->view_y - g->view_jumped);
+    g->view_jumped = 0;
     whip_step(g, rom);
     weapons_step(g, rom);
     whip_breaks(g, rom);
@@ -404,7 +415,7 @@ static void play(Game *g, const Rom *rom) {
 static bool pauses(Game *g, const Rom *rom) {
     switch (g->mode) {
     case MODE_PLAY:
-        if (g->dying || g->dark || g->simon.state == SIMON_CARRIED || !(g->pressed & (BUTTON_START | BUTTON_SELECT))) return false;
+        if (g->dying || g->dark || g->simon.state == SIMON_CARRIED || g->castle.on || !(g->pressed & (BUTTON_START | BUTTON_SELECT))) return false;
         game_sound(g, SOUND_PAUSE);
         if (g->pressed & BUTTON_START) {
             g->mode = MODE_STATUS;
@@ -424,8 +435,8 @@ static bool pauses(Game *g, const Rom *rom) {
 }
 
 void game_step(Game *g, const Rom *rom, uint8_t buttons) {
-    g->pressed = buttons & (uint8_t)~g->held;
-    g->held = buttons;
+    g->pressed = buttons & (uint8_t)~g->held_before;
+    g->held = g->held_before = buttons;
     g->sound_count = 0;
     g->clock++;
     if (g->front.part) {

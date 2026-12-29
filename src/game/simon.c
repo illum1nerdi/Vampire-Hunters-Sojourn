@@ -311,11 +311,19 @@ static bool wall(const Game *g, const Rom *rom, int side) {
 }
 
 static void leave_section(Game *g) {
-    enum { LEFT_END = 0x10, RIGHT_END = 0xF0, FROM_RIGHT = 0x80 };
+    enum { LEFT_END = 0x10, RIGHT_END = 0xF0, FROM_RIGHT = 0x80, FLOOR = 0xBD };
     const int number = g->section & 0x7F;
     if (g->simon.x >= RIGHT_END) g->section = (uint8_t)(number + 1);
-    else if (g->simon.x < LEFT_END) g->section = (uint8_t)((number - 1) | FROM_RIGHT);
-    else return;
+    else if (g->simon.x < LEFT_END) {
+        g->section = (uint8_t)((number - 1) | FROM_RIGHT);
+        if (g->kind == KIND_CASTLE) { /* out of there on the floor */
+            g->view_jumped = (uint8_t)(g->view_y % SCREEN_HEIGHT);
+            g->view_y -= g->view_jumped;
+            g->simon.y = FLOOR;
+            g->simon.state = SIMON_STANDS;
+            g->simon.speed_y = 0;
+        }
+    } else return;
     g->mode = game_inside(g) && g->section == 0xFF ? MODE_DOOR : MODE_SECTION;
 }
 
@@ -600,6 +608,7 @@ static void place_part(Game *g, const Rom *rom, int part, unsigned at) {
     const int off = (int8_t)rom_byte(rom, FIXED_BANK, at), x = s->x + (s->right ? -off : off);
     g->whip_move.part[part].x = (uint8_t)x;
     g->whip_move.part[part].aside = x < 0 || x > 0xFF;
+    if (part) g->whipped_aside = g->whip_move.part[part].aside;
     g->whip_move.part[part].y = (uint8_t)(s->y + (s->before == SIMON_KNEELS ? KNEELING : 0));
 }
 
@@ -612,7 +621,7 @@ void whip_step(Game *g, const Rom *rom) {
     WhipMove *w = &g->whip_move;
     if (!w->out) return;
     w->blink = g->whip == WHIP_CHAIN || g->whip == WHIP_MORNING_STAR ? g->clock & 3 : 0;
-    w->right = s->right;
+    w->right = g->whipped_right = s->right;
     const unsigned list = rom_word(rom, FIXED_BANK, rom_place(rom, WHIPS) + g->whip * 2u);
     if (w->wait) w->wait--;
     else if (w->at >= MOVES) {
