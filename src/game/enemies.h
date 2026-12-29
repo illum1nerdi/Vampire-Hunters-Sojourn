@@ -39,10 +39,10 @@ void ferryman(Game *game, Actor *actor);
 void ferry(Game *game, Actor *actor);
 
 /* In bosses.c. */
-void boss_death(Game *game, const Rom *rom, Actor *actor);
-void boss_scythe(Game *game, const Rom *rom, Actor *actor);
 void boss_carmilla(Game *game, const Rom *rom, Actor *actor);
-void boss_tear(Actor *actor, const Rom *rom);
+void boss_tear(Game *game, const Rom *rom, Actor *actor);
+void boss_death(Game *game, const Rom *rom, Actor *actor);
+void boss_scythe(Actor *actor, const Rom *rom);
 void boss_prize(Game *game, Actor *actor);
 void boss_ember(Game *game, Actor *actor);
 void boss_pyre(const Game *game, Actor *actor);

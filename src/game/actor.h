@@ -33,9 +33,9 @@ typedef enum {
     ACTOR_HOVERER = 0x38, ACTOR_SWINGER, ACTOR_STROLLER, ACTOR_SWOOPER,
     ACTOR_FERRYMAN, ACTOR_FERRY,
     ACTOR_LEAPER, ACTOR_STATUE, ACTOR_JUMPER, ACTOR_HOPPER,
-    ACTOR_DEATH, /* a mansion's master */
+    ACTOR_CARMILLA, /* her mask, the master of a mansion */
     ACTOR_BOG,   /* hides what is low in a swamp */
-    ACTOR_CARMILLA, ACTOR_SCYTHE, ACTOR_TEAR, /* the other master, and what the two throw */
+    ACTOR_DEATH, ACTOR_TEAR, ACTOR_SCYTHE, /* the other master, and what she and he throw */
     ACTOR_DRACULA, ACTOR_DRACULA_SHOT,
     ACTOR_PRIZE, /* what a master leaves */
     ACTOR_RIDER,

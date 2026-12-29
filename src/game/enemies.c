@@ -1370,7 +1370,7 @@ bool enemy_known(uint8_t type) {
     case ACTOR_KNIGHT: case ACTOR_BONE_THROWER: case ACTOR_GARGOYLE: case ACTOR_SPIDER: case ACTOR_ORB: case ACTOR_FIND: case ACTOR_BOOK:
     case ACTOR_HEAD: case ACTOR_WAVE_HEAD: case ACTOR_WISP: case ACTOR_EYEBALL: case ACTOR_FLY: case ACTOR_DIVER: case ACTOR_DASHER: case ACTOR_SPITTER:
     case ACTOR_HARPY: case ACTOR_FIRE_WALKER: case ACTOR_FLOATER: case ACTOR_HOVERER: case ACTOR_SWINGER: case ACTOR_STROLLER: case ACTOR_SWOOPER:
-    case ACTOR_LEAPER: case ACTOR_STATUE: case ACTOR_JUMPER: case ACTOR_HOPPER: case ACTOR_RIDDEN: case ACTOR_RIDER: case ACTOR_DEATH: case ACTOR_CARMILLA:
+    case ACTOR_LEAPER: case ACTOR_STATUE: case ACTOR_JUMPER: case ACTOR_HOPPER: case ACTOR_RIDDEN: case ACTOR_RIDER: case ACTOR_CARMILLA: case ACTOR_DEATH:
     case PERSON | ACTOR_HERMIT: case PERSON | ACTOR_FERRYMAN: return true;
     default: return false;
     }
@@ -1427,10 +1427,10 @@ void enemy_step(Game *g, const Rom *rom, Actor *a) {
     case ACTOR_WHIRLWIND: whirlwind(g, rom, a); break;
     case ACTOR_FERRYMAN: ferryman(g, a); break;
     case ACTOR_FERRY: ferry(g, a); break;
-    case ACTOR_DEATH: boss_death(g, rom, a); break;
-    case ACTOR_SCYTHE: boss_scythe(g, rom, a); break;
     case ACTOR_CARMILLA: boss_carmilla(g, rom, a); break;
-    case ACTOR_TEAR: boss_tear(a, rom); break;
+    case ACTOR_TEAR: boss_tear(g, rom, a); break;
+    case ACTOR_DEATH: boss_death(g, rom, a); break;
+    case ACTOR_SCYTHE: boss_scythe(a, rom); break;
     case ACTOR_PRIZE: boss_prize(g, a); break;
     case ACTOR_EMBER: boss_ember(g, a); break;
     case ACTOR_PYRE: boss_pyre(g, a); break;

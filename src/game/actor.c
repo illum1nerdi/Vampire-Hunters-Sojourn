@@ -475,7 +475,7 @@ static void slay(Game *g, Actor *a, bool by_whip) {
         a->state = a->health = 0;
         return;
     }
-    if (a->type == ACTOR_DEATH || a->type == ACTOR_CARMILLA) {
+    if (a->type == ACTOR_CARMILLA || a->type == ACTOR_DEATH) {
         actor_remove(a);
         a->type = ACTOR_PRIZE;
         game_sound(g, SOUND_MASTER);
@@ -548,7 +548,7 @@ static void weapons_hit(Game *g, const Rom *rom) {
                 return;
             }
             if (a->state & STATE_ITEM) continue;
-            if (a->type == ACTOR_DEATH && one->type != WEAPON_GOLDEN_KNIFE) continue;
+            if (a->type == ACTOR_CARMILLA && one->type != WEAPON_GOLDEN_KNIFE) continue;
             if (one->type == WEAPON_GOLDEN_KNIFE && !one->count) one->count++;
             if (!a->health) continue;
             const bool dead = a->health <= force;

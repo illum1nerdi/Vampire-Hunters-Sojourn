@@ -3,8 +3,8 @@
 
 enum { CIRCLE = 0x3F };
 
-/* Comes from below. Then it stands and drops scythes, or flies in circles. */
-void boss_death(Game *g, const Rom *rom, Actor *a) {
+/* Carmilla's mask comes from below. Then it stands and weeps blood, or flies in circles. */
+void boss_carmilla(Game *g, const Rom *rom, Actor *a) {
     enum { STARTS, RISES, CHOOSES, THROWS, CIRCLES };
     enum { FIGURE = 0xCA, X = 0x80, Y = 0xA0, MIDDLE = 0x64, RISE_FOR = 0x78, UP = -0x80, THROW_FOR = 0xC0, FIRST_AFTER = 0x20, EACH = 0x20, ASIDE = 4, SPEED = 3, ROUNDS = 2 };
     if (!a->state) {
@@ -45,13 +45,13 @@ void boss_death(Game *g, const Rom *rom, Actor *a) {
         else {
             if (a->count2 == EACH) {
                 a->count2 = a->shoot = 0;
-                Actor *scythe = actor_free(g);
-                if (scythe) {
-                    scythe->type = ACTOR_SCYTHE;
-                    scythe->x = (uint8_t)(a->x + ASIDE);
-                    scythe->y = a->y;
+                Actor *tear = actor_free(g);
+                if (tear) {
+                    tear->type = ACTOR_TEAR;
+                    tear->x = (uint8_t)(a->x + ASIDE);
+                    tear->y = a->y;
                     /* As with the bone's thrower, the turn goes on after the new one. */
-                    g->acting = (uint8_t)(scythe - g->actors);
+                    g->acting = (uint8_t)(tear - g->actors);
                     break;
                 }
             }
@@ -80,8 +80,8 @@ void boss_death(Game *g, const Rom *rom, Actor *a) {
     }
 }
 
-/* Falls, and bursts into five fireballs on the floor. */
-void boss_scythe(Game *g, const Rom *rom, Actor *a) {
+/* A tear falls, and bursts into five fireballs on the floor. */
+void boss_tear(Game *g, const Rom *rom, Actor *a) {
     enum { FIGURE = 0xDF, DOWN = 0x200, FLOOR = 0x0A, ANGLES = 0x9E16, BANK = 1, COUNT = 5 };
     if (!a->state) {
         a->state = STATE_SHOT;
@@ -93,14 +93,14 @@ void boss_scythe(Game *g, const Rom *rom, Actor *a) {
         actor_move(a);
         return;
     }
-    game_sound(g, SOUND_SCYTHE);
+    game_sound(g, SOUND_TEAR);
     for (unsigned i = COUNT; i-- > 0;) actor_shoot(g, rom, a, ACTOR_FIREBALL, rom_byte(rom, BANK, ANGLES + i));
     actor_remove(a);
 }
 
-/* A mask that flies about, off the walls, and weeps blood at him. */
-void boss_carmilla(Game *g, const Rom *rom, Actor *a) {
-    enum { FIGURE = 0x44, WEEPING = 0x45, WEEPS_AFTER = 0x30, EACH = 0x40, SPEED = 0x40, FLY_FOR = 0x30, ANY_SPEED = 2, CORNERS = 4 };
+/* Death flies about, off the walls, and throws scythes at him. */
+void boss_death(Game *g, const Rom *rom, Actor *a) {
+    enum { FIGURE = 0x44, THROWING = 0x45, THROWS_AFTER = 0x30, EACH = 0x40, SPEED = 0x40, FLY_FOR = 0x30, ANY_SPEED = 2, CORNERS = 4 };
     static const int8_t beside[CORNERS] = { -16, -16, 16, 16 }, wide[CORNERS] = { -20, -20, 20, 20 }, lower[CORNERS] = { 16, -16, 16, -16 };
     if (!a->state) {
         a->state = STATE_WALKS;
@@ -113,11 +113,11 @@ void boss_carmilla(Game *g, const Rom *rom, Actor *a) {
             a->figure = FIGURE;
             return;
         }
-    } else if (a->shoot == WEEPS_AFTER) {
+    } else if (a->shoot == THROWS_AFTER) {
         actor_face(g, a);
-        a->figure = WEEPING;
-        actor_shoot_at_simon(g, rom, a, ACTOR_TEAR);
-        game_sound(g, SOUND_TEAR);
+        a->figure = THROWING;
+        actor_shoot_at_simon(g, rom, a, ACTOR_SCYTHE);
+        game_sound(g, SOUND_SCYTHE);
         return;
     }
     if (!(g->clock & 15)) {
@@ -134,7 +134,7 @@ void boss_carmilla(Game *g, const Rom *rom, Actor *a) {
         if (actor_blocked(g, a, wide[i], lower[i])) a->speed_x = (int16_t)-a->speed_x;
 }
 
-void boss_tear(Actor *a, const Rom *rom) {
+void boss_scythe(Actor *a, const Rom *rom) {
     enum { MOTION = 0x3C, HEALTH = 5 };
     if (!a->state) {
         a->state = STATE_SHOT;
