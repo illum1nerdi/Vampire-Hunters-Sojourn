@@ -7,15 +7,36 @@
 #include "hud.h"
 #include "looks.h"
 #include "people.h"
+#include "scenery.h"
 
 /* The scene starts so many lines down, and goes on above and below as far as the room has
  * something there. At the top of a room those lines are black. The original has bits of other rows
  * and colors in them, where a television of its time showed nothing. */
 enum { TOP = SCENE_TOP };
 
+enum { FLASH_COLOR = 0x15 };
+
+static bool fades(const Game *g) { return g->mode == MODE_FADES || g->mode == MODE_BRIGHTENS; }
+
+/* The scene painted anew. False if the place has no paint. */
+static bool draw_scenery(const Game *g, const Rom *rom, int view_x, int view_y, Picture *out) {
+    Scenery s;
+    if (!scenery_paint(rom, &g->room, g->kind, g->area, g->section & 0x7F, g->night, &s)) return false;
+    for (int y = 0; y < VIEW_H; y++) {
+        const int from = view_y - TOP + y;
+        if (from < 0 || from >= s.h) continue;
+        for (int x = view_x < 0 ? -view_x : 0; x < VIEW_W && view_x + x < s.w; x++) {
+            const uint8_t dot = s.dots[from * s.w + view_x + x], color = dot & 0x3F;
+            out->dot[y][x] = g->flash_shows && dot >> 6 == 1 ? FLASH_COLOR : fades(g) ? clock_darker(g, color) : color;
+        }
+    }
+    return true;
+}
+
 static void draw_scene(const Game *g, const Rom *rom, Tiles tiles, const uint8_t colors[32], int view_x, int view_y, Picture *out) {
     static const Flip none;
     picture_clear(out, colors[0]);
+    if (change_on(g, CHANGE_SCENERY) && draw_scenery(g, rom, view_x, view_y, out)) return;
     const int left = view_x & 7, top = (view_y - TOP) & 7, first_row = (view_y - TOP - top) / 8;
     for (int i = 0; i <= VIEW_H / 8; i++) {
         const int row = first_row + i;
@@ -33,8 +54,6 @@ static void draw_scene(const Game *g, const Rom *rom, Tiles tiles, const uint8_t
         }
     }
 }
-
-static bool fades(const Game *g) { return g->mode == MODE_FADES || g->mode == MODE_BRIGHTENS; }
 
 void render_life_bar(const Game *g, const Rom *rom, Tiles tiles, const uint8_t colors[32], Picture *out) {
     enum { PARTS = 0xC693, FULL = 0x61, LEFT = 0x10, STEP = 0x10, EMPTY = 4 };
@@ -129,7 +148,6 @@ typedef struct {
 } View;
 
 static View view_of(const Game *g, const Rom *rom) {
-    enum { FLASH_COLOR = 0x15 };
     View v = { .tiles = world_tiles(rom, g->kind, g->area), .only_text = g->mode == MODE_TEXT && !g->box.modern };
     world_colors(rom, g->kind, g->area, g->section & 0x7F, g->night, v.colors);
     if (g->flash_shows)

@@ -36,11 +36,12 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
   `src/game/changes.def` lists every way in which it differs from the
   original, each with its own switch.
   `src/game/looks.c` shades the enemies in two more looks, True colors and Darker, worked out from your
-  ROM while the game runs. `src/game/people.c` does the same for Simon, the people and most of his weapons.
+  ROM while the game runs. `src/game/people.c` does the same for Simon, the people and most of his weapons,
+  and `src/game/scenery.c` for the scenes behind them, with round lamplight in the towns at night.
   `src/game/arrange.c` reads the tunes from your ROM and makes the fuller music when the game starts;
   `src/game/tunes.c` says what each tune gets.
 - `tools/art/road.py`: draws the picture above, which also stands behind the first start's box (`src/game/road.c`).
-- `tests/`: checks that play the new game beside the original, and checks of the first start, the 16:9 picture, the HUD, the talk and shop box, the menus and saved games, the journal's clues, the enemies' looks, the CRT's signal, Simon's and the people's shading, the sound, and the fuller music.
+- `tests/`: checks that play the new game beside the original, and checks of the first start, the 16:9 picture, the HUD, the talk and shop box, the menus and saved games, the journal's clues, the enemies' looks, the CRT's signal, Simon's and the people's shading, the painted scenes, the sound, and the fuller music.
 
 ## Building
 
@@ -191,6 +192,7 @@ an outline changes, a color isn't the look's, or the result isn't the approved o
 ```sh
 build/looks_check.exe "game-data/your ROM.zip"
 build/people_check.exe "game-data/your ROM.zip"
+build/scenery_check.exe "game-data/your ROM.zip"
 ```
 
 The new box for people and merchants has one too. It reads every text to its end, makes every trade with the
