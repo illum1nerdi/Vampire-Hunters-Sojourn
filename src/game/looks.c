@@ -437,12 +437,12 @@ void look_figure(Picture *out, const Rom *rom, Tiles tiles, const uint8_t colors
         picture_figure(out, rom, tiles, colors, figure, right, blink, x, y);
         return;
     }
-    /* Where palette 2 is the people's, the two ramps change places. */
+    /* Where palette 2 is the people's, the first ramp is in 3 and the greys everyone shares stand in
+     * for the second. */
     if (has_people(place)) {
-        uint8_t ramp[3];
-        memcpy(ramp, mine + RAMP, 3);
+        static const uint8_t GREYS[3] = { 0x00, 0x10, 0x10 };
         memcpy(mine + RAMP, mine + RAMP_2, 3);
-        memcpy(mine + RAMP_2, ramp, 3);
+        memcpy(mine + RAMP_2, GREYS, 3);
     }
     /* Sprite by sprite, because each one wraps around at the picture's edge by itself. */
     for (int i = parts - 1; i >= 0; i--) {
