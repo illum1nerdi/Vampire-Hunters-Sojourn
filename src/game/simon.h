@@ -9,7 +9,7 @@ void simon_step(Game *game, const Rom *rom);
 void whip_step(Game *game, const Rom *rom);
 
 /* Down to the ground where he is, and beside it if there is none. */
-void simon_to_ground(Game *game, const Rom *rom);
+void simon_to_ground(Game *game);
 
 /* Something threw him back. */
 void simon_knock(Game *game, bool to_left);

@@ -84,6 +84,16 @@ enum { MUSIC_BY_PLACE, MUSIC_AT_THE_DOOR, MUSIC_STAYS = 0xFF };
 /* Where he comes back after a death: the last ground he stood on. */
 typedef struct { uint16_t view_x, view_y; uint8_t x, y, kind, area, section; } Checkpoint;
 
+/* What the original has in memory of the room's ground: two bits for each tile's class, four tiles
+ * in a byte, two pages of 32 columns. And how far it is with filling them. */
+enum { GOES_ON = 1, GOES_BACK = 2, GOES_WHERE = 3, GOES_ALONE = 0x80 /* he moves, and not the view */ };
+typedef struct {
+    uint8_t cells[2][30][8];
+    int8_t next_row[2];         /* for the columns at the left and at the right */
+    int8_t last_from, last_top; /* the first column, in fours, and the first row, a step ago */
+    uint8_t goes_x, goes_y;
+} Ground;
+
 enum { FADED = 0xFF };
 
 typedef struct Game {
@@ -109,20 +119,20 @@ typedef struct Game {
     /* The view's corner in the room, in dots, and the camera's 256ths. */
     uint16_t view_x, view_y;
     uint8_t view_x_part, view_y_part;
-    int16_t loaded_from, loaded_to; /* the columns of the room that the original has in memory */
-    uint16_t loaded_room;
+    Ground ground;
 
     Simon simon;
     WhipMove whip_move;
     bool whipped_right, whipped_aside; /* the last time, and if its end was beside the view; a figure of the ending goes by that */
     uint8_t dying, dying_wait; /* 0: alive */
+    bool no_pause;             /* from the second step of that on */
     bool place_on_ground;      /* after a death */
     Checkpoint back;
     struct { uint16_t view_x, view_y; uint8_t x, y, area; } door; /* the one by which he came in */
     bool ferry_goes, ferry_turns; /* he spoke to the ferryman, and with the heart */
     bool way_here, way_shut;   /* a way that shows only for the crystal, and he is above it */
     uint8_t kneel_left;        /* steps that he still has to kneel */
-    struct { bool on, shut; uint8_t at, wait; } castle; /* before the fight with Dracula; the door is shut behind Simon */
+    struct { bool on; uint8_t at, wait; } castle; /* before the fight with Dracula */
     bool view_locked;          /* the view stays level until he falls through the floor */
 
     /* The time of day. The day starts at 6, the night at 18. */
@@ -200,10 +210,16 @@ static inline void game_sound(Game *g, uint8_t sound) {
 void game_music(Game *game, const Rom *rom);
 
 /* The tile at a place in the view, off from it by some dots. */
-TileClass game_tile(const Game *game, const Rom *rom, int x, int y);
+TileClass game_tile(const Game *game, int x, int y);
 
 /* The same for a place beside the view as well. */
-TileClass game_tile_wide(const Game *game, const Rom *rom, int x, int y);
+TileClass game_tile_wide(const Game *game, int x, int y);
+
+/* A block of two by two tiles is gone. */
+void game_break_block(Game *game, int col, int row);
+
+/* The door behind him, before the fight with Dracula. */
+void game_shut_door(Game *game);
 
 /* Play stops while he blinks and all his health comes back. */
 void game_level_up(Game *game);

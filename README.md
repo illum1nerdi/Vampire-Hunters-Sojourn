@@ -103,13 +103,14 @@ pictures are known:
   The check counts those pictures as different.
 - The swamp's flash starts and stops one picture earlier in the original. The check leaves those
   pictures out, and the first two or three of each text box.
+- When he lives again and the view starts half a block along, the original forgets one row or column of the
+  scene as the view moves on, and shows what was there before. The new game draws it. The check counts
+  those pictures as different.
+- While a priest heals him, the health bar is one picture off now and then.
+- Rarely the original draws a part of the next column at the edge one picture late.
 
-Two differences between the steps are known too:
-
-- The check can't put him in 0.5.0, 2.7.0 or 3.3.0 at first: the original's view then isn't where it is when he
-  walks in. Start beside them.
-- Beyond the right end of 3.2.1 the original reads its floor from memory that holds something else. A hopping enemy
-  there, out of sight, can land where here it falls.
+One difference between the steps is known too: the check can't put him in 0.5.0, 2.7.0 or 3.3.0 at first,
+as the original's view then isn't where it is when he walks in. Start beside them.
 
 It also compares which music and effects play. The check lists each that is
 off for six steps or more, but those don't make a walk fail: while the original loads a place, its music starts at
@@ -122,6 +123,17 @@ code and with the new game's, and compares every number that goes to the sound c
 ```sh
 build/sound_check.exe "game-data/your ROM.zip"
 ```
+
+One more check plays a whole game in both at once, from the title to an ending, and compares every step,
+every picture, the sounds and each wall in the original's memory. `tests/whole-usa.txt` holds nothing but the
+buttons, for the USA release. With `--steps-only` it leaves out the pictures and is faster:
+
+```sh
+build/whole.exe "game-data/your ROM.zip" tests/whole-usa.txt
+```
+
+Beside or below a room's last screen the original sometimes takes its own work memory for a part of the room.
+Nobody gets there; the check says how many such tiles there were, and hands them to the new game.
 
 The enemies' looks have a check of their own. It draws every enemy in every place's colors, and fails if
 an outline changes, a color isn't the look's, or the result isn't the approved one:

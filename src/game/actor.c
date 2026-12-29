@@ -35,26 +35,27 @@ void actor_set_motion(Actor *a, const Rom *rom, uint8_t row) {
 
 void actor_remove(Actor *a) { *a = (Actor){ .motion = { a->motion.row, 0, a->motion.wait } }; }
 
-bool actor_open(const Game *g, const Rom *rom, const Actor *a, int dx, int dy) {
-    const int page = !(a->away & AWAY_X) ? 0 : a->x < 0x80 ? SCREEN_WIDTH : -SCREEN_WIDTH;
+bool actor_open(const Game *g, const Actor *a, int dx, int dy) {
+    enum { SHORE = 0x10, NEAR = -0x80 };
+    const int page = !(a->away & AWAY_X) ? 0 : a->x < 0x80 ? SCREEN_WIDTH : -SCREEN_WIDTH, x = a->x + page + dx;
     /* The ferry leaves the lake where it begins. */
-    if (a->type == ACTOR_FERRYMAN && page < 0 && g->view_x + a->x + page + dx < 0x10) return true;
-    const TileClass tile = game_tile_wide(g, rom, a->x + page + dx, a->y + dy);
+    if (a->type == ACTOR_FERRYMAN && x < 0 && x >= NEAR && g->view_x + x < SHORE) return true;
+    const TileClass tile = game_tile_wide(g, x, a->y + dy);
     return tile == TILE_AIR || tile == TILE_SWAMP;
 }
 
 /* The original looks at the ground in every other step only. */
 static bool looks(const Game *g) { return !(g->clock & 1); }
 
-bool actor_blocked(const Game *g, const Rom *rom, const Actor *a, int dx, int dy) { return looks(g) && !actor_open(g, rom, a, dx, dy); }
-bool actor_over_edge(const Game *g, const Rom *rom, const Actor *a, int dx, int dy) { return looks(g) && actor_open(g, rom, a, dx, dy); }
+bool actor_blocked(const Game *g, const Actor *a, int dx, int dy) { return looks(g) && !actor_open(g, a, dx, dy); }
+bool actor_over_edge(const Game *g, const Actor *a, int dx, int dy) { return looks(g) && actor_open(g, a, dx, dy); }
 
 enum { BESIDE = 6, UNDER = 0x10 };
-void actor_turn_at_wall(const Game *g, const Rom *rom, Actor *a) {
-    if (actor_blocked(g, rom, a, a->right ? BESIDE : -BESIDE, 0)) actor_turn(a);
+void actor_turn_at_wall(const Game *g, Actor *a) {
+    if (actor_blocked(g, a, a->right ? BESIDE : -BESIDE, 0)) actor_turn(a);
 }
-void actor_turn_at_edge(const Game *g, const Rom *rom, Actor *a) {
-    if (actor_over_edge(g, rom, a, a->right ? BESIDE : -BESIDE, UNDER)) actor_turn(a);
+void actor_turn_at_edge(const Game *g, Actor *a) {
+    if (actor_over_edge(g, a, a->right ? BESIDE : -BESIDE, UNDER)) actor_turn(a);
 }
 
 void actor_snap(const Game *g, Actor *a) {
@@ -243,16 +244,21 @@ static void read_list(Game *g, const Rom *rom) {
     g->who = (uint16_t)rom_word(rom, BANK, sections + (g->section & 0x7Fu) * 2);
 }
 
+/* The original forgets the numbers of all but two, so those who stay may come once more. */
+static void forget_places(Game *g) {
+    for (int i = 2; i < ACTORS; i++) g->actors[i].place = 0;
+}
+
 void actors_enter(Game *g, const Rom *rom) {
     actors_clear(g);
+    forget_places(g);
     read_list(g, rom);
     g->who_at_once = true;
 }
 
 void actors_turn(Game *g) {
     if (g->kind == KIND_TOWN) actors_clear(g);
-    /* The original forgets the numbers of all but two, so the same ones may come once more. */
-    for (int i = 2; i < ACTORS; i++) g->actors[i].place = 0;
+    forget_places(g);
 }
 
 static uint8_t health_at_night(const Game *g, uint8_t type, uint8_t health) {

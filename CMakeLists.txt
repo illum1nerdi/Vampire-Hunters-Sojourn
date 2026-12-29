@@ -60,6 +60,9 @@ target_link_libraries(looks_check PRIVATE game)
 option(REFERENCE "Build the original as a reference; needs Python and your own ROM" ON)
 if(REFERENCE)
     add_subdirectory(reference)
+    # Plays a whole game in both at once, from a script of buttons.
+    add_executable(whole tests/whole.c tests/pair.c)
+    target_link_libraries(whole PRIVATE game nes files)
     # Listens in on the original's sound code, which needs a linker that can put a function in another's place.
     if(NOT MSVC AND NOT APPLE)
         add_executable(sound_check tests/sound_check.c)

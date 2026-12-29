@@ -17,7 +17,6 @@ void places_enter(Game *g) {
     if (g->way_here && g->view_y < SCREEN_HEIGHT) g->view_locked = true;
     g->kneel_left = 0;
     g->castle.on = g->kind == KIND_CASTLE && section;
-    g->castle.shut = false;
     g->castle.at = 0;
 }
 
@@ -135,7 +134,7 @@ void hermit(Game *g, const Rom *rom, Actor *a) {
 /* ---- the ferry ---- */
 
 /* He stands on it, 20 dots behind its middle. It turns where the lake ends. */
-void ferryman(Game *g, const Rom *rom, Actor *a) {
+void ferryman(Game *g, Actor *a) {
     enum { FIGURE = 0x7F, HIGHER = 6, AHEAD = 0x14, LOWER = 0x10, SPEED = 0x100, BOW = 0x10, STERN = 0x18, WATER = 0x14 };
     if (!a->state) {
         a->state = STATE_TALKS;
@@ -157,7 +156,7 @@ void ferryman(Game *g, const Rom *rom, Actor *a) {
         a->step = WAITS;
         actor_go(a, SPEED);
     } else if (a->step == GOES) {
-        if (actor_blocked(g, rom, a, a->right ? BOW : -BOW, WATER) || actor_blocked(g, rom, a, a->right ? -STERN : STERN, WATER)) a->speed_x = (int16_t)-a->speed_x;
+        if (actor_blocked(g, a, a->right ? BOW : -BOW, WATER) || actor_blocked(g, a, a->right ? -STERN : STERN, WATER)) a->speed_x = (int16_t)-a->speed_x;
         actor_move(a);
     }
 }

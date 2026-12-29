@@ -89,7 +89,7 @@ void boss_scythe(Game *g, const Rom *rom, Actor *a) {
         return;
     }
     a->speed_y = (int16_t)(DOWN | (a->speed_y & 0xFF));
-    if (!actor_blocked(g, rom, a, 0, FLOOR)) {
+    if (!actor_blocked(g, a, 0, FLOOR)) {
         actor_move(a);
         return;
     }
@@ -129,9 +129,9 @@ void boss_carmilla(Game *g, const Rom *rom, Actor *a) {
     }
     actor_move(a);
     for (int i = CORNERS - 1; i >= 0; i--)
-        if (actor_blocked(g, rom, a, beside[i], lower[i])) a->speed_y = (int16_t)-a->speed_y;
+        if (actor_blocked(g, a, beside[i], lower[i])) a->speed_y = (int16_t)-a->speed_y;
     for (int i = CORNERS - 1; i >= 0; i--)
-        if (actor_blocked(g, rom, a, wide[i], lower[i])) a->speed_x = (int16_t)-a->speed_x;
+        if (actor_blocked(g, a, wide[i], lower[i])) a->speed_x = (int16_t)-a->speed_x;
 }
 
 void boss_tear(Actor *a, const Rom *rom) {
@@ -147,7 +147,7 @@ void boss_tear(Actor *a, const Rom *rom) {
 }
 
 /* Its health is the text about it. */
-void boss_prize(Game *g, const Rom *rom, Actor *a) {
+void boss_prize(Game *g, Actor *a) {
     enum { CROSS_AREA = 6, CROSS = 0xDE, KNIFE = 0xAD, CROSS_TEXT = 0x26, KNIFE_TEXT = 0x77, MIDDLE = 0x80, DOWN = 0x100, FLOOR = 0x10 };
     if (!a->state) {
         const bool cross = g->area == CROSS_AREA;
@@ -160,7 +160,7 @@ void boss_prize(Game *g, const Rom *rom, Actor *a) {
     }
     a->blink = g->clock & 3;
     if (a->step) return;
-    if (actor_blocked(g, rom, a, 0, FLOOR)) a->step = 1;
+    if (actor_blocked(g, a, 0, FLOOR)) a->step = 1;
     actor_move(a);
 }
 
@@ -222,7 +222,7 @@ void dracula_comes(Game *g) {
         break;
     case HE_COMES:
         if (g->castle.wait && --g->castle.wait) break;
-        g->castle.shut = true;
+        game_shut_door(g);
         if (g->simon.x == JUMP_AT) buttons = BUTTON_RIGHT | BUTTON_JUMP;
         else if (g->simon.x < STOP_AT) buttons = BUTTON_RIGHT;
         else g->castle.at = EMBERS;

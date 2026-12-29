@@ -46,18 +46,18 @@ static void break_block(Game *g, int x, int y, const Actor *bottle) {
     if (g->kind == KIND_LATER_WOODS && g->area == BRIDGE && (g->relics != ALL_PARTS || !(g->things & HAS_SILVER_CROSS))) return;
     const int col = (g->view_x + x) / 8 & ~1, row = (g->view_y + y - SCENE_TOP) / 8 & ~1;
     game_sound(g, SOUND_BREAKS);
-    world_break(&g->room, col, row);
+    game_break_block(g, col, row);
     show_books(g, bottle, col, row);
 }
 
-void whip_breaks(Game *g, const Rom *rom) {
+void whip_breaks(Game *g) {
     enum { LONG = 3, REACH = 0x10, HIGHER = 2 };
     const WhipMove *w = &g->whip_move;
     if (g->relic != RELIC_NAIL || !w->out || w->at != LONG) return;
     const int most = g->whip == WHIP_LEATHER ? 1 : g->whip < WHIP_MORNING_STAR ? 2 : 3;
     for (int i = 1; i <= most; i++) {
         const uint8_t x = (uint8_t)(g->simon.x + (g->simon.right ? i : -i) * REACH), y = (uint8_t)(g->simon.y - HIGHER);
-        if (game_tile(g, rom, x, y) != TILE_SOLID) continue;
+        if (game_tile(g, x, y) != TILE_SOLID) continue;
         break_block(g, x, y, NULL);
         return;
     }
@@ -145,7 +145,7 @@ bool weapon_throw(Game *g) {
 
 /* ---- each one's way ---- */
 
-static TileClass tile_by(const Game *g, const Rom *rom, const Actor *a, int dx, int dy) { return game_tile(g, rom, (uint8_t)(a->x + dx), (uint8_t)(a->y + dy)); }
+static TileClass tile_by(const Game *g, const Actor *a, int dx, int dy) { return game_tile(g, (uint8_t)(a->x + dx), (uint8_t)(a->y + dy)); }
 
 static void stop(Actor *a) { a->speed_x = a->speed_y = 0; }
 
@@ -171,9 +171,9 @@ static void golden_knife(Game *g, Actor *a) {
     }
 }
 
-static void holy_water(Game *g, const Rom *rom, Actor *a) {
+static void holy_water(Game *g, Actor *a) {
     a->speed_y += GRAVITY;
-    const TileClass tile = tile_by(g, rom, a, 0, 0);
+    const TileClass tile = tile_by(g, a, 0, 0);
     if (tile == TILE_AIR) return;
     if (tile == TILE_SOLID) {
         break_block(g, a->x, a->y, a);
@@ -183,21 +183,21 @@ static void holy_water(Game *g, const Rom *rom, Actor *a) {
     a->type = SPENT;
 }
 
-static void diamond(Game *g, const Rom *rom, Actor *a) {
+static void diamond(Game *g, Actor *a) {
     const int way = g->clock & 1 ? 8 : -8;
-    if (tile_by(g, rom, a, 0, way) != TILE_AIR) a->speed_y = (int16_t)-a->speed_y;
-    else if (tile_by(g, rom, a, way, 0) != TILE_AIR) a->speed_x = (int16_t)-a->speed_x;
+    if (tile_by(g, a, 0, way) != TILE_AIR) a->speed_y = (int16_t)-a->speed_y;
+    else if (tile_by(g, a, way, 0) != TILE_AIR) a->speed_x = (int16_t)-a->speed_x;
     else return;
     game_sound(g, SOUND_BOUNCES);
 }
 
 /* On the ground it burns high, and then low. False if the view has left it. */
-static bool flame(Game *g, const Rom *rom, Actor *a, int view_dy) {
+static bool flame(Game *g, Actor *a, int view_dy) {
     enum { FLIES, BURNS, LOW, UNDER = 8, PICTURES = 5, TOP = 8, BOTTOM = 0xF0 };
     static const uint8_t higher[] = { 0, 0, 4, 8, 12, 16, 16, 16, 12, 8, 4, 0 };
     if (a->count == FLIES) {
         a->speed_y += GRAVITY;
-        if (tile_by(g, rom, a, 0, UNDER) == TILE_AIR) return true;
+        if (tile_by(g, a, 0, UNDER) == TILE_AIR) return true;
         set_motion(a, MOTION_BURNS);
         game_sound(g, SOUND_BURNS);
         stop(a);
@@ -240,17 +240,17 @@ void weapons_step(Game *g, const Rom *rom) {
             break;
         case WEAPON_SILVER_KNIFE: a->blink = 1; break;
         case WEAPON_GOLDEN_KNIFE: golden_knife(g, a); break;
-        case WEAPON_HOLY_WATER: holy_water(g, rom, a); break;
-        case WEAPON_DIAMOND: diamond(g, rom, a); break;
+        case WEAPON_HOLY_WATER: holy_water(g, a); break;
+        case WEAPON_DIAMOND: diamond(g, a); break;
         case WEAPON_SACRED_FLAME:
-            if (flame(g, rom, a, g->moved_y)) break;
+            if (flame(g, a, g->moved_y)) break;
             actor_remove(a);
             return;
         case WEAPON_OAK_STAKE: a->blink = g->clock & 3; break;
         case WEAPON_GARLIC:
             if (a->count) break;
             a->speed_y += GRAVITY;
-            if (tile_by(g, rom, a, 0, UNDER) == TILE_AIR) break;
+            if (tile_by(g, a, 0, UNDER) == TILE_AIR) break;
             stop(a);
             a->count++;
             break;

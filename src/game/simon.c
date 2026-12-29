@@ -35,7 +35,7 @@ static void snap(Game *g) { g->simon.y = (uint8_t)((row_of(g) & ~7) - (g->view_y
 
 static bool on_last_row(const Game *g) { return g->view_y / SCREEN_HEIGHT == g->room.height - 1; }
 
-static TileClass tile_by(const Game *g, const Rom *rom, int x, int y) { return game_tile(g, rom, g->simon.x + x, g->simon.y + y); }
+static TileClass tile_by(const Game *g, int x, int y) { return game_tile(g, g->simon.x + x, g->simon.y + y); }
 
 /* The state that counts: raising the whip hides it. */
 static uint8_t true_state(const Simon *s) { return s->state == SIMON_WHIPS ? s->before : s->state; }
@@ -64,8 +64,10 @@ static void leave_block(Game *g) {
 
 static bool above_block(const Game *g, const Actor *a) {
     enum { WIDE = 0x0E, LEDGE_WIDE = 0x16, FERRY_WIDE = 0x1C, FERRY_AHEAD = 0x0C };
-    const int page = !(a->away & AWAY_X) ? 0 : a->x < 0x80 ? SCREEN_WIDTH : -SCREEN_WIDTH, ahead = a->type != ACTOR_FERRY ? 0 : a->right ? FERRY_AHEAD : -FERRY_AHEAD, dx = a->x + page + ahead - g->simon.x;
-    return (dx < 0 ? -dx : dx) < (a->type == ACTOR_LEDGE ? LEDGE_WIDE : a->type == ACTOR_FERRY ? FERRY_WIDE : WIDE);
+    const int page = !(a->away & AWAY_X) ? 0 : a->x < 0x80 ? SCREEN_WIDTH : -SCREEN_WIDTH, ahead = a->type != ACTOR_FERRY ? 0 : a->right ? FERRY_AHEAD : -FERRY_AHEAD;
+    const int middle = a->x + page + ahead, dx = middle - g->simon.x;
+    /* Left of the picture it doesn't hold him, however near it is. */
+    return middle >= 0 && (dx < 0 ? -dx : dx) < (a->type == ACTOR_LEDGE ? LEDGE_WIDE : a->type == ACTOR_FERRY ? FERRY_WIDE : WIDE);
 }
 
 /* One comes from the side. */
@@ -130,10 +132,10 @@ void simon_knock(Game *g, bool to_left) {
 }
 
 /* In a swamp, or on a mansion's spikes. */
-static void wade(Game *g, const Rom *rom) {
+static void wade(Game *g) {
     enum { SLOWER = 0x40, FLASH = 4, SPIKES = 16, SAFE = 0x40, OFTEN = 32 };
     Simon *s = &g->simon;
-    if (g->laurel_for || !in_wilds(g) || tile_by(g, rom, 0, 8) != TILE_SWAMP) return;
+    if (g->laurel_for || !in_wilds(g) || tile_by(g, 0, 8) != TILE_SWAMP) return;
     if (g->kind == KIND_MANSION) {
         simon_hurt(g, SPIKES);
         g->safe = SAFE;
@@ -159,6 +161,7 @@ static bool fall_out(Game *g, const Rom *rom) {
     if (!(g->over_pit || g->way_shut) || true_state(&g->simon) == SIMON_KNEELS || g->simon.y < DEEP) return false;
     actors_splash(g, rom, g->simon.x, g->simon.y);
     out_of_sight(g, WAIT);
+    g->no_pause = true;
     game_sound(g, SOUND_STOP);
     game_sound(g, SOUND_DIES);
     return true;
@@ -175,6 +178,7 @@ static void die(Game *g, const Rom *rom) {
     Simon *s = &g->simon;
     switch (g->dying) {
     case DYING:
+        g->no_pause = true;
         game_sound(g, SOUND_STOP);
         game_sound(g, SOUND_DIES);
         memset(&g->whip_move, 0, sizeof g->whip_move);
@@ -183,7 +187,7 @@ static void die(Game *g, const Rom *rom) {
     case SINKS:
         s->speed_y += DEAD_GRAVITY;
         fall_by(s);
-        if (tile_by(g, rom, HALF_WIDTH, 8) != TILE_AIR) {
+        if (tile_by(g, HALF_WIDTH, 8) != TILE_AIR) {
             set_motion(s, MOTION_DIES);
             g->dying_wait = LIES_FOR;
             g->dying = LIES;
@@ -234,16 +238,16 @@ static void feel_ground(Game *g, const Rom *rom) {
     Simon *s = &g->simon;
     const uint8_t state = true_state(s);
     if (state >= SIMON_TO_STAIRS || on_block(g, rom)) return;
-    const bool wading = in_wilds(g) && tile_by(g, rom, HALF_WIDTH, 0) == TILE_SWAMP;
+    const bool wading = in_wilds(g) && tile_by(g, HALF_WIDTH, 0) == TILE_SWAMP;
     if (in_air(state)) {
         if (s->speed_y < 0) return;
         if (wading) land(g);
-        if (holds(tile_by(g, rom, -HALF_WIDTH, FEET)) || holds(tile_by(g, rom, HALF_WIDTH, FEET))) land(g);
+        if (holds(tile_by(g, -HALF_WIDTH, FEET)) || holds(tile_by(g, HALF_WIDTH, FEET))) land(g);
         return;
     }
     if (wading) return;
     const int feet = state == SIMON_KNEELS ? FEET_KNEELING : FEET;
-    if (holds(tile_by(g, rom, -HALF_WIDTH, feet)) || holds(tile_by(g, rom, HALF_WIDTH, feet))) {
+    if (holds(tile_by(g, -HALF_WIDTH, feet)) || holds(tile_by(g, HALF_WIDTH, feet))) {
         g->ferry_goes = false;
         g->back = (Checkpoint){ g->view_x, g->view_y, s->x, s->y, g->kind, g->area, g->section };
         return;
@@ -251,9 +255,9 @@ static void feel_ground(Game *g, const Rom *rom) {
     fall(g, rom);
 }
 
-void simon_to_ground(Game *g, const Rom *rom) {
+void simon_to_ground(Game *g) {
     static const int8_t aside[] = { -8, 16 };
-    for (int i = 0; tile_open(tile_by(g, rom, 0, FEET)) && i < 2; i++) g->simon.x = (uint8_t)(g->simon.x + aside[i]);
+    for (int i = 0; tile_open(tile_by(g, 0, FEET)) && i < 2; i++) g->simon.x = (uint8_t)(g->simon.x + aside[i]);
     snap(g);
 }
 
@@ -279,6 +283,7 @@ static void move_up_and_down(Game *g) {
     else if (!stays && s->y >= LOW && !on_last_row(g)) settle = 1;
 
     stays |= g->view_locked;
+    g->ground.goes_y = (uint8_t)((down || settle > 0 ? GOES_ON : up || settle < 0 ? GOES_BACK : 0) | (stays ? GOES_ALONE : 0));
     if (stays) settle = 0;
     if (s->y < CEILING) {
         s->y = CEILING + 1;
@@ -298,7 +303,7 @@ static void move_up_and_down(Game *g) {
     }
 }
 
-static bool wall(const Game *g, const Rom *rom, int side) {
+static bool wall(const Game *g, int side) {
     /* From the feet up. A kneeling one is lower, and one that falls has his feet looked at too. */
     static const int8_t height[] = { 0x10, 0x08, -0x10, 0 };
     enum { PLACES = 4, FALLING = 0, USUAL = 1, KNEELING = 2, BESIDE = 8 };
@@ -306,7 +311,7 @@ static bool wall(const Game *g, const Rom *rom, int side) {
     if (s->state >= SIMON_TO_STAIRS) return false;
     int i = s->state == SIMON_KNEELS ? KNEELING : in_air(s->state) && s->state != SIMON_HURT && s->speed_y >= 0 ? FALLING : USUAL;
     for (; i < PLACES; i++)
-        if (!tile_open(tile_by(g, rom, side * BESIDE, height[i]))) return true;
+        if (!tile_open(tile_by(g, side * BESIDE, height[i]))) return true;
     return false;
 }
 
@@ -328,14 +333,16 @@ static void leave_section(Game *g) {
 }
 
 /* He walks in the middle and the view moves, but for the room's ends. */
-static void move_sideways(Game *g, const Rom *rom) {
+static void move_sideways(Game *g) {
     enum { MIDDLE = 0x80 };
     Simon *s = &g->simon;
     const int last = (g->room.width - 1) * SCREEN_WIDTH;
+    g->ground.goes_x = 0;
     if (!s->speed_x) return;
     const bool right = s->speed_x > 0;
     const bool stays = right ? s->x < MIDDLE || g->view_x >= last : s->x > MIDDLE || (!g->view_x && !g->view_x_part);
-    if (wall(g, rom, right ? 1 : -1)) return;
+    g->ground.goes_x = (uint8_t)((right ? GOES_ON : GOES_BACK) | (stays ? GOES_ALONE : 0));
+    if (wall(g, right ? 1 : -1)) return;
     if (stays) {
         const unsigned x = s->x * 256u + s->x_part + (unsigned)s->speed_x;
         s->x = (uint8_t)(x >> 8);
@@ -402,8 +409,8 @@ static void climb_on(Game *g, const Rom *rom) {
     snap(g);
     s->x_part = s->y_part = 0;
     /* At their end there is ground under him: a thick one going down, a thin one going up. */
-    const bool arrived = !tile_open(tile_by(g, rom, 0, UNDER))
-        && (s->speed_y < 0 ? tile_open(tile_by(g, rom, 0, ABOVE)) : !tile_open(tile_by(g, rom, 0, FURTHER)));
+    const bool arrived = !tile_open(tile_by(g, 0, UNDER))
+        && (s->speed_y < 0 ? tile_open(tile_by(g, 0, ABOVE)) : !tile_open(tile_by(g, 0, FURTHER)));
     if (arrived) set_pose(g, rom, POSE_STANDS);
     s->state = arrived ? SIMON_STANDS : SIMON_ON_STAIRS;
     s->speed_x = s->speed_y = 0;
@@ -443,7 +450,7 @@ static void jump(Game *g, const Rom *rom) {
 static void open_door(Game *g, const Rom *rom) {
     enum { HOUSES = 0x881F, SCREENS = 4, OPENS_AT = 6, SHUTS_AT = 18, LOWER = 4, MANSIONS = 6 };
     const Simon *s = &g->simon;
-    if (g->kind > KIND_MANSION || game_inside(g) || tile_by(g, rom, 0, LOWER) != TILE_SWAMP) return;
+    if (g->kind > KIND_MANSION || game_inside(g) || tile_by(g, 0, LOWER) != TILE_SWAMP) return;
     if (g->kind == KIND_TOWN && (g->hour < OPENS_AT || g->hour >= SHUTS_AT)) return;
     g->door.view_x = g->view_x;
     g->door.view_y = g->view_y;
@@ -498,10 +505,10 @@ static void kneeling(Game *g) {
     else if (g->held & BUTTON_LEFT) s->right = false;
 }
 
-static void flying(Game *g, const Rom *rom) {
+static void flying(Game *g) {
     enum { HEAD = -0x10 };
     Simon *s = &g->simon;
-    if (s->speed_y < 0 && (tile_by(g, rom, -HALF_WIDTH, HEAD) != TILE_AIR || tile_by(g, rom, HALF_WIDTH, HEAD) != TILE_AIR)) s->speed_y = 0;
+    if (s->speed_y < 0 && (tile_by(g, -HALF_WIDTH, HEAD) != TILE_AIR || tile_by(g, HALF_WIDTH, HEAD) != TILE_AIR)) s->speed_y = 0;
     s->speed_y += GRAVITY;
     if (s->speed_y >= FALL_MOST) s->speed_y = FALL_MOST;
     else if (s->speed_y >= FALL_FAST) s->jumping = false;
@@ -526,17 +533,17 @@ static void act(Game *g, const Rom *rom) {
     case SIMON_KNEELS: kneeling(g); break;
     case SIMON_WHIPS:
         if (!g->whip_move.out && s->motion.at == THROW_PICTURES && !s->motion.wait) lower_whip(g, rom);
-        if (in_air(s->before)) flying(g, rom);
+        if (in_air(s->before)) flying(g);
         else s->speed_x = 0;
         break;
     case SIMON_JUMPS: case SIMON_FALLS:
         if (g->pressed & BUTTON_WHIP) raise_whip(g);
-        else flying(g, rom);
+        else flying(g);
         break;
     case SIMON_HURT:
         s->jumping = true;
         if (--s->hurt_for) {
-            flying(g, rom);
+            flying(g);
             break;
         }
         s->jumping = false;
@@ -576,11 +583,11 @@ void simon_step(Game *g, const Rom *rom) {
     s->blink = g->laurel_for ? g->clock & 3 : 0;
     if (g->laurel_for && g->clock & 1) g->laurel_for--;
     if (fall_out(g, rom)) return;
-    wade(g, rom);
+    wade(g);
     push_aside(g);
     feel_ground(g, rom);
     move_up_and_down(g);
-    move_sideways(g, rom);
+    move_sideways(g);
     act(g, rom);
     motion_run(&g->simon.motion, rom, &g->simon.figure);
 }

@@ -9,4 +9,4 @@ bool weapon_throw(Game *game);
 void weapons_step(Game *game, const Rom *rom);
 
 /* With the nail his whip breaks blocks. */
-void whip_breaks(Game *game, const Rom *rom);
+void whip_breaks(Game *game);

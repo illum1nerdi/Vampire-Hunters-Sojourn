@@ -5,56 +5,117 @@
 #include "clock.h"
 #include "enemies.h"
 #include "places.h"
-#include "places.h"
 #include "simon.h"
 #include "weapons.h"
 
 enum { LOAD_STEPS = 32, DARK_STEPS = 3, WAIT_STEPS = 61, START_HEALTH = 48, START_HEARTS = 50, START_LIVES = 3, START_HOUR = 12 };
 enum { FROM_RIGHT = 0x80, LEFT_OF_FIRST = 0xFF };
 
-/* The original keeps 64 columns of the room in memory, and 30 rows: what is near the view, and
- * what was. A place further away is another column that shares its memory, or empty. What is far
- * below the view is what was there 30 rows higher. */
-enum { LOADED = 64, LOADED_ROWS = 30 };
+/* ---- what can be stood on, near the view ---- */
 
-static void load_columns(Game *g, bool all) {
-    enum { BLOCK = 4, LEFT = 16, RIGHT = 47 };
-    const int at = g->view_x / 8 / BLOCK * BLOCK;
-    const int from = at < LEFT ? 0 : at - LEFT;
-    int to = at + RIGHT;
-    if (all) {
-        /* After a death in the same room, what was there further right still is. */
-        if (g->loaded_room == g->room.screens && g->loaded_from <= to && g->loaded_to > to) to = g->loaded_to < from + LOADED ? g->loaded_to : from + LOADED - 1;
-        g->loaded_room = g->room.screens;
-        g->loaded_from = (int16_t)from;
-        g->loaded_to = (int16_t)to; /* beyond the room is whatever comes next in the ROM */
-        return;
+/* The original keeps 64 columns and 30 rows of the room in memory, by their class. It fills them
+ * as the view moves: a row at once, a column in parts, a few rows in each step. What it has not
+ * filled yet is still what was there before, and after a death also from where he died. */
+enum { MEMORY_ROWS = 30, MEMORY_BLOCKS = 16, PAGE_BLOCKS = 8, BLOCK_COLS = 4, COLS_LEFT = 0x80, COLS_RIGHT = 0x160, ROWS_ABOVE = 8 };
+
+static int first_block(const Game *g) { return (g->view_x - COLS_LEFT) >> 5; }
+static int last_block(const Game *g) { return (g->view_x + COLS_RIGHT) >> 5; }
+static int first_row(const Game *g) { return g->view_y < ROWS_ABOVE ? -1 : (g->view_y - ROWS_ABOVE) / 8; }
+static int last_row(const Game *g) { return (g->view_y + SCREEN_HEIGHT) / 8; }
+
+/* Beyond the room is whatever comes next in the ROM. */
+static void remember(Game *g, const Rom *rom, int block, int row, int place) {
+    uint8_t cells = 0;
+    for (int i = 0; i < BLOCK_COLS; i++) cells = (uint8_t)(cells << 2 | world_class(rom, &g->room, block * BLOCK_COLS + i, row));
+    g->ground.cells[place / PAGE_BLOCKS][row % MEMORY_ROWS][place % PAGE_BLOCKS] = cells;
+}
+
+static void columns_from_the_top(Game *g) {
+    int row = 0;
+    while (row < first_row(g)) row += MEMORY_ROWS;
+    g->ground.next_row[0] = g->ground.next_row[1] = (int8_t)row;
+}
+
+static void remember_all(Game *g, const Rom *rom) {
+    const int from = first_block(g), top = first_row(g);
+    if (!g->place_on_ground) memset(g->ground.cells, 0, sizeof g->ground.cells);
+    for (int block = from < 0 ? 0 : from; block < from + MEMORY_BLOCKS; block++)
+        for (int row = top < 0 ? 0 : top; row <= last_row(g); row++) remember(g, rom, block, row, block % MEMORY_BLOCKS);
+    g->ground.last_from = 0;
+    g->ground.goes_x = g->ground.goes_y = 0;
+    columns_from_the_top(g);
+}
+
+/* True if there was one to fill. */
+static bool remember_row(Game *g, const Rom *rom) {
+    const int top = first_row(g), from = first_block(g), to = last_block(g), goes = g->ground.goes_y & GOES_WHERE;
+    if (top == g->ground.last_top) return false;
+    g->ground.last_top = (int8_t)top;
+    const int row = goes == GOES_BACK ? top : last_row(g);
+    if (!goes || row < 0) return false;
+    for (int block = from < 0 ? 0 : from; block <= to; block++) remember(g, rom, block, row, block % MEMORY_BLOCKS);
+    return true;
+}
+
+/* Goes on until a fourth row is full, or the last one of the memory. */
+static void remember_column(Game *g, const Rom *rom, bool right) {
+    const int block = right ? last_block(g) : first_block(g), top = first_row(g);
+    if (block < 0) return;
+    int row = g->ground.next_row[right];
+    for (;;) {
+        if (row < 0) {
+            row = 0;
+            break;
+        }
+        int end, count = 0;
+        bool wraps;
+        do {
+            remember(g, rom, block, row, block % MEMORY_BLOCKS);
+            end = row++ % MEMORY_ROWS + 1;
+            count++;
+            wraps = row > last_row(g);
+        } while (!wraps && end % 2);
+        if (wraps) row = top;
+        if ((!wraps || count > 1) && (end % 4 == 0 || end == MEMORY_ROWS)) break;
     }
-    if (from < g->loaded_from) {
-        g->loaded_from = (int16_t)from;
-        if (g->loaded_to >= from + LOADED) g->loaded_to = (int16_t)(from + LOADED - 1);
+    g->ground.next_row[right] = (int8_t)row;
+}
+
+/* Goes by where the view goes, even if a wall stops him. */
+static void remember_more(Game *g, const Rom *rom) {
+    const uint8_t x = g->ground.goes_x, y = g->ground.goes_y;
+    if (remember_row(g, rom)) return;
+    if (g->ground.last_from != first_block(g)) {
+        g->ground.last_from = (int8_t)first_block(g);
+        columns_from_the_top(g);
     }
-    if (to > g->loaded_to && g->view_x < (g->room.width - 1) * SCREEN_WIDTH) {
-        g->loaded_to = (int16_t)to;
-        if (g->loaded_from <= to - LOADED) g->loaded_from = (int16_t)(to - LOADED + 1);
+    if (x == GOES_ON || x == GOES_BACK) remember_column(g, rom, x == GOES_ON);
+    else if (y && !(y & GOES_ALONE)) columns_from_the_top(g);
+}
+
+void game_shut_door(Game *g) {
+    enum { TOP = 16, BOTTOM = 24, WALL = TILE_SOLID_TOO << 6 | TILE_SOLID_TOO << 4 };
+    for (int row = TOP; row < BOTTOM; row++) g->ground.cells[0][row][0] = (uint8_t)((g->ground.cells[0][row][0] & 0x0F) | WALL);
+}
+
+void game_break_block(Game *g, int col, int row) {
+    world_break(&g->room, col, row);
+    for (int i = 0; i < 2; i++) {
+        uint8_t *cells = &g->ground.cells[col / 32 % 2][(row + i) % MEMORY_ROWS][col / BLOCK_COLS % PAGE_BLOCKS];
+        *cells &= col % BLOCK_COLS < 2 ? 0x0F : 0xF0;
     }
 }
 
-TileClass game_tile_wide(const Game *g, const Rom *rom, int x, int y) {
+TileClass game_tile_wide(const Game *g, int x, int y) {
     y = (uint8_t)y;
-    x += g->view_x;
     if (y < SCENE_TOP) return TILE_AIR;
-    int col = x < 0 ? -1 - (-1 - x) / 8 : x / 8;
-    if (col < g->loaded_from) col += LOADED;
-    else if (col > g->loaded_to) col -= LOADED;
-    if (col < g->loaded_from || col > g->loaded_to) return TILE_AIR;
-    int row = (g->view_y + y - SCENE_TOP) / 8;
-    if (row > (g->view_y + SCREEN_HEIGHT) / 8 && row >= LOADED_ROWS) row -= LOADED_ROWS;
-    if (g->castle.shut && col < 2 && row >= 16 && row < 24) return TILE_SOLID_TOO;
-    return world_class(rom, &g->room, col, row);
+    const unsigned col = (unsigned)(g->view_x + x) / 8u;
+    const int row = (g->view_y + y - SCENE_TOP) / 8 % MEMORY_ROWS;
+    const uint8_t cells = g->ground.cells[col / 32 % 2][row][col / BLOCK_COLS % PAGE_BLOCKS];
+    return (TileClass)(cells >> (6 - col % BLOCK_COLS * 2) & 3);
 }
 
-TileClass game_tile(const Game *g, const Rom *rom, int x, int y) { return game_tile_wide(g, rom, (uint8_t)x, y); }
+TileClass game_tile(const Game *g, int x, int y) { return game_tile_wide(g, (uint8_t)x, y); }
 
 void game_music(Game *g, const Rom *rom) {
     enum { PIECES = 0xCCF5 };
@@ -163,14 +224,14 @@ static bool find_section(Game *g, const Rom *rom) {
     return true;
 }
 
-static void start_loading(Game *g) {
-    load_columns(g, true);
+static void start_loading(Game *g, const Rom *rom) {
+    remember_all(g, rom);
     g->mode = MODE_LOAD;
     g->mode_wait = LOAD_STEPS;
 }
 
 /* Puts him and the view at the side where he comes in. */
-static void come_in(Game *g) {
+static void come_in(Game *g, const Rom *rom) {
     enum { SCREENS_MOST = 4, AT_LEFT = 0x10, AT_RIGHT = 0xE9, FLOOR = 0xBD };
     const bool from_right = g->section & FROM_RIGHT;
     const unsigned down = (uint8_t)(g->view_y / SCREEN_HEIGHT + g->drop);
@@ -185,18 +246,18 @@ static void come_in(Game *g) {
         g->simon.state = SIMON_STANDS;
         g->simon.speed_y = 0;
     }
-    start_loading(g);
+    start_loading(g, rom);
 }
 
 static void to_next_section(Game *g, const Rom *rom) {
     if (places_take_ferry(g)) {
         load_room(g, rom);
-        come_in(g);
+        come_in(g, rom);
         return;
     }
     /* One place that the original sends elsewhere. */
     if (g->kind == KIND_WOODS && g->area == 6 && g->section == 1) g->area = 7;
-    if (find_section(g, rom)) come_in(g);
+    if (find_section(g, rom)) come_in(g, rom);
 }
 
 static void to_next_area(Game *g, const Rom *rom) {
@@ -212,7 +273,7 @@ static void to_next_area(Game *g, const Rom *rom) {
     if (g->section & FROM_RIGHT && g->drop_turns) read_drop(g, rom);
     load_room(g, rom);
     actor_remove(&g->actors[ACTORS - 1]); /* the whirlwind lets go of him */
-    come_in(g);
+    come_in(g, rom);
 }
 
 static void back_to_life(Game *g) {
@@ -233,6 +294,7 @@ static void back_to_life(Game *g) {
         g->hearts = START_HEARTS;
     }
     g->dying = 0;
+    g->no_pause = false;
     g->whip_move.out = false;
     g->whip_move.part[0].figure = g->whip_move.part[1].figure = 0;
     g->simon.x_part = g->simon.y_part = 0;
@@ -278,7 +340,7 @@ static void say_lives(Game *g) {
 void game_start(Game *g, const Rom *rom) {
     start_over(g);
     load_room(g, rom);
-    start_loading(g);
+    start_loading(g, rom);
 }
 
 void game_title(Game *g) {
@@ -365,7 +427,7 @@ static void through_door(Game *g, const Rom *rom) {
         g->simon.x = goes_in ? LEFT : g->door.x;
         g->music_due = goes_in ? MUSIC_AT_THE_DOOR : MUSIC_BY_PLACE;
         if (!goes_in) g->simon.y = g->door.y;
-        start_loading(g);
+        start_loading(g, rom);
         return;
     }
     if (game_inside(g) && !(g->section & FROM_RIGHT)) {
@@ -382,7 +444,7 @@ static void through_door(Game *g, const Rom *rom) {
         g->simon.x = g->door.x;
         g->simon.y = g->door.y;
     }
-    start_loading(g);
+    start_loading(g, rom);
 }
 
 static void play(Game *g, const Rom *rom) {
@@ -399,13 +461,13 @@ static void play(Game *g, const Rom *rom) {
     const int x = g->last_view_x = g->view_x, y = g->last_view_y = g->view_y;
     const bool was_dying = g->dying;
     simon_step(g, rom);
-    if (g->mode == MODE_PLAY) load_columns(g, false);
+    if (g->mode == MODE_PLAY) remember_more(g, rom);
     /* In the very step in which he dies, the original moves them as in the step before. */
     if (was_dying || !g->dying) g->moved_x = (int8_t)(x - g->view_x), g->moved_y = (int8_t)(y - g->view_y - g->view_jumped);
     g->view_jumped = 0;
     whip_step(g, rom);
     weapons_step(g, rom);
-    whip_breaks(g, rom);
+    whip_breaks(g);
     if (g->moved_x || g->moved_y || g->who_at_once) actors_arrive(g, rom);
     actors_step(g, rom, g->moved_x, g->moved_y);
     actors_touch(g, rom);
@@ -415,7 +477,7 @@ static void play(Game *g, const Rom *rom) {
 static bool pauses(Game *g, const Rom *rom) {
     switch (g->mode) {
     case MODE_PLAY:
-        if (g->dying || g->dark || g->simon.state == SIMON_CARRIED || g->castle.on || !(g->pressed & (BUTTON_START | BUTTON_SELECT))) return false;
+        if (g->no_pause || g->dark || g->simon.state == SIMON_CARRIED || g->castle.on || !(g->pressed & (BUTTON_START | BUTTON_SELECT))) return false;
         game_sound(g, SOUND_PAUSE);
         if (g->pressed & BUTTON_START) {
             g->mode = MODE_STATUS;
@@ -460,7 +522,7 @@ void game_step(Game *g, const Rom *rom, uint8_t buttons) {
     case MODE_AREA: to_next_area(g, rom); break;
     case MODE_LOAD:
         if (--g->mode_wait) break;
-        if (g->place_on_ground) simon_to_ground(g, rom);
+        if (g->place_on_ground) simon_to_ground(g);
         g->place_on_ground = false;
         actors_enter(g, rom);
         game_music(g, rom);
@@ -473,7 +535,7 @@ void game_step(Game *g, const Rom *rom, uint8_t buttons) {
     case MODE_WAIT:
         if (--g->mode_wait) break;
         load_room(g, rom);
-        start_loading(g);
+        start_loading(g, rom);
         break;
     case MODE_DEAD:
         game_sound(g, SOUND_STOP);
