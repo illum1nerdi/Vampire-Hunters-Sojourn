@@ -29,8 +29,8 @@ const char *tale_line(int which, int page, int line) {
           { "AND HE COULD", "NOT CARRY ON..." },
           { "TRANSYLVANIA", "WILL NEVER", "FORGET HIM." },
           { "PEOPLE PRAY ONE", "AS BRAVE AS HE", "WILL ARISE WHEN", "EVIL RETURNS." } },
-        { { "THE BATTLE IS", "OVER AND", "DRACULA HAS", "BEEN BANISHED", "ONCE AGAIN." },
-          { "DRACULA'S CURSE", "IS GONE AND", "SIMON'S WOUND", "HAS FINALLY", "HEALED." },
+        { { "THE BATTLE IS", "OVER. DRACULA", "IS BANISHED", "ONCE AGAIN." },
+          { "THE CURSE IS", "GONE. SIMON'S", "WOUND HAS", "FINALLY HEALED." },
           { "WHERE HIS BLOOD", "AND SWEAT FELL", "ON THE SOIL OF", "TRANSYLVANIA," },
           { "FLOWERS OF JOY", "WILL BLOOM WHEN", "SPRING COMES." } },
     };
