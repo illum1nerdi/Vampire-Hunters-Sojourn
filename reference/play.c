@@ -1,8 +1,12 @@
 /* Runs the game without a window, from a list of button presses, for the checks and for looking.
  *
  * usage: play ROM [options]
+ *        play DISK --bios FILE [options]   the Japanese release; FILE is the Disk System's start program
  *   --input FILE      lines of "FRAME BUTTONS", such as "300 START" or "310 -"; held until the next
  *   --frames N        how many pictures (600)
+ *   --side N SIDE     from picture N on this side of the disk is in the drive: 0, 1, or - for none.
+ *                     It starts with 0
+ *   --memory FILE     writes the disk's memory, $6000 to $DFFF, and its patterns after the last picture
  *   --shot N FILE     saves picture N as a .bmp; may be given again
  *   --ram FILE        writes the 2 KB of RAM after each picture
  *   --log FILE        writes RAM, sprites, the scene's tiles, colors and the picture, each picture
@@ -17,11 +21,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "diskfile.h"
 #include "nes/nes.h"
 #include "platform/colors.h"
 #include "platform/romfile.h"
 
-enum { MOST_SHOTS = 64, MOST_POKES = 32, MOST_LINES = 65536 };
+enum { MOST_SHOTS = 256, MOST_SIDE_CHANGES = 16, MOST_POKES = 32, MOST_LINES = 65536 };
 
 static uint8_t missed[8][0x4000];
 
@@ -88,7 +93,13 @@ int main(int argc, char **argv) {
     bool interpret_all = false, against = false;
     const char *missed_path = NULL, *error = NULL;
     FILE *ram = NULL, *sound = NULL, *log = NULL;
-    if (argc < 2 || !romfile_find(&rom, argv[1], &error)) {
+    static Disk disk, other_disk;
+    struct { int frame, side; } turn[MOST_SIDE_CHANGES];
+    const char *bios = NULL, *memory_path = NULL;
+    int turns = 0;
+    for (int i = 2; i + 1 < argc; i++)
+        if (strcmp(argv[i], "--bios") == 0) bios = argv[i + 1];
+    if (argc < 2 || !(bios ? diskfile_load(&disk, argv[1], bios, &error) : romfile_find(&rom, argv[1], &error))) {
         fprintf(stderr, "%s\n", error ? error : "usage: play ROM [options]");
         return 2;
     }
@@ -96,7 +107,12 @@ int main(int argc, char **argv) {
         const char *what = argv[i], *value = i + 1 < argc ? argv[i + 1] : "";
         if (strcmp(what, "--interpret") == 0) interpret_all = true;
         else if (strcmp(what, "--against") == 0) against = true;
-        else if (strcmp(what, "--frames") == 0) frames = atoi(value), i++;
+        else if (strcmp(what, "--bios") == 0) i++;
+        else if (strcmp(what, "--memory") == 0) memory_path = value, i++;
+        else if (strcmp(what, "--side") == 0 && i + 2 < argc && turns < MOST_SIDE_CHANGES) {
+            turn[turns].frame = atoi(value), turn[turns++].side = argv[i + 2][0] == '-' ? -1 : argv[i + 2][0] & 1;
+            i += 2;
+        } else if (strcmp(what, "--frames") == 0) frames = atoi(value), i++;
         else if (strcmp(what, "--ram") == 0) ram = fopen(value, "wb"), i++;
         else if (strcmp(what, "--log") == 0) log = fopen(value, "wb"), i++;
         else if (strcmp(what, "--sound") == 0) sound = fopen(value, "wb"), i++;
@@ -119,9 +135,13 @@ int main(int argc, char **argv) {
         } else return fprintf(stderr, "what is %s?\n", what), 2;
     }
     nes_missed = note_missed;
-    nes_start(&nes, &rom);
+    if (bios) nes_start_disk(&nes, &disk);
+    else nes_start(&nes, &rom);
     if (interpret_all) nes.code = NULL;
-    if (against) {
+    if (against && bios) {
+        other_disk = disk;
+        nes_start_disk(&other, &other_disk);
+    } else if (against) {
         nes_start(&other, &rom);
         other.code = NULL;
     }
@@ -130,6 +150,8 @@ int main(int argc, char **argv) {
         while (line < lines && input[line].frame <= f) held = input[line++].buttons;
         for (int i = 0; i < pokes; i++)
             if (f >= poke[i].from && f <= poke[i].to) nes.ram[poke[i].at] = other.ram[poke[i].at] = (uint8_t)poke[i].value;
+        for (int i = 0; i < turns; i++)
+            if (turn[i].frame == f) disk.side = other_disk.side = turn[i].side;
         nes_frame(&nes, held);
         if (against) {
             nes_frame(&other, held);
@@ -157,8 +179,14 @@ int main(int argc, char **argv) {
         if (against) other.apu.made = 0;
         if (sound) fwrite(samples, sizeof *samples, made, sound);
     }
-    printf("%s: %d pictures, %llu cycles, %llu instructions not translated%s\n", rom.release, frames, (unsigned long long)nes.cpu.cycles,
+    printf("%s: %d pictures, %llu cycles, %llu instructions not translated%s\n", bios ? "japan" : rom.release, frames, (unsigned long long)nes.cpu.cycles,
            (unsigned long long)nes.interpreted, against ? ", same both ways" : "");
+    FILE *memory = memory_path ? fopen(memory_path, "wb") : NULL;
+    if (memory) {
+        fwrite(disk.memory + 0x6000, 1, 0x8000, memory);
+        fwrite(disk.patterns, 1, sizeof disk.patterns, memory);
+        fclose(memory);
+    }
     if (ram) fclose(ram);
     if (sound) fclose(sound);
     if (log) fclose(log);

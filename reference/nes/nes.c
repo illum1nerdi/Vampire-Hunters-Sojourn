@@ -18,6 +18,7 @@ double nes_rate(const Nes *n) { return n->ppu.pal ? 1662607.0 * 3.2 / (341 * 312
 /* ---- the cartridge ---- */
 
 static void set_banks(Nes *n) {
+    if (n->disk) return;
     const Mapper *m = &n->mapper;
     const int prg = m->prg & 7, mode = m->control >> 2 & 3;
     const int low = mode < 2 ? prg & 6 : mode == 2 ? 0 : prg, high = mode < 2 ? prg | 1 : mode == 2 ? prg : 7;
@@ -82,6 +83,10 @@ uint8_t nes_read(Nes *n, uint16_t address, uint64_t when) {
             n->pad_shift = (uint8_t)(n->pad_shift << 1 | 1);
         }
         n->bus = 0x40 | bit;
+    } else if (n->disk && address >= 0x4020) {
+        disk_run(n->disk, when);
+        if (address < 0x6000) apu_run(&n->apu, when, n->prg[1]);
+        n->bus = disk_read(n->disk, address, n->bus);
     } else {
         n->bus = (uint8_t)(address >> 8);
     }
@@ -90,7 +95,16 @@ uint8_t nes_read(Nes *n, uint16_t address, uint64_t when) {
 
 void nes_write(Nes *n, uint16_t address, uint8_t value, uint64_t when) {
     n->bus = value;
-    if (address >= 0x8000) {
+    if (n->disk && address >= 0x4020) {
+        if (address < 0x6000) {
+            ppu_run(&n->ppu, dots_at(n, when));
+            apu_run(&n->apu, when, n->prg[1]);
+            disk_run(n->disk, when);
+            n->cpu.event = 0;
+        }
+        disk_write(n->disk, address, value);
+        if (address == 0x4025) n->ppu.mirroring = value & 8 ? 3 : 2;
+    } else if (address >= 0x8000) {
         ppu_run(&n->ppu, dots_at(n, when)); /* its patterns may change */
         mapper_write(n, address, value, when);
     } else if (address < 0x4000) {
@@ -127,14 +141,19 @@ static void attend(Nes *n) {
     apu_run(&n->apu, c->cycles, n->prg[1]);
     c->cycles += n->apu.stall;
     n->apu.stall = 0;
+    if (n->disk) disk_run(n->disk, c->cycles);
     if (n->ppu.nmi) {
         n->ppu.nmi = false;
         interrupt(n, NMI);
-    } else if ((n->apu.irq || n->apu.sample.irq) && !c->i) {
+    } else if ((n->apu.irq || n->apu.sample.irq || (n->disk && (n->disk->clock_irq || n->disk->irq))) && !c->i) {
         interrupt(n, IRQ);
     }
     const uint64_t picture = cycles_at(n, ppu_next_picture(&n->ppu)), sound = apu_next_event(&n->apu);
     c->event = picture < sound ? picture : sound;
+    if (n->disk) {
+        const uint64_t disk = disk_next_event(n->disk);
+        if (disk < c->event) c->event = disk;
+    }
     if (c->event <= c->cycles) c->event = c->cycles + 1;
 }
 
@@ -159,6 +178,7 @@ void nes_frame(Nes *n, uint8_t buttons) {
 }
 
 void nes_reset(Nes *n) {
+    if (n->disk) disk_reset(n->disk);
     n->mapper.control |= 0x0C;
     set_banks(n);
     n->cpu.s -= 3;
@@ -171,15 +191,35 @@ void nes_reset(Nes *n) {
     apu_write(&n->apu, 0x15, 0);
 }
 
+static void turn_on(Nes *n, bool pal) {
+    ppu_start(&n->ppu, pal);
+    apu_start(&n->apu, pal);
+    n->cpu.cycles = 7;
+    n->cpu.z = 1;
+    n->mapper.written = UINT64_MAX - 1;
+    if (n->disk) nes_use_disk(n, n->disk);
+    nes_reset(n);
+}
+
 void nes_start(Nes *n, const Rom *rom) {
     memset(n, 0, sizeof *n);
     n->rom = rom;
     for (const Recompiled *r = recompiled_games; r->release; r++)
         if (strcmp(r->release, rom->release) == 0) n->code = r->bank;
-    ppu_start(&n->ppu, rom->pal);
-    apu_start(&n->apu, rom->pal);
-    n->cpu.cycles = 7;
-    n->cpu.z = 1;
-    n->mapper.written = UINT64_MAX - 1;
-    nes_reset(n);
+    turn_on(n, rom->pal);
+}
+
+void nes_use_disk(Nes *n, Disk *disk) {
+    n->disk = n->apu.disk = disk;
+    n->prg[0] = disk->memory + 0x8000;
+    n->prg[1] = disk->memory + 0xC000;
+    n->ppu.chr[0] = n->ppu.patterns = disk->patterns;
+    n->ppu.chr[1] = disk->patterns + 0x1000;
+}
+
+void nes_start_disk(Nes *n, Disk *disk) {
+    memset(n, 0, sizeof *n);
+    n->disk = disk;
+    disk->cycles = 0;
+    turn_on(n, false);
 }

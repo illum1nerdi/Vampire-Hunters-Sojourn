@@ -20,7 +20,7 @@ if(NOT MSVC)
 endif()
 
 # The console and the translated game: plain C with no platform code.
-add_library(nes STATIC nes/nes.c nes/interpret.c nes/ppu.c nes/apu.c ${TRANSLATED})
+add_library(nes STATIC nes/nes.c nes/interpret.c nes/ppu.c nes/apu.c nes/disk.c ${TRANSLATED})
 target_include_directories(nes PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(nes PUBLIC files)
 if(UNIX)
@@ -28,11 +28,11 @@ if(UNIX)
 endif()
 
 # In a window, with sound and controllers.
-add_executable(SimonsQuestReference main.c)
+add_executable(SimonsQuestReference main.c diskfile.c)
 target_link_libraries(SimonsQuestReference PRIVATE nes)
 
 # Without a window, from a list of button presses.
-add_executable(play play.c)
+add_executable(play play.c diskfile.c)
 target_link_libraries(play PRIVATE nes)
 
 foreach(program SimonsQuestReference play)

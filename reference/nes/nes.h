@@ -7,6 +7,7 @@
 #include <stdint.h>
 
 #include "apu.h"
+#include "disk.h"
 #include "ppu.h"
 #include "game/rom.h"
 
@@ -30,14 +31,16 @@ typedef struct {
 typedef struct Nes Nes;
 typedef void (*BankCode)(Nes *);
 
-/* No pointers but to the ROM and code, which the same game always has, so a copy is a saved state. */
+/* No pointers but to the ROM and code, which the same game always has, so a copy is a saved state.
+ * With a disk that needs a copy of the disk as well, and nes_use_disk to join the two. */
 struct Nes {
     Cpu cpu;
     uint8_t ram[0x800];
     Ppu ppu;
     Apu apu;
     Mapper mapper;
-    const Rom *rom;
+    const Rom *rom;         /* NULL with a disk */
+    Disk *disk;             /* NULL with a cartridge */
     const uint8_t *prg[2];  /* the banks at $8000 and $C000 */
     int bank[2];
     const BankCode *code;   /* translated, one function a bank; NULL if there is none for this ROM */
@@ -49,6 +52,10 @@ struct Nes {
 
 /* Turns it on with a cartridge in. */
 void nes_start(Nes *nes, const Rom *rom);
+
+/* Turns it on with the Famicom Disk System. The disk's code changes all the time, so it is interpreted. */
+void nes_start_disk(Nes *nes, Disk *disk);
+void nes_use_disk(Nes *nes, Disk *disk);
 
 /* The reset button. */
 void nes_reset(Nes *nes);

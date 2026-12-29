@@ -3,6 +3,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
+#include "diskfile.h"
 #include "nes/nes.h"
 #include "platform/colors.h"
 #include "platform/romfile.h"
@@ -11,7 +12,7 @@
 #define SHAPE ((float)PICTURE_W * 8 / 7 / PICTURE_H)
 /* The console's own level is low; its loudest moments stay within bounds at this. */
 #define LOUDNESS 2.0f
-enum { MOST_PADS = 8, STICK = 16000, WAITING = APU_RATE / 20, TOO_MUCH = APU_RATE / 6 };
+enum { MOST_PADS = 8, STICK = 16000, WAITING = APU_RATE / 20, TOO_MUCH = APU_RATE / 6, TURNING_OVER = 60 };
 
 static const struct { SDL_Scancode key; uint8_t button; } KEYS[] = {
     { SDL_SCANCODE_UP, NES_UP }, { SDL_SCANCODE_DOWN, NES_DOWN }, { SDL_SCANCODE_LEFT, NES_LEFT }, { SDL_SCANCODE_RIGHT, NES_RIGHT },
@@ -131,7 +132,8 @@ static int complain(SDL_Window *window, const char *what) {
 int main(int argc, char **argv) {
     static Rom rom;
     static Nes nes;
-    const char *path = NULL, *error = NULL;
+    static Disk disk;
+    const char *bios = NULL, *path = NULL, *error = NULL;
     bool mute = false, full = false, hidden = false;
     const char *shot = NULL;
     int frames = 0;
@@ -142,8 +144,9 @@ int main(int argc, char **argv) {
         else if (SDL_strcmp(argv[i], "--hidden") == 0) hidden = true;
         else if (SDL_strcmp(argv[i], "--frames") == 0 && i + 1 < argc) frames = SDL_atoi(argv[++i]);
         else if (SDL_strcmp(argv[i], "--shot") == 0 && i + 1 < argc) shot = argv[++i];
+        else if (SDL_strcmp(argv[i], "--bios") == 0 && i + 1 < argc) bios = argv[++i];
         else if (argv[i][0] != '-') path = argv[i];
-        else return complain(NULL, "usage: SimonsQuestReference [ROM] [--mute] [--fullscreen] [--hidden] [--frames N] [--shot FILE.bmp]");
+        else return complain(NULL, "usage: SimonsQuestReference [ROM | DISK --bios FILE] [--mute] [--fullscreen] [--hidden] [--frames N] [--shot FILE.bmp]");
     }
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return complain(NULL, SDL_GetError());
     SDL_Window *window = NULL;
@@ -153,14 +156,17 @@ int main(int argc, char **argv) {
     SDL_Texture *texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, PICTURE_W, PICTURE_H);
     if (!texture) return complain(window, SDL_GetError());
     SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_PIXELART);
-    if (!romfile_find(&rom, path, &error)) return complain(window, error ? error : "Put your .nes file, or a .zip with it, in the folder game-data, or give its path.");
+    if (bios && !diskfile_load(&disk, path ? path : "", bios, &error)) return complain(window, error);
+    if (!bios && !romfile_find(&rom, path, &error)) return complain(window, error ? error : "Put your .nes file, or a .zip with it, in the folder game-data, or give its path.");
 
     SDL_AudioStream *sound = mute || hidden ? NULL : open_sound();
-    nes_start(&nes, &rom);
-    if (!nes.code) SDL_Log("This program was built without the %s ROM, so the interpreter runs it.", rom.release);
+    if (bios) nes_start_disk(&nes, &disk);
+    else nes_start(&nes, &rom);
+    if (!nes.code && !bios) SDL_Log("This program was built without the %s ROM, so the interpreter runs it.", rom.release);
     const Uint64 step = (Uint64)(SDL_NS_PER_SECOND / nes_rate(&nes));
     Uint64 next = SDL_GetTicksNS();
     bool paused = false;
+    int side = 0, turning = 0;
     for (int frame = 0; !frames || frame < frames; frame++) {
         uint8_t tapped = 0;
         SDL_Event event;
@@ -173,11 +179,14 @@ int main(int argc, char **argv) {
             const SDL_Scancode key = event.key.scancode;
             if (key == SDL_SCANCODE_ESCAPE) frames = frame + 1, paused = false;
             if (key == SDL_SCANCODE_P) paused = !paused;
-            if (key == SDL_SCANCODE_F5) nes_start(&nes, &rom);
+            if (key == SDL_SCANCODE_F5 && nes.disk) nes_start_disk(&nes, &disk);
+            else if (key == SDL_SCANCODE_F5) nes_start(&nes, &rom);
+            if (key == SDL_SCANCODE_F6 && nes.disk && !turning && disk.sides > 1) disk.side = -1, turning = TURNING_OVER;
             if (key == SDL_SCANCODE_F11 || (key == SDL_SCANCODE_RETURN && event.key.mod & SDL_KMOD_ALT))
                 SDL_SetWindowFullscreen(window, !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));
         }
         if (!paused) {
+            if (turning && !--turning) disk.side = side = 1 - side; /* the game wants to see the drive empty first */
             nes_frame(&nes, buttons_held(tapped));
             play_sound(sound, &nes.apu);
         }

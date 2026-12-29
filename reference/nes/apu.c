@@ -1,5 +1,7 @@
 #include "apu.h"
 
+#include "disk.h"
+
 #include <math.h>
 #include <string.h>
 
@@ -202,7 +204,7 @@ static float cycle(Apu *a, const uint8_t *bank) {
         n->shift = (uint16_t)(n->shift >> 1 | bit << 14);
     }
     const int triangle = t->phase < 16 ? 15 - t->phase : t->phase - 16, noise = n->shift & 1 ? 0 : volume(n);
-    return a->square_mix[squares] + a->other_mix[3 * triangle + 2 * noise + a->sample.level];
+    return a->square_mix[squares] + a->other_mix[3 * triangle + 2 * noise + a->sample.level] + (a->disk ? disk_sound(a->disk) : 0);
 }
 
 /* Takes off the slow part of the wave, as the console's output does. */

@@ -18,6 +18,7 @@ typedef struct {
     bool nmi;                /* wants to interrupt the processor */
     uint8_t mirroring;       /* the MMC1's: 0 and 1 for one screen, 2 for side by side, 3 for stacked */
     const uint8_t *chr[2];   /* two halves of its patterns */
+    uint8_t *patterns;       /* where those can be written, with a disk; else NULL */
     /* The background's shift registers, and the tile that goes in next. */
     uint16_t low, high, color_low, color_high;
     uint8_t next_name, next_color, next_low, next_high;

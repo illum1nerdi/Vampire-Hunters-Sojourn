@@ -122,7 +122,8 @@ void ppu_write(Ppu *p, int reg, uint8_t value) {
     case 7: {
         const uint16_t at = p->v & 0x3FFF;
         if (at >= 0x3F00) *palette_at(p, at) = value & 0x3F;
-        else if (at >= 0x2000) *name_at(p, at) = value; /* the patterns are ROM */
+        else if (at >= 0x2000) *name_at(p, at) = value;
+        else if (p->patterns) p->patterns[at] = value; /* a cartridge has them as ROM */
         p->v = (uint16_t)((p->v + (p->control & STEP_DOWN ? 32 : 1)) & 0x7FFF);
         break;
     }

@@ -20,6 +20,15 @@ P pauses, F5 starts over, F11 or Alt+Enter is full screen, Escape quits. A ROM c
 `--mute` makes no sound: use it for every automatic run. `--hidden --frames N --shot FILE.bmp` runs
 without showing a window and saves the last picture.
 
+The Japanese release came on a disk, for the Famicom Disk System. It needs the disk's image, a .fds
+file or a zip with one, and that machine's start program (BIOS), a file of 8192 bytes, both your own:
+
+    build/SimonsQuestReference.exe DISK.zip --bios disksys.rom
+
+F6 turns the disk over. The game asks for side B, in Japanese, when a new game starts.
+Both files are only read, so what the game saves on its disk is gone when the window closes. The
+disk's code comes and goes in memory, so all of it runs in the interpreter.
+
 ## Running it without a window
 
 `build/play.exe ROM` takes a list of button presses and writes pictures, RAM, sound or a log of
@@ -29,6 +38,10 @@ area, hold its numbers in RAM while the first one loads:
     build/play.exe ROM --input keys.txt --frames 900 --poke 230 420 30 2 --poke 230 420 50 3 --shot 899 woods.bmp
 
 with a `keys.txt` of `60 START`, `70 -`, `200 START`, `210 -`. $30 is the kind of area, $50 the area, $51 its section.
+
+The disk runs here too, and `--side` turns it over:
+
+    build/play.exe DISK.zip --bios disksys.rom --input keys.txt --frames 5000 --side 3400 - --side 3550 1 --shot 4900 town.bmp
 
 ## How the code is found
 

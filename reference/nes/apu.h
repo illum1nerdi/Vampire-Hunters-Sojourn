@@ -32,6 +32,7 @@ typedef struct {
     float slot, square_mix[31], other_mix[203], taps[APU_TAPS], history[APU_TAPS], high_in[2], high_out[2], low;
     float out[APU_ROOM];
     unsigned made;
+    struct Disk *disk; /* has one more voice; else NULL */
 } Apu;
 
 void apu_start(Apu *apu, bool pal);
