@@ -17,16 +17,28 @@ typedef struct { uint8_t from; const char *to; double lift; } Tone;
 enum { TONES = 6 };
 /* whole: how much the light on the whole figure counts beside that on each part, 0 for a half.
  * ink: what black lines inside it turn into where the light is over ink_from. */
-typedef struct { Tone tone[TONES]; double whole; char ink; double ink_from; bool dracula; } Recipe;
-/* A second recipe without tones is the same as the first. */
+typedef struct Figure Figure;
+typedef struct { Tone tone[TONES]; double whole; char ink; double ink_from; void (*after)(const Figure *f, uint8_t *out); } Recipe;
+/* after: what is set by hand at the end, for figures that have only their usual palette.
+ * A second recipe without tones is the same as the first. */
 typedef struct { uint8_t figure[8]; Recipe look[2]; } Enemy;
+
+static void light_dracula(const Figure *f, uint8_t *out), finish_death(const Figure *f, uint8_t *out), polish_sickle(const Figure *f, uint8_t *out);
 
 static const Enemy ENEMIES[] = {
     /* dracula: silver with red eyes, the same in both looks */
     { { 0x33, 0x34 },
-      { { .tone = { { 13, "C", 0 }, { 14, "W", 0 }, { 15, "c", 0 } }, .dracula = true },
+      { { .tone = { { 13, "C", 0 }, { 14, "W", 0 }, { 15, "c", 0 } }, .after = light_dracula },
         { .whole = 0 } } },
-    /* what he throws */
+    /* death: a black cloak, the same in both looks */
+    { { 0x44, 0x45 },
+      { { .tone = { { 13, "ccb", 0 }, { 14, "B", 0 }, { 15, "c", 0 } }, .whole = 0.45, .after = finish_death },
+        { .whole = 0 } } },
+    /* his sickle */
+    { { 0xCF, 0xD0, 0xD1, 0xD2 },
+      { { .tone = { { 9, "C", 0 }, { 10, "Q", 0 }, { 11, "c", 0 } }, .after = polish_sickle },
+        { .whole = 0 } } },
+    /* what dracula throws */
     { { 0x7A, 0x7B, 0x7C, 0x7D },
       { { .tone = { { 1, "k", 0 }, { 2, "R", 0 }, { 3, "W", 0 } } },
         { .whole = 0 } } },
@@ -228,6 +240,9 @@ bool look_has(uint8_t figure) { return find(figure) != NULL; }
 /* The towns and the ferryman's river, where palette 2 belongs to the people. */
 static bool has_people(Place at) { return at.kind == KIND_TOWN || (at.kind == KIND_WOODS && (at.area == 6 || at.area == 7) && at.section < 2); }
 
+/* The room where Death waits. Nobody else is in it. */
+static bool is_deaths(Place at) { return at.kind == KIND_MANSION && at.area == 9 && at.section == 2; }
+
 static const uint8_t *shades(uint8_t main, Look look) {
     for (size_t i = 0; i < sizeof RAMPS / sizeof *RAMPS; i++)
         if (RAMPS[i].main == main) return RAMPS[i].shade[look - LOOK_TRUE];
@@ -243,6 +258,12 @@ bool look_colors(const uint8_t colors[32], Place place, Look look, uint8_t out[1
     if (place.kind == KIND_CASTLE) {
         memcpy(out + RAMP, SHARED + 1, 3);
         memcpy(out + RAMP_2, PALE[1], 3);
+        return true;
+    }
+    if (is_deaths(place)) {
+        static const uint8_t COLD[3] = { 0x0C, 0x00, 0x10 };
+        memcpy(out + RAMP, COLD, 3);
+        memcpy(out + RAMP_2, SHARED + 1, 3);
         return true;
     }
     const uint8_t first_main = colors[16 + RAMP] & 0x3F, second_main = colors[16 + RAMP_2] & 0x3F;
@@ -261,7 +282,7 @@ bool look_colors(const uint8_t colors[32], Place place, Look look, uint8_t out[1
 /* A figure while it is painted: the original's colors, 0 where there is nothing, and one more dot of
  * nothing on every side. */
 enum { MOST_W = 64, MOST_H = 96, WIDE = MOST_W + 2, SIZE = WIDE * (MOST_H + 2) };
-typedef struct { int w, h; uint8_t dot[SIZE]; } Figure;
+struct Figure { int w, h; uint8_t dot[SIZE]; };
 static const int NEXT[8] = { 1, -1, WIDE, -WIDE, 1 + WIDE, 1 - WIDE, WIDE - 1, -1 - WIDE };
 enum { SIDES = 4, AROUND = 8 };
 
@@ -388,6 +409,50 @@ static void light_dracula(const Figure *f, uint8_t *out) {
     }
 }
 
+/* The steel of Death's sickle in his hands, its red pole, his skull and his eye. His two figures hold
+ * it in different places. */
+static void finish_death(const Figure *f, uint8_t *out) {
+    enum { DARK = 13, LIGHT = 14 };
+    const bool above = f->dot[WIDE + 1 + 22] == LIGHT; /* the blade is over his head */
+    EACH_DOT(f, i) {
+        const int x = i % WIDE - 1, y = i / WIDE - 1;
+        const bool light = f->dot[i] == LIGHT, dark = f->dot[i] == DARK;
+        bool blade, pole, skull, eye;
+        if (above) {
+            blade = (y < 5 && x >= 17 && !(x < 23 && y > 0)) || (y < 6 && x < 10);
+            pole = y > 13 && y < 22 && x < 13 && x + y < 33 && !(x > 9 && y > 17);
+            skull = y > 5 && y < 13 && x > 11 && x < 18;
+            eye = y == 8 && x == 14;
+        } else {
+            blade = y > 16 && y < 32 && x >= 24;
+            pole = y > 14 && y < 18 && x < 3;
+            skull = y > 5 && y < 13 && x > 5 && x < 12;
+            eye = y == 8 && x == 8;
+        }
+        if ((skull || blade) && light) out[i] = (uint8_t)code('Q');
+        if (pole && light) out[i] = (uint8_t)code('P');
+        if (eye || ((blade || pole) && dark)) out[i] = (uint8_t)code('C');
+    }
+}
+
+/* The blade of the sickle he throws keeps its white, with light grey along the red edge. The thin
+ * parts are its handle, in dark grey. */
+static void polish_sickle(const Figure *f, uint8_t *out) {
+    enum { RED = 9, WHITE = 10 };
+    static bool white[SIZE], red[SIZE], wide[SIZE];
+    memset(white, 0, sizeof white);
+    memset(red, 0, sizeof red);
+    memset(wide, 0, sizeof wide);
+    EACH_DOT(f, i) white[i] = f->dot[i] == WHITE, red[i] = f->dot[i] == RED;
+    EACH_DOT(f, i) wide[i] = white[i] && ((white[i - 1] && white[i + 1]) || (white[i - WIDE] && white[i + WIDE]) || count(white, i, AROUND) >= 4);
+    EACH_DOT(f, i) {
+        if (!white[i]) continue;
+        const bool blade = wide[i] || count(wide, i, SIDES);
+        if (!blade) out[i] = (uint8_t)code('B');
+        else if (count(red, i, SIDES)) out[i] = (uint8_t)code('P');
+    }
+}
+
 static void paint(const Figure *f, const Recipe *usual, uint8_t *out) {
     static bool all[SIZE], dark[SIZE], body[SIZE], in[16][SIZE];
     static double whole[SIZE], inner[SIZE], own[SIZE], lit[SIZE], part[SIZE];
@@ -424,7 +489,7 @@ static void paint(const Figure *f, const Recipe *usual, uint8_t *out) {
     EACH_DOT(f, i) lit[i] = share * whole[i] + (1 - share) * (.5 * own[i] + .5 * (body[i] ? inner[i] : own[i]));
     for (int c = 1; c < 16; c++)
         if (here[c]) shade(f, &tone[c], in[c], dark, lit, out);
-    if (recipe.dracula && known) light_dracula(f, out);
+    if (recipe.after && known) recipe.after(f, out);
     if (!recipe.ink) return;
     EACH_DOT(f, i)
         if (dark[i] && out[i] == BLACK_CODE && lit[i] > recipe.ink_from && count(all, i, AROUND) == AROUND && count(body, i, SIDES) >= 2) out[i] = (uint8_t)code(recipe.ink);

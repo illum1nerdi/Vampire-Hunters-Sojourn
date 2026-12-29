@@ -10,7 +10,7 @@
 
 enum { X = 128, Y = 120 };
 /* Of all that is added up below, as it was when it matched the approved mockups. */
-static const uint32_t APPROVED = 0xCE4551B0;
+static const uint32_t APPROVED = 0x9EF2C935;
 
 static Rom rom;
 static int bad;
@@ -45,6 +45,7 @@ int main(int argc, char **argv) {
                     memcpy(key, colors + 16, 16);
                     memcpy(key + 16, &tiles, sizeof tiles);
                     key[32] = kind == KIND_TOWN || (kind == KIND_WOODS && (area == 6 || area == 7) && section < 2);
+                    if (kind == KIND_MANSION && area == 9 && section == 2) key[32] = 2; /* Death's */
                     bool known = false;
                     for (int i = 0; i < palettes; i++) known |= !memcmp(seen_colors[i], key, sizeof key);
                     if (known) continue;
