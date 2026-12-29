@@ -1,25 +1,41 @@
-/* The original's text box, over the scene. */
+/* The original's text box, over the scene: for the night, for people, and to buy something. */
 #pragma once
 #include "picture.h"
 #include "rom.h"
 
+struct Game;
+
 /* The numbers of the texts in the ROM. */
 enum { TEXT_NIGHTFALL = 0, TEXT_DAYBREAK = 1 };
 
-typedef enum { BOX_CLOSED, BOX_STARTS, BOX_OPENS, BOX_CLEARS, BOX_BEGINS, BOX_WRITES, BOX_STAYS, BOX_SHUTS, BOX_CLOSES, BOX_ENDS } BoxState;
+typedef enum {
+    BOX_NIGHT,
+    BOX_TALK,  /* stays until he presses the whip's button */
+    BOX_SHOP,  /* asks if he buys it */
+    BOX_HEAL,  /* and then all his health comes back */
+    BOX_GIFT   /* he gets something, and the text is about that */
+} BoxKind;
 
 typedef struct {
-    uint8_t state; /* BoxState */
+    bool on;
+    uint8_t kind;  /* BoxKind */
+    uint8_t at;    /* the part of its course */
     uint8_t text;
-    uint8_t rows;  /* so many are drawn, or while it closes, are gone again */
+    uint8_t goods; /* what is sold or given */
+    uint8_t rows;  /* so many of its rows are drawn */
+    bool hides;    /* nobody else is drawn */
+    uint8_t gone;  /* and so many are gone again */
     uint8_t signs; /* so many of the text show */
     uint8_t wait;
-    uint16_t col, row; /* its corner in the room, in tiles */
+    bool price, cursor; /* they show */
+    bool yes;           /* where the cursor is */
+    uint16_t col, row;  /* its corner in the room, in tiles */
 } Box;
 
-void box_open(Box *box, uint8_t text);
+void box_open(Box *box, BoxKind kind, uint8_t text, uint8_t goods);
 
-/* False once it is gone. view_x and view_y are the view's corner in the room. */
-bool box_step(Box *box, const Rom *rom, int view_x, int view_y);
+/* One step of the game's box. It is no longer on when it is gone. */
+void box_step(struct Game *game, const Rom *rom);
 
+/* view_x and view_y are the view's corner in the room. */
 void box_draw(const Box *box, const Rom *rom, Tiles tiles, const uint8_t colors[32], int view_x, int view_y, Picture *out);

@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "enemies.h"
+#include "goods.h"
 #include "game.h"
 #include "simon.h"
 
@@ -239,19 +240,23 @@ static uint8_t health_at_night(const Game *g, uint8_t type, uint8_t health) {
     return (uint8_t)(!g->night || g->kind == KIND_MANSION || same ? health : health * 2);
 }
 
-static void arrive(Game *g, uint8_t place, uint8_t type, uint8_t health, uint8_t x, uint8_t y) {
+enum { PERSON = 0x80 };
+
+static void arrive(Game *g, uint8_t place, uint8_t type, uint8_t what, uint8_t x, uint8_t y) {
     Actor *a = NULL;
     for (int i = ACTORS - 1; i >= 0; i--) {
         Actor *one = &g->actors[i];
         if (!one->type) a = one;
         else if (one->place == place) return; /* it is here already */
     }
-    /* In a town they come out at night. */
-    if (!a || (g->kind == KIND_TOWN && !g->night)) return;
+    if (!a) return;
+    /* In a town the people are out by day and the others at night. Signs stay. */
+    if (g->kind == KIND_TOWN && type != (PERSON | ACTOR_SIGN) && !(type & PERSON) != g->night) return;
     actor_remove(a);
-    a->type = type;
+    a->type = type & 0x7F;
     a->place = place;
-    a->health = health_at_night(g, type, health);
+    if (type & PERSON) a->says = what;
+    else a->health = health_at_night(g, type, what);
     a->x = x;
     a->y = y;
     a->state = STATE_NEW;
@@ -325,9 +330,25 @@ static void take_hearts(Game *g, const Rom *rom, int hearts) {
     gain_experience(g, rom, hearts - 1);
 }
 
+/* The box waits for the whip's button. */
+static void meet(Game *g, const Rom *rom, const Actor *a) {
+    enum { STEPS = 2 };
+    g->near_someone = STEPS;
+    switch (a->type) {
+    case ACTOR_MERCHANT: box_open(&g->box, BOX_SHOP, goods_text(rom, a->says), a->says); break;
+    case ACTOR_GIVER: box_open(&g->box, BOX_GIFT, 0, a->says); break;
+    case ACTOR_PRIEST: box_open(&g->box, BOX_HEAL, a->says, 0); break;
+    default: box_open(&g->box, BOX_TALK, a->says, 0); break;
+    }
+}
+
 static void touch(Game *g, const Rom *rom, Actor *a) {
     enum { SMALL_HEART = 0x8B, HALF_HEART, BIG_HEART, SAFE = 0x40, DAMAGES = 0x8BB7, LEVELS = 0x8BF1 };
-    if (a->state & (STATE_NO_TOUCH | STATE_TALKS)) return;
+    if (a->state & STATE_NO_TOUCH) return;
+    if (a->state & STATE_TALKS) {
+        meet(g, rom, a);
+        return;
+    }
     if (a->state & STATE_ITEM) {
         const int hearts = a->figure == SMALL_HEART ? 2 : a->figure == HALF_HEART ? 4 : a->figure == BIG_HEART ? 6 : 0;
         if (hearts) take_hearts(g, rom, hearts);

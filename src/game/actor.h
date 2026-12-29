@@ -13,7 +13,11 @@ typedef enum {
     ACTOR_WOLF = 0x12, ACTOR_WEREWOLF,
     ACTOR_GHOUL = 0x15,
     ACTOR_ZOMBIE = 0x17,
+    /* People. In the lists they have bit 7 set as well. */
+    ACTOR_SIGN = 0x24, /* or a place that tells something */
+    ACTOR_FOLLOWER = 0x28, ACTOR_WOMAN, ACTOR_WALKER, ACTOR_YOUTH, ACTOR_SITTER, ACTOR_PRIEST, ACTOR_MERCHANT, ACTOR_GIVER,
     ACTOR_FIREBALL = 0x30,
+    ACTOR_ELDER = 0x35,
     ACTOR_SLAIN = 0x36, ACTOR_LEFT, /* the flame of one that is dead, and the hearts in it */
     ACTOR_BOG = 0x43                /* hides what is low in a swamp */
 } ActorType;
@@ -43,6 +47,7 @@ typedef struct {
     uint8_t health;
     uint8_t hurt;                /* steps until it moves again after a hit */
     uint8_t step, count, count2; /* each type has its own use for them */
+    uint8_t says;                /* a person's text, or the number of what they sell or give */
     uint8_t shoot;               /* until the next shot */
 } Actor;
 

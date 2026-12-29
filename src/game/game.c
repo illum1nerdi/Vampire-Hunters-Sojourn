@@ -8,19 +8,42 @@
 enum { LOAD_STEPS = 32, DARK_STEPS = 3, WAIT_STEPS = 61, START_HEALTH = 48, START_HEARTS = 50, START_LIVES = 3, START_HOUR = 12 };
 enum { FROM_RIGHT = 0x80, LEFT_OF_FIRST = 0xFF };
 
-/* The original keeps two screens' width of the room in memory, and 30 rows. What is left of the room
- * is what is two screens further right, what is right of it is whatever comes next in the ROM, and
- * what is far below the view is what was there 30 rows higher. */
-enum { LOADED = 512, LOADED_ROWS = 30 };
+/* The original keeps 64 columns of the room in memory, and 30 rows: what is near the view, and
+ * what was. A place further away is another column that shares its memory, or empty. What is far
+ * below the view is what was there 30 rows higher. */
+enum { LOADED = 64, LOADED_ROWS = 30 };
+
+static void load_columns(Game *g, bool all) {
+    enum { BLOCK = 4, LEFT = 16, RIGHT = 47 };
+    const int at = g->view_x / 8 / BLOCK * BLOCK, end = g->room.width * SCREEN_COLS;
+    const int from = at < LEFT ? 0 : at - LEFT;
+    int to = at + RIGHT;
+    if (all) {
+        g->loaded_from = (int16_t)from;
+        g->loaded_to = (int16_t)(to < end ? to : end - 1);
+        return;
+    }
+    if (from < g->loaded_from) {
+        g->loaded_from = (int16_t)from;
+        if (g->loaded_to >= from + LOADED) g->loaded_to = (int16_t)(from + LOADED - 1);
+    }
+    if (to > g->loaded_to && g->view_x < (g->room.width - 1) * SCREEN_WIDTH) {
+        g->loaded_to = (int16_t)to;
+        if (g->loaded_from <= to - LOADED) g->loaded_from = (int16_t)(to - LOADED + 1);
+    }
+}
 
 TileClass game_tile_wide(const Game *g, const Rom *rom, int x, int y) {
     y = (uint8_t)y;
     x += g->view_x;
     if (y < SCENE_TOP) return TILE_AIR;
-    if (x < 0) x += LOADED;
+    int col = x < 0 ? -1 - (-1 - x) / 8 : x / 8;
+    if (col < g->loaded_from) col += LOADED;
+    else if (col > g->loaded_to) col -= LOADED;
+    if (col < g->loaded_from || col > g->loaded_to) return TILE_AIR;
     int row = (g->view_y + y - SCENE_TOP) / 8;
     if (row > (g->view_y + SCREEN_HEIGHT) / 8 && row >= LOADED_ROWS) row -= LOADED_ROWS;
-    return world_class(rom, &g->room, x / 8, row);
+    return world_class(rom, &g->room, col, row);
 }
 
 TileClass game_tile(const Game *g, const Rom *rom, int x, int y) { return game_tile_wide(g, rom, (uint8_t)x, y); }
@@ -119,6 +142,7 @@ static bool find_section(Game *g, const Rom *rom) {
 }
 
 static void start_loading(Game *g) {
+    load_columns(g, true);
     g->mode = MODE_LOAD;
     g->mode_wait = LOAD_STEPS;
 }
@@ -224,11 +248,40 @@ static void level_step(Game *g) {
     }
 }
 
+static void through_door(Game *g, const Rom *rom) {
+    enum { LEFT = 0x10, FLOOR = 0xBD };
+    g->simon.right = true;
+    if (game_inside(g) && !(g->section & FROM_RIGHT)) {
+        load_room(g, rom);
+        g->view_x = g->view_y = 0;
+        g->simon.x = LEFT;
+        g->simon.y = FLOOR;
+    } else {
+        g->area = g->door.area;
+        g->section = 0;
+        load_room(g, rom);
+        g->view_x = g->door.view_x;
+        g->view_y = g->door.view_y;
+        g->simon.x = g->door.x;
+        g->simon.y = g->door.y;
+    }
+    start_loading(g);
+}
+
 static void play(Game *g, const Rom *rom) {
+    if (g->near_someone) {
+        if (g->pressed & BUTTON_WHIP) {
+            g->near_someone = 0;
+            g->mode = MODE_TALK;
+            return;
+        }
+        g->near_someone--;
+    }
     if (clock_step(g)) return;
     const int x = g->last_view_x = g->view_x, y = g->last_view_y = g->view_y;
     const bool was_dying = g->dying;
     simon_step(g, rom);
+    if (g->mode == MODE_PLAY) load_columns(g, false);
     whip_step(g, rom);
     /* In the very step in which he dies, the original moves them as in the step before. */
     if (was_dying || !g->dying) g->moved_x = (int8_t)(x - g->view_x), g->moved_y = (int8_t)(y - g->view_y);
@@ -250,6 +303,11 @@ void game_step(Game *g, const Rom *rom, uint8_t buttons) {
         break;
     case MODE_TEXT: case MODE_FADES: case MODE_TURNS: case MODE_BRIGHTENS: clock_change_step(g, rom); break;
     case MODE_LEVEL: level_step(g); break;
+    case MODE_TALK:
+        box_step(g, rom);
+        if (!g->box.on) g->mode = MODE_PLAY;
+        break;
+    case MODE_DOOR: through_door(g, rom); break;
     case MODE_SECTION: to_next_section(g, rom); break;
     case MODE_AREA: to_next_area(g, rom); break;
     case MODE_LOAD:
@@ -257,6 +315,8 @@ void game_step(Game *g, const Rom *rom, uint8_t buttons) {
         if (g->place_on_ground) simon_to_ground(g, rom);
         g->place_on_ground = false;
         actors_enter(g, rom);
+        g->near_someone = 0;
+        g->view_locked = game_inside(g) && !g->section;
         g->mode = MODE_PLAY;
         g->dark = DARK_STEPS + 1;
         break;

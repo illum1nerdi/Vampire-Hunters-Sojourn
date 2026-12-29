@@ -88,7 +88,7 @@ static void draw_actors(const Game *g, const Rom *rom, Tiles tiles, const uint8_
 
 static bool seen(const Game *g) {
     switch (g->mode) {
-    case MODE_PLAY: case MODE_TEXT: case MODE_FADES: case MODE_BRIGHTENS: case MODE_LEVEL: return !g->dark;
+    case MODE_PLAY: case MODE_TEXT: case MODE_FADES: case MODE_BRIGHTENS: case MODE_LEVEL: case MODE_TALK: return !g->dark;
     default: return false;
     }
 }
@@ -109,12 +109,13 @@ void render_game(const Game *g, const Rom *rom, Picture *out) {
     const bool stops = g->mode != MODE_PLAY;
     const int view_x = stops ? g->last_view_x : g->view_x, view_y = stops ? g->last_view_y : g->view_y;
     draw_scene(g, rom, tiles, colors, view_x, view_y, out);
-    if (g->mode == MODE_TEXT) {
+    if (g->mode == MODE_TEXT || (g->mode == MODE_TALK && g->box.hides)) {
         box_draw(&g->box, rom, tiles, colors, view_x, view_y, out);
-        return;
+        if (g->mode == MODE_TEXT) return;
+    } else {
+        draw_actors(g, rom, tiles, colors, out);
+        picture_figure(out, rom, tiles, colors, g->simon.figure, g->simon.right, g->simon.blink, g->simon.x, g->simon.y);
     }
-    draw_actors(g, rom, tiles, colors, out);
-    picture_figure(out, rom, tiles, colors, g->simon.figure, g->simon.right, g->simon.blink, g->simon.x, g->simon.y);
     if (fades(g)) return;
     if (change_on(g, CHANGE_HUD)) {
         const HudState hud = { g->health, g->health_most, g->hearts, g->weapon, g->weapon == WEAPON_LAURELS ? g->laurels : g->garlic, g->clock };

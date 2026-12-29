@@ -39,7 +39,7 @@ static TileClass tile_by(const Game *g, const Rom *rom, int x, int y) { return g
 static uint8_t true_state(const Simon *s) { return s->state == SIMON_WHIPS ? s->before : s->state; }
 static bool in_air(uint8_t state) { return state == SIMON_JUMPS || state == SIMON_FALLS || state == SIMON_HURT; }
 
-static bool in_wilds(const Game *g) { return g->kind >= KIND_WOODS; }
+static bool in_wilds(const Game *g) { return g->kind >= KIND_WOODS || game_inside(g); }
 
 /* ---- health ---- */
 
@@ -174,7 +174,7 @@ static void move_view_down(Game *g, int by) {
 /* He rises and falls in the middle of the picture, and the view moves. In a jump, and where
  * the room ends, he moves and the view stays. */
 static void move_up_and_down(Game *g) {
-    enum { CEILING = 0x10, HIGH = 0x70, ABOVE_MIDDLE = 0x81, MIDDLE = 0x80, LOW = 0x90, VIEW_FALLS = 2 };
+    enum { CEILING = 0x10, HIGH = 0x70, ABOVE_MIDDLE = 0x81, MIDDLE = 0x80, LOW = 0x90, VIEW_FALLS = 2, UNDER_FLOOR = 0xC4 };
     Simon *s = &g->simon;
     const bool top = !g->view_y && !g->view_y_part, up = s->speed_y < 0, down = s->speed_y > 0;
     bool stays = s->jumping;
@@ -184,10 +184,13 @@ static void move_up_and_down(Game *g) {
     else if (!stays && s->y < HIGH && !top) settle = -1;
     else if (!stays && s->y >= LOW && !on_last_row(g)) settle = 1;
 
+    stays |= g->view_locked;
+    if (stays) settle = 0;
     if (s->y < CEILING) {
         s->y = CEILING + 1;
         s->speed_y = 0;
     }
+    if (s->y >= UNDER_FLOOR) g->view_locked = false;
     if (settle) {
         s->y = (uint8_t)(s->y - settle);
         move_view_down(g, settle * STEP);
@@ -219,7 +222,7 @@ static void leave_section(Game *g) {
     if (g->simon.x >= RIGHT_END) g->section = (uint8_t)(number + 1);
     else if (g->simon.x < LEFT_END) g->section = (uint8_t)((number - 1) | FROM_RIGHT);
     else return;
-    g->mode = MODE_SECTION;
+    g->mode = game_inside(g) && g->section == 0xFF ? MODE_DOOR : MODE_SECTION;
 }
 
 /* He walks in the middle and the view moves, but for the room's ends. */
@@ -324,6 +327,21 @@ static void jump(Game *g, const Rom *rom) {
     s->state = SIMON_JUMPS;
 }
 
+/* The doors of houses, which are shut at night. */
+static void open_door(Game *g, const Rom *rom) {
+    enum { HOUSES = 0x881F, SCREENS = 4, OPENS_AT = 6, SHUTS_AT = 18, LOWER = 4 };
+    const Simon *s = &g->simon;
+    if (g->kind != KIND_TOWN || game_inside(g) || g->hour < OPENS_AT || g->hour >= SHUTS_AT || tile_by(g, rom, 0, LOWER) != TILE_SWAMP) return;
+    g->door.view_x = g->view_x;
+    g->door.view_y = g->view_y;
+    g->door.x = s->x;
+    g->door.y = s->y;
+    g->door.area = g->area;
+    g->area = rom_byte(rom, BANK_SIMON, HOUSES + g->area * (unsigned)SCREENS + (unsigned)(g->view_x + s->x) / SCREEN_WIDTH);
+    g->section = 0;
+    g->mode = MODE_DOOR;
+}
+
 static void on_ground(Game *g, const Rom *rom) {
     enum { LOWER = 4 };
     Simon *s = &g->simon;
@@ -344,7 +362,10 @@ static void on_ground(Game *g, const Rom *rom) {
         s->speed_x = 0;
         s->state = SIMON_KNEELS;
     } else {
-        if (g->held & BUTTON_UP && find_stairs(g, rom, true)) return;
+        if (g->held & BUTTON_UP) {
+            if (find_stairs(g, rom, true)) return;
+            open_door(g, rom);
+        }
         set_pose(g, rom, POSE_STANDS);
         s->speed_x = 0;
         s->state = SIMON_STANDS;

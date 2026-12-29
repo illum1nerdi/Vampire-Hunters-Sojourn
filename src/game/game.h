@@ -63,7 +63,9 @@ typedef enum {
     MODE_DEAD,
     MODE_TEXT,    /* night falls or the day breaks: the text about it */
     MODE_FADES, MODE_TURNS, MODE_BRIGHTENS,
-    MODE_LEVEL    /* he reached a new level */
+    MODE_LEVEL,   /* he reached a new level */
+    MODE_TALK,    /* someone speaks to him, or sells him something */
+    MODE_DOOR     /* into a house, or out of it */
 } Mode;
 
 /* Where he comes back after a death: the last ground he stood on. */
@@ -92,17 +94,21 @@ typedef struct Game {
     /* The view's corner in the room, in dots, and the camera's 256ths. */
     uint16_t view_x, view_y;
     uint8_t view_x_part, view_y_part;
+    int16_t loaded_from, loaded_to; /* the columns of the room that the original has in memory */
 
     Simon simon;
     WhipMove whip_move;
     uint8_t dying, dying_wait; /* 0: alive */
     bool place_on_ground;      /* after a death */
     Checkpoint back;
+    struct { uint16_t view_x, view_y; uint8_t x, y, area; } door; /* the one by which he came in */
+    bool view_locked;          /* the view stays level until he falls through the floor */
 
     /* The time of day. The day starts at 6, the night at 18. */
     uint8_t day, hour, minute, minute_wait;
     bool night;
     Box box;
+    uint8_t near_someone; /* steps in which he can still speak to whom he touched; the box is ready */
     uint8_t fade, fade_next; /* how bright the colors are, 0 to 3 */
 
     Actor actors[ACTORS];
@@ -127,6 +133,7 @@ typedef struct Game {
     uint8_t laurels, garlic;  /* how many */
     uint8_t whip;             /* Whip */
     bool shield;              /* he holds the rib */
+    uint8_t weapons, relics, things; /* bits of what he has; see goods.h */
 } Game;
 
 /* A new game, before the first town. The changes stay as they are. */
@@ -137,6 +144,12 @@ void game_step(Game *game, const Rom *rom, uint8_t buttons);
 /* Sends him to a section, as if he walked there: from its left side, or with bit 7 set from
  * its right one. For tests. */
 void game_enter(Game *game, int kind, int area, int section);
+
+/* In a house. The clock stands still there. */
+static inline bool game_inside(const Game *g) {
+    enum { FIRST_HOUSE = 7 };
+    return g->kind == KIND_TOWN && g->area >= FIRST_HOUSE;
+}
 
 /* The tile at a place in the view, off from it by some dots. */
 TileClass game_tile(const Game *game, const Rom *rom, int x, int y);

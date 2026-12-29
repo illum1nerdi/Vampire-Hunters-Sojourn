@@ -13,8 +13,9 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
   SDL3. It shows how the original behaves. See [reference/README.md](reference/README.md).
 - `src/`: the new game. So far Simon walks, jumps, climbs stairs and whips through the first town and
   the roads on both sides of it, by day and by night. The enemies of those roads are there, hurt him,
-  can be slain and leave hearts, and he reaches new levels. There are no people, sub weapons, items or
-  sound yet, and the doors of the houses don't open. `src/game/changes.def` lists every way in which it differs from the
+  can be slain and leave hearts, and he reaches new levels. The people of the towns talk, the doors of
+  their houses open by day, and merchants sell what they do in the original. Of all he
+  can get, only the whips work yet. There are no sub weapons, mansions, menus or sound yet. `src/game/changes.def` lists every way in which it differs from the
   original, each with its own switch.
   `src/game/looks.c` shades the enemies in two more looks, True colors and Darker, worked out from your
   ROM while the game runs.
@@ -46,7 +47,8 @@ holds the original's code, so don't share it.
 |---|---|---|
 | Walk, climb, kneel | arrows or WASD | D-pad or left stick |
 | Jump | X, K or Space | the lower button (A on an Xbox controller) |
-| Whip | Z or J | the left button (X on an Xbox controller) |
+| Enter a house | Up, before its door, by day | the same |
+| Whip, talk, answer | Z or J | the left button (X on an Xbox controller) |
 | Pause | Enter | Start |
 
 F1 switches between the new game's changes and the original's way, F2 goes through the enemies' three
@@ -60,10 +62,12 @@ screen and Escape quits. Options: a ROM file, `--original` (starts with all chan
 python tests/compare.py build/play.exe build/sim.exe "game-data/your ROM.zip" --walks 11 --steps 2000
 ```
 
-It presses the same random buttons in both and compares Simon, his whip, the enemies, the time, the
+It presses the same random buttons in both and compares Simon, his whip and things, the enemies and people, the text boxes, the time, the
 view and the picture at every step, with all changes off. The original's random numbers are fed to the
 new game. Enemies that the new game doesn't have yet are kept away from the original
-(`src/game/enemies.c` says which it has). The steps have to be the same. These differences between the
+(`src/game/enemies.c` says which it has). `--trade` lets him stay near people to talk and
+buy, and `--who AE:04` puts someone else in place of the first one there: a type and a number from the
+original's lists, here the merchant with the dagger. The steps have to be the same. These differences between the
 pictures are known:
 
 - The original shows bits of other rows, or their colors, in the top 13 and lowest 11 lines, where a
@@ -73,7 +77,7 @@ pictures are known:
   which of two that overlap is in front. The new game shows all, always in the same order. The check
   finds these places dot by dot, and says how many pictures had them.
 - The swamp's flash starts and stops one picture earlier in the original. The check leaves those
-  pictures out, and the first two of the text when the night falls.
+  pictures out, and the first two or three of each text box.
 
 The enemies' looks have a check of their own. It draws every enemy in every place's colors, and fails if
 an outline changes, a color isn't the look's, or the result isn't the approved one:

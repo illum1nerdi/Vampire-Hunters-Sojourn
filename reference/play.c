@@ -21,7 +21,7 @@
 #include "platform/colors.h"
 #include "platform/romfile.h"
 
-enum { MOST_SHOTS = 64, MOST_POKES = 16, MOST_LINES = 65536 };
+enum { MOST_SHOTS = 64, MOST_POKES = 32, MOST_LINES = 65536 };
 
 static uint8_t missed[8][0x4000];
 

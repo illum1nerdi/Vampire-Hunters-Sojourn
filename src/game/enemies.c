@@ -317,6 +317,92 @@ static void zombie(Game *g, const Rom *rom, Actor *a) {
     actor_turn_at_edge(g, rom, a);
 }
 
+/* ---- people ---- */
+
+enum { STROLL = 0x80, TIRED = 0x50 };
+
+static void stroll(const Game *g, const Rom *rom, Actor *a) {
+    actor_turn_at_wall(g, rom, a);
+    actor_turn_at_edge(g, rom, a);
+    actor_move(a);
+}
+
+static void passer_by(Game *g, const Rom *rom, Actor *a) {
+    if (!a->state) {
+        a->state = STATE_TALKS;
+        actor_go_to_simon(g, a, STROLL);
+        actor_set_motion(a, rom, a->type == ACTOR_ELDER ? 0x0E : a->type == ACTOR_WOMAN ? 0x0A : 0x0F);
+        return;
+    }
+    animate(a, rom);
+    stroll(g, rom, a);
+}
+
+/* Turns to him now and then. */
+static void follower(Game *g, const Rom *rom, Actor *a) {
+    enum { MOTION = 0x0D };
+    if (!a->state) {
+        start(a, rom, STATE_TALKS, MOTION);
+        return;
+    }
+    animate(a, rom);
+    if (a->step == TIRED) {
+        a->step = 0;
+        actor_go_to_simon(g, a, STROLL);
+    }
+    a->step++;
+    stroll(g, rom, a);
+}
+
+/* Walks a while, stands and looks around. */
+static void walker(Game *g, const Rom *rom, Actor *a) {
+    enum { MOTION = 0x0D, RESTS = 0x40 };
+    if (!a->state) {
+        a->state = STATE_TALKS;
+        actor_go_to_simon(g, a, STROLL);
+        actor_set_motion(a, rom, MOTION);
+        return;
+    }
+    if (a->count) {
+        if (++a->step == RESTS) a->step = a->count = 0;
+        else if (!(g->clock & 15)) actor_turn(a);
+        return;
+    }
+    if (++a->step == TIRED) {
+        a->step = 0;
+        a->count = 1;
+    }
+    animate(a, rom);
+    stroll(g, rom, a);
+}
+
+static void sitter(const Game *g, Actor *a) {
+    enum { FIGURE = 0x28 };
+    if (!a->state) {
+        a->state = STATE_TALKS;
+        a->figure = FIGURE;
+    } else actor_face(g, a);
+}
+
+/* Priests, merchants and those who give something. */
+static void trader(Game *g, const Rom *rom, Actor *a) {
+    enum { MOTIONS = 0x83F3, BANK = 1, ROBE = 0x0F, OTHER_CLOTHES = 0x0B };
+    if (!a->state) {
+        const uint8_t motion = rom_byte(rom, BANK, MOTIONS + (unsigned)(a->type - ACTOR_PRIEST));
+        start(a, rom, STATE_TALKS, motion == ROBE && g->kind != KIND_TOWN ? OTHER_CLOTHES : motion);
+        return;
+    }
+    animate(a, rom);
+    if (a->step == TIRED) {
+        a->step = 0;
+        actor_go_to_simon(g, a, STROLL);
+    }
+    stroll(g, rom, a);
+    a->step++;
+}
+
+/* ---- what enemies throw and leave ---- */
+
 static void fireball(const Game *g, Actor *a) {
     enum { FIGURE = 0x29 };
     if (!a->state) {
@@ -364,7 +450,10 @@ static void bog(Actor *a) {
 }
 
 bool enemy_known(uint8_t type) {
+    enum { PERSON = 0x80 };
     switch (type) {
+    case PERSON | ACTOR_SIGN: case PERSON | ACTOR_FOLLOWER: case PERSON | ACTOR_WOMAN: case PERSON | ACTOR_WALKER: case PERSON | ACTOR_YOUTH:
+    case PERSON | ACTOR_SITTER: case PERSON | ACTOR_PRIEST: case PERSON | ACTOR_MERCHANT: case PERSON | ACTOR_GIVER: case PERSON | ACTOR_ELDER:
     case ACTOR_RAVEN: case ACTOR_LEECH: case ACTOR_SKELETON: case ACTOR_FISHMAN: case ACTOR_LIZARD: case ACTOR_WOLF:
     case ACTOR_WEREWOLF: case ACTOR_GHOUL: case ACTOR_ZOMBIE: case ACTOR_BOG: return true;
     default: return false;
@@ -383,6 +472,12 @@ void enemy_step(Game *g, const Rom *rom, Actor *a) {
     case ACTOR_WEREWOLF: werewolf(g, rom, a); break;
     case ACTOR_GHOUL: ghoul(g, rom, a); break;
     case ACTOR_ZOMBIE: zombie(g, rom, a); break;
+    case ACTOR_SIGN: a->state = STATE_TALKS; break;
+    case ACTOR_FOLLOWER: follower(g, rom, a); break;
+    case ACTOR_WALKER: walker(g, rom, a); break;
+    case ACTOR_WOMAN: case ACTOR_YOUTH: case ACTOR_ELDER: passer_by(g, rom, a); break;
+    case ACTOR_SITTER: sitter(g, a); break;
+    case ACTOR_PRIEST: case ACTOR_MERCHANT: case ACTOR_GIVER: trader(g, rom, a); break;
     case ACTOR_FIREBALL: fireball(g, a); break;
     case ACTOR_SLAIN: slain(g, rom, a); break;
     case ACTOR_LEFT: left(g, rom, a); break;

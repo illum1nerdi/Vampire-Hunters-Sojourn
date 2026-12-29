@@ -7,7 +7,7 @@ enum { FADE_STEPS = 16, DARK_STEPS = 60, BRIGHTEST = 3 };
 
 bool clock_step(Game *g) {
     enum { DAYS_MOST = 99 };
-    if (g->kind == KIND_CASTLE || g->dying) return false;
+    if (g->kind == KIND_CASTLE || g->dying || game_inside(g)) return false;
     if (++g->minute_wait < MINUTE) return false;
     g->minute_wait = 0;
     if (++g->minute < 60) return false;
@@ -18,7 +18,7 @@ bool clock_step(Game *g) {
     }
     if (g->hour != DAY_BREAKS && g->hour != NIGHT_FALLS) return false;
     g->mode = MODE_TEXT;
-    box_open(&g->box, g->night ? TEXT_DAYBREAK : TEXT_NIGHTFALL);
+    box_open(&g->box, BOX_NIGHT, g->night ? TEXT_DAYBREAK : TEXT_NIGHTFALL, 0);
     return true;
 }
 
@@ -30,10 +30,8 @@ static void start_fade(Game *g, uint8_t mode, uint8_t level) {
 void clock_change_step(Game *g, const Rom *rom) {
     switch (g->mode) {
     case MODE_TEXT:
-        if (g->box.state != BOX_CLOSED) {
-            /* The original hides everyone behind the text and then forgets to show the last one again. */
-            if (g->box.state == BOX_STARTS) g->actors[ACTORS - 1].away |= AWAY_BOX;
-            box_step(&g->box, rom, g->view_x, g->view_y);
+        if (g->box.on) {
+            box_step(g, rom);
             break;
         }
         start_fade(g, MODE_FADES, BRIGHTEST);
