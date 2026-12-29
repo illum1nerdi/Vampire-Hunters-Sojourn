@@ -6,29 +6,15 @@
 #include "game.h"
 #include "goods.h"
 #include "hud.h"
+#include "letters.h"
 #include "places.h"
 
 /* The box has three colors of its own, and the pictures in it use two more sets, for sprites. */
 enum { BLUE = 0x01, GRAY = 0x00, PALE = 0x10, RED = 0x16, DARK_RED = 0x06, WHITE = 0x20 };
 enum { COLS = 24, LINES = 3, LINES_MOST = 16, BOX_W = 224, TALK_H = 72, SHOP_H = 112 };
+static const uint8_t FRAME[4] = { BLACK, BLUE, PALE, GRAY };
 
 /* ---- the text ---- */
-
-enum { SPACE = 0x00, POINT = 0x1B, QUOTE = 0x1C, COMMA = 0x1E, DIGIT = 0x36, BANG = 0x40, DASH = 0x46, ASKS = 0x5D };
-
-static uint8_t sign_of(char c) {
-    if (c >= 'A' && c <= 'Z') return (uint8_t)(c - 'A' + 1);
-    if (c >= '0' && c <= '9') return (uint8_t)(c - '0' + DIGIT);
-    switch (c) {
-    case '.': return POINT;
-    case '\'': return QUOTE;
-    case ',': return COMMA;
-    case '-': return DASH;
-    case '!': return BANG;
-    case '?': return ASKS;
-    default: return SPACE;
-    }
-}
 
 typedef struct { uint8_t sign[LINES_MOST][COLS], length[LINES_MOST]; int count; } Lines;
 
@@ -166,105 +152,12 @@ void dialog_step(Game *g, const Rom *rom) {
 
 /* ---- the picture ---- */
 
-typedef struct {
-    const Rom *rom;
-    Tiles tiles;
-    int x, y; /* the box's corner */
-    Picture *out;
-} Sheet;
-
-static void dot(Picture *out, int x, int y, uint8_t color) {
-    if (x >= 0 && x < VIEW_W && y >= 0 && y < VIEW_H) out->dot[y][x] = color;
-}
-
-static void fill(Picture *out, int x, int y, int w, int h, uint8_t color) {
-    for (int j = 0; j < h; j++)
-        for (int i = 0; i < w; i++) dot(out, x + i, y + j, color);
-}
-
-/* The dots of one row of a sign. The numbers are the HUD's: the slanted 1 of the original's boxes looks like a 7. */
-static uint8_t sign_row(const Sheet *s, uint8_t sign, int row) {
-    enum { UPRIGHT = 111 * 32 };
-    if (sign >= DIGIT && sign < DIGIT + 10) {
-        const uint8_t *tile = s->rom->chr + (UPRIGHT + sign - DIGIT) * 16;
-        return tile[row + 8] & (uint8_t)~tile[row];
-    }
-    const uint8_t *tile = s->tiles.scene + sign * 16;
-    return tile[row] | tile[row + 8];
-}
-
-static void put_sign(const Sheet *s, uint8_t sign, int x, int y, uint8_t color) {
-    if (sign == SPACE) return;
-    for (int row = 0; row < 8; row++)
-        for (int col = 0; col < 8; col++)
-            if (sign_row(s, sign, row) >> (7 - col) & 1) dot(s->out, s->x + x + col, s->y + y + row, color);
-}
-
-/* Places are from the box's corner, here and below. */
-static void put_text(const Sheet *s, const char *text, int x, int y, uint8_t color) {
-    for (; *text; text++, x += 8) put_sign(s, sign_of(*text), x, y, color);
-}
-
 static void put_lines(const Sheet *s, const Lines *l, int first, int signs, int x, int y, uint8_t color) {
     for (int i = first; i < l->count && i < first + LINES; i++, y += 16)
         for (int col = 0; col < l->length[i] && signs > 0; col++, signs--) put_sign(s, l->sign[i][col], x + col * 8, y, color);
 }
 
-static void put_art(const Sheet *s, const char *const *art, int rows, int x, int y, const uint8_t colors[4]) {
-    for (int j = 0; j < rows; j++)
-        for (int i = 0; art[j][i]; i++)
-            if (art[j][i] != '.') dot(s->out, s->x + x + i, s->y + y + j, colors[art[j][i] - '1']);
-}
-
-static void put_line(const Sheet *s, int y) {
-    enum { ACROSS = 0x48 };
-    static const uint8_t colors[4] = { BLACK, BLUE, PALE, GRAY };
-    for (int x = 8; x < BOX_W - 8; x += 8) picture_tile(s->out, s->tiles.scene + ACROSS * 16, colors, (Flip){ false, false }, s->x + x, s->y + y);
-}
-
-/* From the original's pieces. A name stands in its upper edge. */
-static void put_frame(const Sheet *s, int h, const char *name) {
-    enum { TOP_LEFT = 0x47, TOP_RIGHT = 0x49, UPRIGHT = 0x4A, LOW_LEFT = 0x4B, LOW_RIGHT = 0x4C, NAME = 24 };
-    static const uint8_t colors[4] = { BLACK, BLUE, PALE, GRAY };
-    static const Flip none;
-    const int right = s->x + BOX_W - 8, low = s->y + h - 8;
-    fill(s->out, s->x, s->y, BOX_W, h, BLACK);
-    put_line(s, 0);
-    put_line(s, h - 8);
-    for (int y = s->y + 8; y < low; y += 8) {
-        picture_tile(s->out, s->tiles.scene + UPRIGHT * 16, colors, none, s->x, y);
-        picture_tile(s->out, s->tiles.scene + UPRIGHT * 16, colors, none, right, y);
-    }
-    picture_tile(s->out, s->tiles.scene + TOP_LEFT * 16, colors, none, s->x, s->y);
-    picture_tile(s->out, s->tiles.scene + TOP_RIGHT * 16, colors, none, right, s->y);
-    picture_tile(s->out, s->tiles.scene + LOW_LEFT * 16, colors, none, s->x, low);
-    picture_tile(s->out, s->tiles.scene + LOW_RIGHT * 16, colors, none, right, low);
-    if (!name) return;
-    fill(s->out, s->x + NAME - 8, s->y, (int)strlen(name) * 8 + 16, 8, BLACK);
-    put_text(s, name, NAME, 0, GRAY);
-}
-
 static bool shows(const Game *g) { return (g->clock >> 4) % 3 < 2; }
-
-/* The button of the whip, as the keyboard or the controller in his hands names it. */
-static void put_button(const Sheet *s, const Game *g, int x, int y) {
-    static const struct { char name; const char *row[5]; } FACES[] = {
-        { 'Z', { ".111.", "...1.", "..1..", ".1...", ".111." } },
-        { 'X', { ".1.1.", ".1.1.", "..1..", ".1.1.", ".1.1." } },
-        { 'Y', { ".1.1.", ".1.1.", "..1..", "..1..", "..1.." } },
-        { 'A', { "..1..", ".1.1.", ".111.", ".1.1.", ".1.1." } },
-        { 'B', { ".11..", ".1.1.", ".11..", ".1.1.", ".11.." } },
-        { BUTTON_SQUARE, { "11111", "1...1", "1...1", "1...1", "11111" } },
-    };
-    static const uint8_t white[4] = { WHITE, WHITE, WHITE, WHITE };
-    size_t at = 0;
-    for (size_t i = 0; i < sizeof FACES / sizeof *FACES; i++)
-        if (FACES[i].name == g->whip_button) at = i;
-    fill(s->out, s->x + x, s->y + y, 8, 8, RED);
-    if (at) /* a key has corners */
-        for (int i = 0; i < 4; i++) dot(s->out, s->x + x + (i & 1) * 7, s->y + y + (i >> 1) * 7, BLACK);
-    put_art(s, FACES[at].row, 5, x + 1, y + 1, white);
-}
 
 static const char *name_of(const Game *g) {
     switch (g->box.who) {
@@ -324,14 +217,14 @@ static void put_ware(const Sheet *s, uint8_t goods, const Ware *w, int x, int y)
     const char *const *art = goods == SOLD_CRYSTAL ? CRYSTAL : WHIP;
     for (int j = 0; j < 16; j++)
         for (int i = 0; i < 16; i++)
-            if (art[j][i] >= '1' && art[j][i] <= '3') dot(s->out, s->x + x + i, s->y + y + j, w->color[art[j][i] - '1']);
+            if (art[j][i] >= '1' && art[j][i] <= '3') put_dot(s->out, s->x + x + i, s->y + y + j, w->color[art[j][i] - '1']);
 }
 
 static void draw_shop(const Sheet *s, const Game *g) {
     enum { LEFT = 16, NAME = 40, RIGHT = 208, HEAD = 16, ABOUT = 40, LINE = 72, PURSE = 80, SOLD = 88, ASK = 96, YES = 88, NO = 144 };
     static const uint8_t red[4] = { RED, RED, RED, RED };
     const Box *b = &g->box;
-    put_frame(s, SHOP_H, name_of(g));
+    put_frame(s, BOX_W, SHOP_H, name_of(g));
     if (b->goods >= sizeof WARES / sizeof *WARES || !WARES[b->goods].name) return;
     const Ware *w = &WARES[b->goods];
     const int price = goods_price(s->rom, b->goods);
@@ -340,7 +233,7 @@ static void draw_shop(const Sheet *s, const Game *g) {
     put_text(s, w->name, NAME, HEAD, PALE);
     put_hearts(s, price, RIGHT - 10 - 8 * (price < 100 ? 2 : 3), HEAD);
     put_lines(s, &about, 0, TEXT_MOST, LEFT, ABOUT, PALE);
-    put_line(s, LINE);
+    put_line(s, LINE, BOX_W);
     if (b->sold) {
         put_text(s, "SOLD. YOU HAVE", LEFT, SOLD, PALE);
         put_hearts(s, g->hearts, 136, SOLD);
@@ -384,16 +277,16 @@ void dialog_draw(const Game *g, const Rom *rom, Tiles tiles, int left, int top, 
     enum { MARGIN = 16, BESIDE_LIFE_BAR = 32, TEXT = 16, MORE_X = 200, MORE_Y = 56 };
     const Box *b = &g->box;
     const int h = b->kind == BOX_SHOP ? SHOP_H : TALK_H;
-    const Sheet s = { rom, tiles, (change_on(g, CHANGE_HUD) ? MARGIN : BESIDE_LIFE_BAR) - left, height_for(g, h, top), out };
+    const Sheet s = { rom, tiles, (change_on(g, CHANGE_HUD) ? MARGIN : BESIDE_LIFE_BAR) - left, height_for(g, h, top), out, FRAME };
     if (b->kind == BOX_SHOP) {
         draw_shop(&s, g);
         return;
     }
-    put_frame(&s, h, name_of(g));
+    put_frame(&s, BOX_W, h, name_of(g));
     if (!b->at) return; /* what a gift says is not known yet */
     const Lines l = lines_of_text(rom, b->text);
     put_lines(&s, &l, b->page * LINES, b->signs, TEXT, TEXT, PALE);
-    if (b->signs >= signs_on_page(&l, b->page) && shows(g)) put_button(&s, g, MORE_X, MORE_Y);
+    if (b->signs >= signs_on_page(&l, b->page) && shows(g)) put_button(&s, g->whip_button, MORE_X, MORE_Y);
 }
 
 void dialog_draw_hint(const Game *g, const Rom *rom, Tiles tiles, Picture *out) {
@@ -404,9 +297,9 @@ void dialog_draw_hint(const Game *g, const Rom *rom, Tiles tiles, Picture *out) 
     if (x < 2) x = 2;
     if (x > VIEW_W - 2 - w) x = VIEW_W - 2 - w;
     if (y < least) y = least;
-    const Sheet s = { rom, tiles, x, y, out };
-    fill(out, x - 1, y - 1, 10, 10, BLACK);
-    put_button(&s, g, 0, 0);
+    const Sheet s = { rom, tiles, x, y, out, FRAME };
+    put_fill(out, x - 1, y - 1, 10, 10, BLACK);
+    put_button(&s, g->whip_button, 0, 0);
     for (int j = -1; j <= 1; j++)
         for (int i = -1; i <= 1; i++) put_text(&s, what, LETTERS + i, j, BLACK);
     put_text(&s, what, LETTERS, 0, WHITE);

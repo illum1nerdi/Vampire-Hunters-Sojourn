@@ -74,7 +74,8 @@ typedef enum {
     MODE_DOOR,    /* into a house, or out of it */
     MODE_SHAKES,  /* the orb broke */
     MODE_STATUS,  /* the box in which he chooses a weapon and a relic */
-    MODE_PAUSE    /* only that all stands still */
+    MODE_PAUSE,   /* only that all stands still */
+    MODE_CUT      /* it is night or day at once, and he can look around before play goes on */
 } Mode;
 enum { SHAKES_FOR = 0x80 };
 
@@ -96,7 +97,8 @@ typedef struct {
 
 enum { FADED = 0xFF };
 
-enum { BUTTON_SQUARE = '#' };
+/* What can be written on a button, but for letters. */
+enum { BUTTON_KEY_X = 'x', BUTTON_CROSS = '+', BUTTON_SQUARE = '#' };
 
 typedef struct Game {
     Front front; /* the title and the like; while it is on, nothing else happens */
