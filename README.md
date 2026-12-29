@@ -15,7 +15,9 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
   the roads on both sides of it. There are no people, enemies, items, night or sound yet, and the doors
   of the houses don't open. `src/game/changes.def` lists every way in which it differs from the
   original, each with its own switch.
-- `tests/`: checks that play the new game beside the original.
+  `src/game/looks.c` shades the enemies in two more looks, True colors and Darker, worked out from your
+  ROM while the game runs. The game has no enemies to show them on yet.
+- `tests/`: checks that play the new game beside the original, and checks of the HUD and the enemies' looks.
 
 ## Building
 
@@ -66,6 +68,13 @@ pictures are known:
 - The original leaves out sprites when there are more than eight on a line. The new game never does.
 - The swamp's flash starts and stops one picture earlier in the original.
 - The splash of a fall into a pit isn't drawn yet.
+
+The enemies' looks have a check of their own. It draws every enemy in every place's colors, and fails if
+an outline changes, a color isn't the look's, or the result isn't the approved one:
+
+```sh
+build/looks_check.exe "game-data/your ROM.zip"
+```
 
 ## Legal
 
