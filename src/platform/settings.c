@@ -18,14 +18,28 @@ static char *file_path(void) {
     return path;
 }
 
+static const char *const SWITCH[] = { "off", "on", NULL }, *const TEXTS[] = { "fast", "normal", "slow", NULL }, *const PADS[] = { "auto", "xbox", "playstation", "switch", NULL };
+static const char *const LOOKS[] = { "original", "true", "darker", NULL }, *const SCREENS[] = { "window", "fullscreen", NULL };
+_Static_assert(SDL_arraysize(LOOKS) == LOOK_COUNT + 1 && SDL_arraysize(TEXTS) == TEXT_SPEEDS + 1 && SDL_arraysize(PADS) == PAD_COUNT + 1, "a word for each");
+
+/* The value's place among the words, or what it was. */
+static int one_of(const char *const *words, const char *value, int was) {
+    for (int i = 0; words[i]; i++)
+        if (SDL_strcasecmp(value, words[i]) == 0) return i;
+    return was;
+}
+
 static void read_line(Settings *s, const char *name, const char *value) {
-    if (SDL_strcasecmp(name, "crt") == 0) {
-        if (SDL_strcasecmp(value, "on") == 0) s->crt = true;
-        if (SDL_strcasecmp(value, "off") == 0) s->crt = false;
-    }
+    if (SDL_strcasecmp(name, "crt") == 0) s->crt = one_of(SWITCH, value, s->crt);
     if (SDL_strcasecmp(name, "signal") == 0)
         for (int i = 0; i < SIGNAL_COUNT; i++)
             if (SDL_strcasecmp(value, signal_name[i]) == 0) s->signal = (SignalQuality)i;
+    if (SDL_strcasecmp(name, "display") == 0) s->full = one_of(SCREENS, value, s->full);
+    if (SDL_strcasecmp(name, "modern art") == 0) s->art = one_of(SWITCH, value, s->art);
+    if (SDL_strcasecmp(name, "modern play") == 0) s->play = one_of(SWITCH, value, s->play);
+    if (SDL_strcasecmp(name, "enemies") == 0) s->enemies = (uint8_t)one_of(LOOKS, value, s->enemies);
+    if (SDL_strcasecmp(name, "text") == 0) s->text = (uint8_t)one_of(TEXTS, value, s->text);
+    if (SDL_strcasecmp(name, "controller") == 0) s->pad = (uint8_t)one_of(PADS, value, s->pad);
 }
 
 Settings settings_load(void) {
@@ -43,9 +57,10 @@ Settings settings_load(void) {
 }
 
 void settings_store(const Settings *s) {
-    char text[100], *path = file_path();
+    char text[400], *path = file_path();
     if (!path) return;
-    SDL_snprintf(text, sizeof text, "crt=%s\nsignal=%s\n", s->crt ? "on" : "off", signal_name[s->signal]);
+    SDL_snprintf(text, sizeof text, "crt=%s\nsignal=%s\ndisplay=%s\nmodern art=%s\nmodern play=%s\nenemies=%s\ntext=%s\ncontroller=%s\n",
+                 SWITCH[s->crt], signal_name[s->signal], SCREENS[s->full], SWITCH[s->art], SWITCH[s->play], LOOKS[s->enemies], TEXTS[s->text], PADS[s->pad]);
     if (!replace_file(path, text, SDL_strlen(text))) SDL_Log("The options could not be kept: %s", SDL_GetError());
     SDL_free(path);
 }

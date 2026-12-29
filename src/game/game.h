@@ -1,10 +1,12 @@
 /* The rules: plain C, whole numbers, no platform code. One step is one picture of the NES. */
 #pragma once
 #include "actor.h"
+#include "atlas.h"
 #include "box.h"
 #include "front.h"
 #include "journal.h"
 #include "changes.h"
+#include "menu.h"
 #include "rom.h"
 #include "sound.h"
 #include "world.h"
@@ -76,7 +78,8 @@ typedef enum {
     MODE_SHAKES,  /* the orb broke */
     MODE_STATUS,  /* the box in which he chooses a weapon and a relic */
     MODE_PAUSE,   /* only that all stands still */
-    MODE_CUT      /* it is night or day at once, and he can look around before play goes on */
+    MODE_CUT,     /* it is night or day at once, and he can look around before play goes on */
+    MODE_MENU     /* the new game's menus */
 } Mode;
 enum { SHAKES_FOR = 0x80 };
 
@@ -110,6 +113,7 @@ typedef struct Game {
     uint8_t held, pressed; /* buttons */
     uint8_t whip_button;   /* what is written on the whip's button: a letter or BUTTON_SQUARE; 0 is the key Z */
     uint8_t text_wait;     /* pictures between two signs in the new boxes, 0 for the usual 1, or TEXT_AT_ONCE */
+    int8_t turn;           /* the buttons for the menus' next page, 1, and the one before, -1; the console has none */
     uint8_t held_before;   /* the player's; before Dracula comes he walks by himself */
 
     uint8_t mode; /* Mode */
@@ -148,6 +152,11 @@ typedef struct Game {
     uint8_t day, hour, minute, minute_wait;
     bool night;
     Box box;
+    Menu menu;
+    uint8_t wish;                  /* Wish: what it asks for in this step */
+    uint8_t option[OPTION_COUNT];  /* the options as they are, for the menu; it changes them there */
+    Slot slots[SLOTS];             /* and the saved games */
+    Seen seen;                     /* where he has been */
     Journal journal;
     uint8_t clue_shows;   /* steps in which the picture says that there is a new note in it */
     uint8_t near_someone; /* steps in which he can still speak to whom he touched; the box is ready */
@@ -198,6 +207,9 @@ void game_start(Game *game, const Rom *rom);
 void game_start_anew(Game *game);
 void game_start_with_password(Game *game);
 void game_continue(Game *game);
+
+/* Puts him where Game.back says, with all else as it is. For a saved game. */
+void game_resume(Game *game);
 
 void game_step(Game *game, const Rom *rom, uint8_t buttons);
 

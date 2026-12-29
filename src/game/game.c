@@ -277,7 +277,7 @@ static void to_next_area(Game *g, const Rom *rom) {
     come_in(g, rom);
 }
 
-static void back_to_life(Game *g) {
+void game_resume(Game *g) {
     enum { SAFE_AGAIN = 120, GATE_X = 0x80, GATE_Y = 0xBD };
     const Checkpoint *back = &g->back;
     g->view_x = back->view_x;
@@ -292,7 +292,6 @@ static void back_to_life(Game *g) {
         g->simon.x = GATE_X;
         g->simon.y = GATE_Y;
         g->area = g->section = 0;
-        g->hearts = START_HEARTS;
     }
     g->dying = 0;
     g->no_pause = false;
@@ -305,19 +304,26 @@ static void back_to_life(Game *g) {
     g->simon.jumping = false;
     g->place_on_ground = true;
     g->music_due = MUSIC_BY_PLACE;
-    g->health = g->health_most;
     actors_clear(g);
     g->safe = SAFE_AGAIN;
     g->mode = MODE_WAIT;
     g->mode_wait = WAIT_STEPS;
 }
 
-/* All as it is before he does anything, but for the options and the buttons. */
+static void back_to_life(Game *g) {
+    game_resume(g);
+    g->health = g->health_most;
+    if (g->kind == KIND_CASTLE) g->hearts = START_HEARTS;
+}
+
+/* All as it is before he does anything, but for the options, the saved games and the buttons. */
 static void start_over(Game *g) {
     Game new = { 0 };
     new.changes = g->changes;
     new.enemy_look = g->enemy_look;
     new.text_wait = g->text_wait;
+    memcpy(new.option, g->option, sizeof new.option);
+    memcpy(new.slots, g->slots, sizeof new.slots);
     new.held = g->held;
     new.held_before = g->held_before;
     new.pressed = g->pressed;
@@ -478,13 +484,16 @@ static void play(Game *g, const Rom *rom) {
     actors_touch(g, rom);
 }
 
-/* Start opens the status box, and Select only stops all. Where a pause ends he plays on in the same step. */
+/* Start opens the status box or the menus, and Select only stops all. Where a pause ends he plays on in the same step. */
 static bool pauses(Game *g, const Rom *rom) {
     switch (g->mode) {
     case MODE_PLAY:
         if (g->no_pause || g->dark || g->simon.state == SIMON_CARRIED || g->castle.on || !(g->pressed & (BUTTON_START | BUTTON_SELECT))) return false;
         game_sound(g, SOUND_PAUSE);
-        if (g->pressed & BUTTON_START) {
+        if (g->pressed & BUTTON_START && change_on(g, CHANGE_MENUS)) {
+            g->mode = MODE_MENU;
+            menu_open(g);
+        } else if (g->pressed & BUTTON_START) {
             g->mode = MODE_STATUS;
             box_open(&g->box, BOX_STATUS, 0, 0);
         } else g->mode = MODE_PAUSE;
@@ -493,6 +502,9 @@ static bool pauses(Game *g, const Rom *rom) {
         box_step(g, rom);
         if (!g->box.on) g->mode = MODE_PLAY;
         break;
+    case MODE_MENU: /* the button that shuts it does nothing else */
+        if (!menu_step(g, rom)) g->mode = MODE_PLAY;
+        return true;
     case MODE_PAUSE:
         if (g->pressed & BUTTON_SELECT) g->mode = MODE_PLAY;
         break;
@@ -505,6 +517,7 @@ void game_step(Game *g, const Rom *rom, uint8_t buttons) {
     g->pressed = buttons & (uint8_t)~g->held_before;
     g->held = g->held_before = buttons;
     g->sound_count = 0;
+    g->wish = WISH_NOTHING;
     g->clock++;
     if (g->front.part) {
         front_step(g, rom);
@@ -515,6 +528,7 @@ void game_step(Game *g, const Rom *rom, uint8_t buttons) {
     switch (g->mode) {
     case MODE_PLAY:
         play(g, rom);
+        if (g->mode == MODE_PLAY) atlas_see(g);
         break;
     case MODE_TEXT: case MODE_FADES: case MODE_TURNS: case MODE_BRIGHTENS: case MODE_CUT: clock_change_step(g, rom); break;
     case MODE_LEVEL: level_step(g); break;
@@ -552,6 +566,6 @@ void game_step(Game *g, const Rom *rom, uint8_t buttons) {
         if (g->mode_wait) g->mode_wait--;
         else g->mode = MODE_PLAY;
         break;
-    case MODE_STATUS: case MODE_PAUSE: break; /* see pauses */
+    case MODE_STATUS: case MODE_PAUSE: case MODE_MENU: break; /* see pauses */
     }
 }

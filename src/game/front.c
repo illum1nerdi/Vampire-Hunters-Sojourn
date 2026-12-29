@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "game.h"
+#include "letters.h"
 
 /* The numbers of the texts in the ROM. Those of colors are texts there, too. */
 enum {
@@ -55,7 +56,9 @@ static void title(Front *f) {
 
 static void menu(Game *g, const Rom *rom) {
     enum { CLEARS, WRITES, DRAWS, PLAYS_ON, CHOOSES };
+    enum { LOADS = 2, ROW_OF_START = 0x220C, ROW_OF_PASSWORD = 0x226C, WIDTH = 10 };
     Front *f = &g->front;
+    const bool saved = change_on(g, CHANGE_MENUS) && menu_has_saved(g);
     switch (f->at) {
     case CLEARS:
         f->x = 0;
@@ -72,9 +75,15 @@ static void menu(Game *g, const Rom *rom) {
         break;
     default:
         f->points = 0xF1;
+        if (saved && !f->offers) {
+            /* The box has room for three if they stand closer. They are drawn over it; see draw_words. */
+            for (unsigned i = 0; i < WIDTH; i++) screen_put(&f->screen, ROW_OF_START + i, SPACE), screen_put(&f->screen, ROW_OF_PASSWORD + i, SPACE);
+            f->offers = true;
+        }
         f->beside = f->chosen;
         if (g->pressed & BUTTON_START) {
-            if (f->chosen) go_to(f, FRONT_ENTER);
+            if (f->chosen == LOADS) go_to(f, FRONT_LOADS);
+            else if (f->chosen) go_to(f, FRONT_ENTER);
             else {
                 game_sound(g, SOUND_FADE);
                 f->wait = FADES_FOR;
@@ -82,11 +91,22 @@ static void menu(Game *g, const Rom *rom) {
             }
         } else if (g->pressed & BUTTON_SELECT) {
             game_sound(g, SOUND_SIGN);
-            f->chosen ^= 1;
+            f->chosen = (uint8_t)((f->chosen + 1) % (f->offers ? LOADS + 1 : LOADS));
+        } else if (f->offers && g->pressed & (BUTTON_UP | BUTTON_DOWN)) {
+            game_sound(g, SOUND_SIGN);
+            f->chosen = (uint8_t)((f->chosen + (g->pressed & BUTTON_UP ? LOADS : 1)) % (LOADS + 1));
         }
         return;
     }
     f->at++;
+}
+
+/* ---- the saved games ---- */
+
+static void load(Game *g) {
+    if (menu_load_step(g)) return;
+    g->front.offers = false;
+    go_to(&g->front, FRONT_MENU);
 }
 
 /* ---- passwords ---- */
@@ -311,6 +331,7 @@ void front_step(Game *g, const Rom *rom) {
         break;
     case FRONT_TITLE: title(f); break;
     case FRONT_MENU: menu(g, rom); break;
+    case FRONT_LOADS: load(g); break;
     case FRONT_ENTER: enter_password(g, rom); break;
     case FRONT_STARTS:
         if (f->wait) f->wait--;
@@ -339,10 +360,23 @@ static void draw_cursor(const Game *g, const Rom *rom, uint8_t figure, int x, in
     }
 }
 
+/* The title's choices when there are three, a line and a half apart. */
+enum { WORDS_Y = 0x7C, WORDS_APART = 15 };
+static void draw_words(const Front *f, const Rom *rom, Picture *out) {
+    enum { LEFT = 0x60, WHITE = 0x20 };
+    static const char *const WORDS[] = { "GAME START", "PASSWORD", "SAVED GAME" };
+    const Sheet s = { rom, screen_tiles(&f->screen, rom), 0, 0, out, NULL };
+    for (int i = 0; i < 3; i++) put_text(&s, WORDS[i], LEFT, WORDS_Y + i * WORDS_APART, WHITE);
+}
+
 void front_draw(const Game *g, const Rom *rom, Picture *out) {
     const Front *f = &g->front;
     if (f->part == FRONT_ENDS) {
         ending_draw(g, rom, out);
+        return;
+    }
+    if (f->part == FRONT_LOADS) {
+        menu_load_draw(g, rom, out);
         return;
     }
     screen_draw(&f->screen, rom, f->x, out);
@@ -352,7 +386,8 @@ void front_draw(const Game *g, const Rom *rom, Picture *out) {
         if (f->under) draw_cursor(g, rom, f->under, place_x[f->place % ROW], 0x67 + f->place / ROW * 16, out);
     } else if (f->points) {
         const bool over = f->part == FRONT_OVER;
-        draw_cursor(g, rom, f->points, over ? 0x60 : 0x58, over ? (f->beside ? 0xA0 : 0x88) : (f->beside ? 0x98 : 0x80), out);
+        if (f->offers) draw_words(f, rom, out);
+        draw_cursor(g, rom, f->points, over ? 0x60 : 0x58, over ? (f->beside ? 0xA0 : 0x88) : f->offers ? WORDS_Y + f->beside * WORDS_APART : (f->beside ? 0x98 : 0x80), out);
     }
 }
 

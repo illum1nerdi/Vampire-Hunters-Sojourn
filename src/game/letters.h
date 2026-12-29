@@ -6,7 +6,7 @@
 enum { SPACE = 0x00, POINT = 0x1B, QUOTE = 0x1C, COMMA = 0x1E, DIGIT = 0x36, BANG = 0x40, DASH = 0x46, COLON = 0x71, ASKS = 0x5D };
 uint8_t sign_of(char c);
 
-typedef struct {
+typedef struct Sheet {
     const Rom *rom;
     Tiles tiles;
     int x, y; /* the box's corner; all places are from there but for put_dot and put_fill */

@@ -19,6 +19,7 @@ static const struct { SDL_GamepadButton button; uint8_t as; } BUTTONS[] = {
 
 static SDL_Gamepad *pads[MOST_PADS];
 static uint8_t tapped, whip_button;
+static int8_t turn;
 static bool lost;
 
 /* The left one of the four, whose letter differs from maker to maker. */
@@ -56,11 +57,15 @@ void input_event(const SDL_Event *event) {
         whip_button = 0;
         for (size_t i = 0; i < SDL_arraysize(KEYS); i++)
             if (KEYS[i].key == event->key.scancode) tapped |= KEYS[i].button;
+        if (event->key.scancode == SDL_SCANCODE_Q) turn = -1;
+        if (event->key.scancode == SDL_SCANCODE_E) turn = 1;
         break;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
         whip_button = written_on(event->gbutton.which);
         for (size_t i = 0; i < SDL_arraysize(BUTTONS); i++)
             if (BUTTONS[i].button == event->gbutton.button) tapped |= BUTTONS[i].as;
+        if (event->gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) turn = -1;
+        if (event->gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) turn = 1;
         break;
     default: break;
     }
@@ -84,6 +89,12 @@ uint8_t input_take(void) {
     if ((held & (BUTTON_LEFT | BUTTON_RIGHT)) == (BUTTON_LEFT | BUTTON_RIGHT)) held &= (uint8_t)~(BUTTON_LEFT | BUTTON_RIGHT);
     if ((held & (BUTTON_UP | BUTTON_DOWN)) == (BUTTON_UP | BUTTON_DOWN)) held &= (uint8_t)~(BUTTON_UP | BUTTON_DOWN);
     return held;
+}
+
+int8_t input_turn(void) {
+    const int8_t was = turn;
+    turn = 0;
+    return was;
 }
 
 uint8_t input_whip_button(void) { return whip_button; }

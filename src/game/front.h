@@ -17,15 +17,17 @@ typedef enum {
     FRONT_OVER,
     FRONT_SHOWS,  /* his password */
     FRONT_WON,    /* Dracula is slain, and the scene stands still for a while */
-    FRONT_ENDS
+    FRONT_ENDS,
+    FRONT_LOADS   /* the new game: he chooses a saved one */
 } FrontPart;
 
 typedef struct {
     uint8_t part;  /* FrontPart */
     uint8_t at;    /* how far it is in it */
     uint8_t wait;
-    uint8_t chosen; /* 0 or 1 */
+    uint8_t chosen; /* 0 or 1, or 2 for the saved games */
     uint8_t beside; /* and where its cursor is; it follows a step later */
+    bool offers;    /* the saved games as well */
     uint16_t x;    /* the view goes from the title to the story, and around to the title */
     uint8_t place, row, col, sign; /* the password's next sign; and where the cursor is, and on what */
     uint8_t typed[PASSWORD_SIGNS]; /* a sign's number and 1, or 0 */

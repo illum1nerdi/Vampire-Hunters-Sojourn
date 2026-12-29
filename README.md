@@ -18,11 +18,11 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
   right crystal finds the hidden ways and the whirlwind. In his castle Dracula waits, and
   the days it took to slay him choose one of three endings: 15 or more, 8 to 14, or fewer. The people of the towns talk in a wide blue box, the doors of
   their houses open by day, and merchants sell what they do in the original. The mansions
-  have their moving blocks, spikes and hidden books, and the orbs with Dracula's parts. On the original's
-  pause screen he chooses a weapon and a relic. He throws every weapon there is, uses laurels and garlic,
+  have their moving blocks, spikes and hidden books, and the orbs with Dracula's parts. Start opens five menus: what he has,
+  a journal of the clues he heard and read, a map of where he has been, the options, and three saved games. He throws every weapon there is, uses laurels and garlic,
   and breaks blocks with holy water or the nail. The game starts with the original's title. When his lives
   are gone he can go on where he was or see his password, and the title takes passwords, also those
-  from the original. That is the only way to save yet. All of it has the original's music and sounds.
+  from the original. All of it has the original's music and sounds.
   A window at the top right shows the sun or the moon on its way, and the day. When night falls play stops for the
   original's text in full sight, then all turns dark at once and monsters stand where the people were; in the morning
   it goes the other way.
@@ -31,7 +31,7 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
   original, each with its own switch.
   `src/game/looks.c` shades the enemies in two more looks, True colors and Darker, worked out from your
   ROM while the game runs. `src/game/people.c` does the same for Simon, the people and most of his weapons.
-- `tests/`: checks that play the new game beside the original, and checks of the HUD, the talk and shop box, the journal's clues, the enemies' looks, the CRT's signal, Simon's and the people's shading, and the sound.
+- `tests/`: checks that play the new game beside the original, and checks of the HUD, the talk and shop box, the menus and saved games, the journal's clues, the enemies' looks, the CRT's signal, Simon's and the people's shading, and the sound.
 
 ## Building
 
@@ -63,17 +63,19 @@ holds the original's code, so don't share it.
 | Whip, talk, answer | Z or J | the left button (X on an Xbox controller) |
 | Leave a talk or a shop | the jump button | the same |
 | Throw the chosen weapon | Up and whip | the same |
-| Choose a weapon and a relic | Enter | Start |
-| Pause | Backspace | Select or Back |
-| Title: choose, go on | Backspace, Enter | Select, Start |
+| The menus: open, close | Enter | Start |
+| Next page, the one before | E, Q | right shoulder, left shoulder |
+| Choose, take back | whip, jump | the same |
+| Pause; in the menus, next page | Backspace | Select or Back |
+| Title: choose, go on | Backspace (Up and Down too if a game is saved), Enter | Select, Start |
 | Password: choose a sign, type it, take it back | arrows, jump, whip | the same |
 
 F1 switches between the new game's changes and the original's way, F2 goes through the enemies' three
-looks (it starts with the original's), F10 switches the CRT television on and off, F9 goes through its
+looks (the game starts with the original's), F10 switches the CRT television on and off, F9 goes through its
 signals, F5 goes back to the title, F11 fills the
 screen and Escape quits. Options: a ROM file, `--original` (starts with all changes off),
 `--fullscreen`, `--look N` (the enemies' look, 0 to 2), `--no-crt` (starts with plain pixels),
-`--signal RF` (or `RCA`, `SVHS`, `RGB`), `--options FILE` (keeps the options there), and for tests `--mute`, `--hidden`, `--steps N` and `--shot FILE.bmp`.
+`--signal RF` (or `RCA`, `SVHS`, `RGB`), `--options FILE` (keeps the options there), `--saves FOLDER` (keeps the saved games there), and for tests `--mute`, `--hidden`, `--steps N` and `--shot FILE.bmp`.
 
 ## The picture
 
@@ -81,8 +83,9 @@ The picture goes through a simulated CRT television, wired with an RCA (composit
 `src/platform/signal.c` makes the signal and takes it apart again, for each cable in its own way: RF adds
 snow, a faint second picture and lines that waver; SVHS (S-Video) carries the brightness apart from the
 colors; RGB loses nothing. `src/platform/tube.c` adds the glass. Without the television the dots are square
-and a whole number of the screen's. The choice of F9 and F10 is kept in `options.txt` in the game's
-folder; runs with `--hidden` neither read nor change it, unless `--options` names a file. The television is
+and a whole number of the screen's. The options are kept in `options.txt` in the game's
+folder, and saved games beside it as `save1.dat` to `save3.dat`; runs with `--hidden` neither read nor change
+them, unless `--options` names a file and `--saves` a folder. The television is
 no part of the original's way, so F1 and `--original` leave it as it is. To check the signal and
 the options, with a file they may be written to:
 
@@ -184,6 +187,13 @@ that no monster appears right beside Simon, and that the original's way is left 
 
 ```sh
 build/sky_check.exe "game-data/your ROM.zip"
+```
+
+The menus' check goes through every page, uses each thing, compares the map with the ROM's rooms, saves and loads,
+and makes sure that a damaged file is refused. It needs a folder that it may write to:
+
+```sh
+build/menu_check.exe "game-data/your ROM.zip" build
 ```
 
 ## Legal

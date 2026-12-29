@@ -9,6 +9,7 @@ CHANGE(HUD, "hud", GRAPHICS, "A gold medallion with the sub weapon, a level life
 CHANGE(SKY, "sky", GRAPHICS, "A window at the top right shows the sun or the moon on its way, with the day beside it. The original shows the time only in the box behind Start.")
 CHANGE(PEOPLE, "people", GRAPHICS, "Simon, the people and his weapons have shadows in steps of their own colors. The original colors each part evenly.")
 CHANGE(CRT, "crt", ITSELF, "The picture of a CRT television (F10).")
+CHANGE(MENUS, "menus", ITSELF, "Start opens five menus: what he has, his journal, a map, the options and saved games. The original has one box for his things, and passwords.")
 CHANGE(BOX, "box", GRAPHICS, "People and merchants speak in a wide blue box with a name, at three times the pace, and stay in sight. It says what a thing does and what it costs. The original's narrow box hides everyone.")
 CHANGE(JOURNAL, "journal", GAMEPLAY, "What people and hidden books say about the way is noted by subject, to read again in the menu. The original leaves it to his memory.")
 CHANGE(WHIPS, "whips", GAMEPLAY, "Merchants don't sell him a whip that is worse than his own. The original does, and takes the better one away.")

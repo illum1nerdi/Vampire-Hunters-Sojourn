@@ -1,0 +1,51 @@
+/* The new game's five menus, by the switch "menus": what he has, his journal, the map, the options and the saved
+ * games. The original has one box for his things, and passwords. */
+#pragma once
+#include "picture.h"
+#include "rom.h"
+
+struct Game;
+
+typedef enum { PAGE_INVENTORY, PAGE_JOURNAL, PAGE_MAP, PAGE_OPTIONS, PAGE_SAVE, PAGE_COUNT } MenuPage;
+
+/* The options, and what they can be. The player's choices are Game.option; whoever runs the game carries
+ * them out, as the rules know no screen and no files. */
+typedef enum { OPTION_CRT, OPTION_SIGNAL, OPTION_DISPLAY, OPTION_ART, OPTION_ENEMIES, OPTION_PLAY, OPTION_TEXT, OPTION_PAD, OPTION_QUIT, OPTION_COUNT } Option;
+enum { OPTION_ON, OPTION_OFF };
+enum { DISPLAY_FULLSCREEN, DISPLAY_WINDOW };
+enum { TEXT_FAST, TEXT_NORMAL, TEXT_SLOW, TEXT_SPEEDS };
+enum { PAD_AUTO, PAD_XBOX, PAD_PLAYSTATION, PAD_SWITCH, PAD_COUNT };
+
+/* What a saved game's file says about it. */
+enum { SLOTS = 3 };
+typedef enum { SLOT_EMPTY, SLOT_FULL, SLOT_BROKEN } SlotState;
+typedef struct { uint8_t state, kind, area, section, level, day, hour, minute, relics; } Slot;
+
+/* What the game asks of whoever runs it, in Game.wish: an option changed, or the slot Menu.slot is to be written
+ * or read. After a write it calls menu_saved. */
+typedef enum { WISH_NOTHING, WISH_OPTION, WISH_SAVE, WISH_LOAD } Wish;
+
+typedef struct {
+    uint8_t page;       /* MenuPage */
+    uint8_t item;       /* in the inventory */
+    uint8_t clue, note; /* in the journal: the subject, and which of its notes */
+    uint8_t place;      /* on the map; see atlas.h */
+    uint8_t option;
+    uint8_t slot;
+    uint8_t said;       /* about the last save: 0 nothing, 1 it is done, 2 it failed */
+    bool sure;          /* it asks whether he is */
+} Menu;
+
+void menu_open(struct Game *game);
+/* False once he leaves. */
+bool menu_step(struct Game *game, const Rom *rom);
+/* The menus are over what is in the picture, which gets dark. */
+void menu_draw(const struct Game *game, const Rom *rom, Picture *out);
+
+/* The saved games alone, to go on with one: at the title. */
+bool menu_has_saved(const struct Game *game);
+bool menu_load_step(struct Game *game);
+void menu_load_draw(const struct Game *game, const Rom *rom, Picture *out);
+
+/* The slot was written or not; now is what is in it. */
+void menu_saved(struct Game *game, bool done, Slot now);

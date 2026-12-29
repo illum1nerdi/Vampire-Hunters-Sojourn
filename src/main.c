@@ -7,6 +7,7 @@
 #include "platform/askrom.h"
 #include "platform/input.h"
 #include "platform/romfile.h"
+#include "platform/saves.h"
 #include "platform/settings.h"
 #include "platform/speaker.h"
 #include "platform/tube.h"
@@ -20,14 +21,16 @@ static Game game;
 static Picture picture;
 static Tube tube;
 static Settings settings;
+/* Between two signs of a text, as the original has it. */
+enum { ORIGINAL_WAIT = 5 };
 /* The window lost the player or the controller. Any button goes on. */
 static bool held_up;
 
 typedef struct {
-    const char *rom_path, *shot, *settings;
+    const char *rom_path, *shot, *settings, *saves;
     bool full, hidden, original, mute, no_crt;
     int signal; /* -1: the kept one */
-    int look;  /* of the enemies */
+    int look;  /* of the enemies; -1: the kept one */
     int steps; /* 0: until he quits */
 } Options;
 
@@ -49,6 +52,7 @@ static bool read_options(int argc, char **argv, Options *o) {
             if ((o->signal = signal_named(value)) < 0) return false;
             i++;
         } else if (SDL_strcmp(what, "--options") == 0 && value) o->settings = value, i++;
+        else if (SDL_strcmp(what, "--saves") == 0 && value) o->saves = value, i++;
         else if (SDL_strcmp(what, "--look") == 0 && value) o->look = SDL_atoi(value) % LOOK_COUNT, i++;
         else if (SDL_strcmp(what, "--steps") == 0 && value) o->steps = SDL_atoi(value), i++;
         else if (SDL_strcmp(what, "--shot") == 0 && value) o->shot = value, i++;
@@ -77,7 +81,7 @@ static void draw(SDL_Renderer *renderer, SignalQuality quality, unsigned tick, c
     SDL_RenderPresent(renderer);
 }
 
-/* The window's title tells the enemies' look until there is a menu. */
+/* The window's title tells what a key chose. */
 static const char *look_title(int look) {
     static char title[64];
     SDL_snprintf(title, sizeof title, TITLE " - enemies: %s", look_name[look]);
@@ -90,16 +94,56 @@ static const char *signal_title(SignalQuality quality) {
     return title;
 }
 
+/* The new game as the player chose it, or the original's way in all. */
 static void set_changes(bool on) {
-    if (!on) game.enemy_look = LOOK_ORIGINAL;
-    for (int i = 0; i < GROUP_COUNT; i++) change_set_group(&game, (ChangeGroup)i, on);
+    game.enemy_look = on ? settings.enemies : LOOK_ORIGINAL;
+    change_set_group(&game, GROUP_GRAPHICS, on && settings.art);
+    change_set_group(&game, GROUP_MUSIC, on);
+    change_set_group(&game, GROUP_GAMEPLAY, on && settings.play);
+    change_set(&game, CHANGE_MENUS, on);
+}
+
+static bool is_full(SDL_Window *window) { return SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN; }
+
+/* The pages of the menu show what is so now, whether an option, a key or the command line chose it. */
+static void tell_options(SDL_Window *window, SignalQuality quality) {
+    game.option[OPTION_CRT] = change_on(&game, CHANGE_CRT) ? OPTION_ON : OPTION_OFF;
+    game.option[OPTION_SIGNAL] = (uint8_t)quality;
+    game.option[OPTION_DISPLAY] = is_full(window) ? DISPLAY_FULLSCREEN : DISPLAY_WINDOW;
+    game.option[OPTION_ART] = change_on(&game, CHANGE_PEOPLE) ? OPTION_ON : OPTION_OFF;
+    game.option[OPTION_ENEMIES] = game.enemy_look;
+    game.option[OPTION_PLAY] = change_on(&game, CHANGE_OWNED) ? OPTION_ON : OPTION_OFF;
+    game.option[OPTION_TEXT] = settings.text;
+    game.option[OPTION_PAD] = settings.pad;
+}
+
+static void take_option(SDL_Window *window, SignalQuality *quality) {
+    const uint8_t value = game.option[game.menu.option];
+    const bool on = value == OPTION_ON;
+    switch (game.menu.option) {
+    case OPTION_CRT: change_set(&game, CHANGE_CRT, settings.crt = on); break;
+    case OPTION_SIGNAL: *quality = settings.signal = (SignalQuality)value; break;
+    case OPTION_DISPLAY: SDL_SetWindowFullscreen(window, settings.full = value == DISPLAY_FULLSCREEN); break;
+    case OPTION_ART: change_set_group(&game, GROUP_GRAPHICS, settings.art = on); break;
+    case OPTION_ENEMIES: game.enemy_look = settings.enemies = value; break;
+    case OPTION_PLAY: change_set_group(&game, GROUP_GAMEPLAY, settings.play = on); break;
+    case OPTION_TEXT: settings.text = value; break;
+    case OPTION_PAD: settings.pad = value; break;
+    default: return;
+    }
+    settings_store(&settings);
+}
+
+static uint8_t whip_button(void) {
+    static const uint8_t WRITTEN[PAD_COUNT] = { [PAD_XBOX] = 'X', [PAD_PLAYSTATION] = BUTTON_SQUARE, [PAD_SWITCH] = 'Y' };
+    return settings.pad == PAD_AUTO ? input_whip_button() : WRITTEN[settings.pad];
 }
 
 int main(int argc, char **argv) {
-    Options options = { .signal = -1 };
+    Options options = { .signal = -1, .look = -1 };
     const char *error = NULL;
     if (!read_options(argc, argv, &options))
-        return complain(NULL, true, "usage: VampireHuntersSojourn [ROM] [--original] [--fullscreen] [--look N] [--no-crt] [--signal RF|RCA|SVHS|RGB] [--options FILE] [--mute] [--hidden] [--steps N] [--shot FILE.bmp]");
+        return complain(NULL, true, "usage: VampireHuntersSojourn [ROM] [--original] [--fullscreen] [--look N] [--no-crt] [--signal RF|RCA|SVHS|RGB] [--options FILE] [--saves FOLDER] [--mute] [--hidden] [--steps N] [--shot FILE.bmp]");
     SDL_SetAppMetadata(TITLE, NULL, NULL);
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return complain(NULL, options.hidden, SDL_GetError());
 
@@ -110,7 +154,9 @@ int main(int argc, char **argv) {
     if (!tube_open(&tube, renderer)) return complain(window, options.hidden, SDL_GetError());
     /* Tests leave the player's own options alone. */
     if (options.settings || options.hidden) settings_at(options.settings);
+    if (options.saves || options.hidden) saves_at(options.saves);
     settings = settings_load();
+    if (settings.full && !options.hidden) SDL_SetWindowFullscreen(window, true);
 
     if (!romfile_find(&rom, options.rom_path, &error)) {
         if (options.hidden) return complain(window, true, error ? error : "no ROM file");
@@ -121,9 +167,10 @@ int main(int argc, char **argv) {
     }
     bool modern = !options.original;
     set_changes(modern);
-    game.enemy_look = (uint8_t)options.look;
+    if (options.look >= 0) game.enemy_look = (uint8_t)options.look;
     change_set(&game, CHANGE_CRT, settings.crt && !options.no_crt);
     SignalQuality quality = options.signal < 0 ? settings.signal : (SignalQuality)options.signal;
+    saves_look(&game);
     game_title(&game);
     speaker_start(rom.pal, options.mute || options.hidden);
 
@@ -146,7 +193,8 @@ int main(int argc, char **argv) {
                 SDL_SetWindowTitle(window, TITLE);
             }
             if (key == SDL_SCANCODE_F2) {
-                game.enemy_look = (uint8_t)((game.enemy_look + 1) % LOOK_COUNT);
+                game.enemy_look = settings.enemies = (uint8_t)((game.enemy_look + 1) % LOOK_COUNT);
+                settings_store(&settings);
                 SDL_SetWindowTitle(window, look_title(game.enemy_look));
             }
             if (key == SDL_SCANCODE_F10) {
@@ -161,11 +209,14 @@ int main(int argc, char **argv) {
             }
             if (key == SDL_SCANCODE_F5) game_title(&game);
             if (key == SDL_SCANCODE_F11 || (key == SDL_SCANCODE_RETURN && event.key.mod & SDL_KMOD_ALT))
-                SDL_SetWindowFullscreen(window, !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));
+                settings.full = !is_full(window), SDL_SetWindowFullscreen(window, settings.full), settings_store(&settings);
         }
         if (input_lost() && game.mode == MODE_PLAY) held_up = true;
         const uint8_t buttons = input_take();
-        game.whip_button = input_whip_button();
+        game.whip_button = whip_button();
+        game.text_wait = settings.text == TEXT_FAST ? TEXT_AT_ONCE : settings.text == TEXT_SLOW ? ORIGINAL_WAIT : 0;
+        game.turn = input_turn();
+        tell_options(window, quality);
         if (held_up) {
             held_up = !(buttons & (uint8_t)~held);
             game.held = buttons; /* the button that goes on does nothing else */
@@ -173,6 +224,9 @@ int main(int argc, char **argv) {
         } else {
             game.random = (uint8_t)SDL_rand(256);
             game_step(&game, &rom, buttons);
+            if (game.wish == WISH_OPTION) take_option(window, &quality);
+            if (game.wish == WISH_SAVE) saves_write(&game);
+            if (game.wish == WISH_LOAD) saves_read(&game);
             speaker_step(&rom, game.sounds, game.sound_count);
         }
         held = buttons;

@@ -105,7 +105,7 @@ static void draw_actors(const Game *g, const Rom *rom, Tiles tiles, const uint8_
 
 static bool seen(const Game *g) {
     switch (g->mode) {
-    case MODE_PLAY: case MODE_TEXT: case MODE_FADES: case MODE_BRIGHTENS: case MODE_LEVEL: case MODE_TALK: case MODE_SHAKES: case MODE_STATUS: case MODE_PAUSE: case MODE_CUT: return !g->dark;
+    case MODE_PLAY: case MODE_TEXT: case MODE_FADES: case MODE_BRIGHTENS: case MODE_LEVEL: case MODE_TALK: case MODE_SHAKES: case MODE_STATUS: case MODE_PAUSE: case MODE_CUT: case MODE_MENU: return !g->dark;
     default: return false;
     }
 }
@@ -146,6 +146,10 @@ void render_game(const Game *g, const Rom *rom, Picture *out) {
     if (g->mode == MODE_PLAY && g->clue_shows) dialog_draw_clue(rom, tiles, out);
     if (g->mode == MODE_TALK && g->box.modern) dialog_draw(g, rom, tiles, view_x & 7, (view_y - TOP) & 7, out);
     if (g->mode == MODE_TEXT) box_draw(g, rom, tiles, colors, view_x, view_y, out);
+    if (g->mode == MODE_MENU) {
+        menu_draw(g, rom, out);
+        return;
+    }
     if (fades(g)) return;
     if (g->front.part == FRONT_WON) return; /* Dracula is slain */
     if (change_on(g, CHANGE_SKY)) hud_draw_sky(rom, &(Sky){ g->day, g->hour, g->minute, g->night }, out->dot[0], VIEW_W);
