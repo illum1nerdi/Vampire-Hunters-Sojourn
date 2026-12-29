@@ -53,9 +53,10 @@ static void choose(Game *g, const Rom *rom) {
     if (turns) b->yes = !b->yes;
     if (turns || !(g->pressed & BUTTON_WHIP)) b->cursor = true;
     else if (!b->yes || goods_buy(g, rom, b->goods)) {
+        if (b->yes) game_sound(g, SOUND_BOUGHT);
         b->wait = BLINK_FOR;
         b->at++;
-    }
+    } else game_sound(g, SOUND_REFUSED);
 }
 
 void box_step(Game *g, const Rom *rom) {
@@ -79,7 +80,10 @@ void box_step(Game *g, const Rom *rom) {
         if (b->rows < BOX_ROWS) b->rows += 2;
         else b->at++;
         break;
-    case RESTS: b->at++; break;
+    case RESTS:
+        if (b->kind == BOX_GIFT && b->signs && !b->gone && b->text != TEXT_NOTHING) game_sound(g, SOUND_FOUND);
+        b->at++;
+        break;
     case BEGINS:
         b->signs = b->wait = 0;
         b->at++;
@@ -97,7 +101,10 @@ void box_step(Game *g, const Rom *rom) {
         if (b->signs == read_text(rom, b->text, text)) {
             b->wait = STAY;
             b->at++;
-        } else b->signs++;
+        } else {
+            if (text[b->signs] && text[b->signs] != TEXT_LINE) game_sound(g, SOUND_SIGN);
+            b->signs++;
+        }
         break;
     case STAYS:
         if (!--b->wait) b->at++;
@@ -116,6 +123,7 @@ void box_step(Game *g, const Rom *rom) {
         break;
     case HEALS:
         if (g->clock & 3) break;
+        game_sound(g, SOUND_HEALS);
         if (++g->health < g->health_most) break;
         g->health = g->health_most;
         b->at++;

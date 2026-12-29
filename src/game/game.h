@@ -4,6 +4,7 @@
 #include "box.h"
 #include "changes.h"
 #include "rom.h"
+#include "sound.h"
 #include "world.h"
 
 enum { BUTTON_RIGHT = 1, BUTTON_LEFT = 2, BUTTON_DOWN = 4, BUTTON_UP = 8, BUTTON_START = 16, BUTTON_SELECT = 32, BUTTON_WHIP = 64, BUTTON_JUMP = 128 };
@@ -20,6 +21,9 @@ typedef enum {
     WEAPON_NONE, WEAPON_DAGGER, WEAPON_SILVER_KNIFE, WEAPON_GOLDEN_KNIFE, WEAPON_HOLY_WATER, WEAPON_DIAMOND,
     WEAPON_SACRED_FLAME, WEAPON_OAK_STAKE, WEAPON_LAURELS, WEAPON_GARLIC, WEAPON_COUNT
 } Weapon;
+
+/* What he holds up or uses of the relics. */
+typedef enum { RELIC_NONE, RELIC_RIB, RELIC_HEART, RELIC_EYE, RELIC_NAIL, RELIC_RING, RELIC_CRYSTAL, RELIC_COUNT } Relic;
 
 typedef enum { WHIP_LEATHER, WHIP_THORN, WHIP_CHAIN, WHIP_MORNING_STAR, WHIP_FLAME, WHIP_COUNT } Whip;
 
@@ -68,6 +72,9 @@ typedef enum {
     MODE_DOOR     /* into a house, or out of it */
 } Mode;
 
+/* When the next room is there, its music starts, unless it plays already. */
+enum { MUSIC_BY_PLACE, MUSIC_AT_THE_DOOR, MUSIC_STAYS = 0xFF };
+
 /* Where he comes back after a death: the last ground he stood on. */
 typedef struct { uint16_t view_x, view_y; uint8_t x, y, kind, area, section; } Checkpoint;
 
@@ -111,7 +118,12 @@ typedef struct Game {
     uint8_t near_someone; /* steps in which he can still speak to whom he touched; the box is ready */
     uint8_t fade, fade_next; /* how bright the colors are, 0 to 3 */
 
+    /* What is to be heard from this step on, in this order. */
+    uint8_t sounds[8], sound_count;
+    uint8_t music, music_due;
+
     Actor actors[ACTORS];
+    uint8_t acting;     /* whose turn it is */
     uint16_t who;       /* the room's list of them in the ROM */
     uint16_t last_view_x, last_view_y; /* where the view was before the last step */
     uint8_t enemy_look; /* Look: how the enemies are shaded, 0 as in the original */
@@ -132,7 +144,7 @@ typedef struct Game {
     uint8_t weapon;           /* Weapon, the one in use */
     uint8_t laurels, garlic;  /* how many */
     uint8_t whip;             /* Whip */
-    bool shield;              /* he holds the rib */
+    uint8_t relic;            /* Relic, the one in use; the rib is a shield */
     uint8_t weapons, relics, things; /* bits of what he has; see goods.h */
 } Game;
 
@@ -145,11 +157,20 @@ void game_step(Game *game, const Rom *rom, uint8_t buttons);
  * its right one. For tests. */
 void game_enter(Game *game, int kind, int area, int section);
 
-/* In a house. The clock stands still there. */
+/* In a house or a mansion. The clock stands still there. */
 static inline bool game_inside(const Game *g) {
-    enum { FIRST_HOUSE = 7 };
-    return g->kind == KIND_TOWN && g->area >= FIRST_HOUSE;
+    enum { FIRST_HOUSE = 7, FIRST_MANSION = 6 };
+    return (g->kind == KIND_TOWN && g->area >= FIRST_HOUSE) || (g->kind == KIND_MANSION && g->area >= FIRST_MANSION);
 }
+
+/* Asks for a sound or a piece of music, by the original's numbers; see sound.h. */
+static inline void game_sound(Game *g, uint8_t sound) {
+    if (g->sound_count < sizeof g->sounds) g->sounds[g->sound_count++] = sound;
+    if (sound == SOUND_STOP || sound == SOUND_FADE) g->music = 0;
+}
+
+/* The place's music, by day or by night. */
+void game_music(Game *game, const Rom *rom);
 
 /* The tile at a place in the view, off from it by some dots. */
 TileClass game_tile(const Game *game, const Rom *rom, int x, int y);

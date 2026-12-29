@@ -6,7 +6,7 @@
 struct Game;
 
 /* The numbers of the texts in the ROM. */
-enum { TEXT_NIGHTFALL = 0, TEXT_DAYBREAK = 1 };
+enum { TEXT_NIGHTFALL = 0, TEXT_DAYBREAK = 1, TEXT_NOTHING = 0x6B };
 
 typedef enum {
     BOX_NIGHT,
@@ -18,6 +18,7 @@ typedef enum {
 
 typedef struct {
     bool on;
+    bool at_once;  /* it comes without the whip's button */
     uint8_t kind;  /* BoxKind */
     uint8_t at;    /* the part of its course */
     uint8_t text;

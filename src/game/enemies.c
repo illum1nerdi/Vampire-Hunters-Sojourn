@@ -81,6 +81,7 @@ static void leech(Game *g, const Rom *rom, Actor *a) {
         a->speed_y += GRAVITY;
         actor_move(a);
     } else if (far_from_simon(g, a) < NEAR) {
+        game_sound(g, SOUND_SPLASH);
         a->speed_y = LEAP;
         a->state = STATE_SHOT;
         a->step++;
@@ -449,13 +450,278 @@ static void bog(Actor *a) {
     if (!a->state) a->state = STATE_NO_TOUCH | STATE_SHOT;
 }
 
+/* ---- in mansions ---- */
+
+/* Goes at him and steps back, by chance. */
+static void knight(Game *g, const Rom *rom, Actor *a) {
+    enum { MOTION = 0x13, GOES_FOR = 0x20, FORWARD = 0xE0, BACK = -0x40, BESIDE = 6, FLOOR = 0x13 };
+    if (!a->state) {
+        start(a, rom, STATE_WALKS, MOTION);
+        return;
+    }
+    animate(a, rom);
+    actor_face(g, a);
+    if (++a->step == GOES_FOR) {
+        a->step = 0;
+        actor_go(a, g->random & 1 ? BACK : FORWARD);
+    }
+    if (actor_blocked(g, rom, a, a->speed_x < 0 ? -BESIDE : BESIDE, 0)) a->speed_x = (int16_t)-a->speed_x;
+    if (actor_over_edge(g, rom, a, a->speed_x < 0 ? -BESIDE : BESIDE, FLOOR)) a->speed_x = (int16_t)-a->speed_x;
+    actor_move(a);
+}
+
+/* Flies up, falls and breaks. */
+static void bone(Game *g, const Rom *rom, Actor *a) {
+    enum { RISES, FALLS, BREAKS, MOTION = 0x14, BROKEN = 0x20, UP = -0x400, ACROSS = 0x80, GRAVITY = 0x20, LOWER = 4, HIGHER = 8, LASTS = 0x30 };
+    if (!a->state) {
+        start(a, rom, STATE_SHOT, MOTION);
+        a->speed_y = UP;
+        a->health = 1;
+        return;
+    }
+    animate(a, rom);
+    switch (a->step) {
+    case RISES:
+        a->speed_x = (int8_t)(g->simon.x - a->x) < 0 ? -ACROSS : ACROSS;
+        a->step = FALLS;
+        break;
+    case FALLS:
+        a->speed_y += GRAVITY;
+        if (a->speed_y >= 0 && actor_blocked(g, rom, a, 0, LOWER)) {
+            land(g, a);
+            a->step = BREAKS;
+        }
+        actor_move(a);
+        break;
+    case BREAKS:
+        if (!a->count) {
+            a->motion = motion_of(BROKEN);
+            a->y -= HIGHER;
+        }
+        if (++a->count == LASTS) actor_remove(a);
+        break;
+    }
+}
+
+/* Comes, throws bones, and leaps back when he is near. */
+static void bone_thrower(Game *g, const Rom *rom, Actor *a) {
+    enum { STARTS, WALKS, LEAPS, MOTION = 5, THROWS_AFTER = 0x40, SPEED = 0xC0, NEAR = 0x28, BACK = -0x100, UP = -0x200, GRAVITY = 0x10, BESIDE = 6 };
+    if (!a->state) {
+        start(a, rom, STATE_WALKS, MOTION);
+        return;
+    }
+    if (++a->shoot == THROWS_AFTER) {
+        Actor *bone_of_it = actor_free(g);
+        a->shoot = 0;
+        if (!a->away && bone_of_it) {
+            bone_of_it->type = ACTOR_BONE;
+            bone_of_it->x = a->x;
+            bone_of_it->y = a->y;
+            /* The original goes on after the bone's place, so some may get two turns, or none. */
+            g->acting = (uint8_t)(bone_of_it - g->actors);
+            return;
+        }
+    }
+    animate(a, rom);
+    switch (a->step) {
+    case STARTS:
+        actor_go_to_simon(g, a, SPEED);
+        a->speed_y = 0;
+        a->step = WALKS;
+        break;
+    case WALKS:
+        actor_move(a);
+        if (far_from_simon(g, a) >= NEAR) {
+            actor_turn_at_wall(g, rom, a);
+            actor_turn_at_edge(g, rom, a);
+            break;
+        }
+        actor_go_to_simon(g, a, BACK);
+        a->speed_y = UP;
+        a->step = LEAPS;
+        break;
+    case LEAPS:
+        a->speed_y += GRAVITY;
+        if (actor_blocked(g, rom, a, a->speed_x < 0 ? -BESIDE : BESIDE, 0)) a->speed_x = (int16_t)-a->speed_x;
+        if (a->speed_y < 0 || !actor_blocked(g, rom, a, 0, UNDER)) {
+            actor_move(a);
+            break;
+        }
+        land(g, a);
+        a->step = a->count = 0;
+        actor_stop(a);
+        break;
+    }
+}
+
+/* Walks and jumps by chance, and spits two at once. */
+static void gargoyle(Game *g, const Rom *rom, Actor *a) {
+    enum { CHOOSES, JUMPS, WALKS, MOTION = 0x12, JUMPING = 0x31, SPITS_AFTER = 0x80, SPEED = 0xC0, UP = -0x300, DOWN = 0x100, GRAVITY = 0x20 };
+    enum { WIDE = 0x0C, HEAD = -0x10, FLOOR = 0x13, WALK_FOR = 0x40 };
+    if (!a->state) {
+        start(a, rom, STATE_WALKS, MOTION);
+        return;
+    }
+    if (++a->shoot == SPITS_AFTER && !a->away) {
+        a->shoot = 0;
+        actor_shoot(g, rom, a, ACTOR_FIREBALL, a->right ? 0x02 : 0x1E);
+        actor_shoot(g, rom, a, ACTOR_FIREBALL, a->right ? 0x3E : 0x22);
+        return;
+    }
+    animate(a, rom);
+    actor_move(a);
+    if (a->step == CHOOSES) {
+        if (g->random & 1) {
+            a->count = WALK_FOR;
+            a->step = WALKS;
+        } else {
+            a->speed_y = UP;
+            a->step = JUMPS;
+        }
+        actor_go_to_simon(g, a, SPEED);
+        return;
+    }
+    bool falls = false;
+    if (a->step == JUMPS) {
+        a->figure = JUMPING;
+        a->speed_y += GRAVITY;
+        falls = a->speed_y >= 0;
+        if (!falls && (actor_blocked(g, rom, a, -WIDE, HEAD) || actor_blocked(g, rom, a, WIDE, HEAD))) a->speed_y = DOWN;
+    }
+    if (actor_blocked(g, rom, a, WIDE, 0)) actor_turn(a);
+    if (actor_blocked(g, rom, a, -WIDE, 0)) actor_turn(a);
+    if (a->step == JUMPS) {
+        if (!falls || !(actor_blocked(g, rom, a, -WIDE, UNDER) || actor_blocked(g, rom, a, WIDE, UNDER))) return;
+        land(g, a);
+        a->step = a->count = a->count2 = 0;
+        actor_stop(a);
+        return;
+    }
+    if (actor_over_edge(g, rom, a, a->right ? WIDE : -WIDE, FLOOR)) actor_turn(a);
+    if (a->count) a->count--;
+    else a->step = CHOOSES;
+}
+
+/* On the floor or under the ceiling. It jumps up and down there, or over to the other one. */
+static void spider(Game *g, const Rom *rom, Actor *a) {
+    enum { CHOOSES, SITS, HOPS, HANGS_HOPS, DROPS, LEAPS };
+    enum { SITTING = 0x3C, SITTING_LOW = 0x3D, LEAPING = 0x3E, HANGING = 0x88, DROPPING = 0x89, HOPPING = 0x8A, HANGS = 0x80 };
+    enum { ACROSS = 0x140, HOP_FOR = 8, HOP_PULL = 0x10, BESIDE = 6, CEILING = -8, DROP = 4, LEAP = -3 };
+    if (!a->state) {
+        a->state = STATE_WALKS;
+        a->figure = SITTING;
+        return;
+    }
+    const bool hangs = a->figure & HANGS;
+    bool floor = false, ceiling = false;
+    switch (a->step) {
+    case CHOOSES:
+        a->step = SITS;
+        a->count2 = (uint8_t)((g->random & 31) + 3);
+        break;
+    case SITS:
+        if (a->count != a->count2) {
+            if (++a->count & 3) break;
+            if (a->figure == HANGING || a->figure == SITTING_LOW) a->figure--;
+            else a->figure++;
+            break;
+        }
+        a->count = a->count2 = 0;
+        if (g->random & 0x80) {
+            a->step = hangs ? DROPS : LEAPS;
+            a->figure = hangs ? DROPPING : LEAPING;
+            a->speed_y = (int16_t)((hangs ? DROP : LEAP) * 256 + (a->speed_y & 0xFF));
+            a->shoot = (uint8_t)((g->random & 31) + 0x30);
+            actor_go_to_simon(g, a, ACROSS);
+            break;
+        }
+        a->step = hangs ? HOPS : HANGS_HOPS;
+        a->figure = HOPPING;
+        /* fall through */
+    case HOPS: case HANGS_HOPS:
+        actor_move(a);
+        a->count++;
+        a->speed_y += a->step == HOPS ? HOP_PULL : -HOP_PULL;
+        if (a->count < HOP_FOR) break;
+        if (a->step == HOPS) floor = true;
+        else ceiling = true;
+        break;
+    case LEAPS:
+        actor_move(a);
+        a->speed_y += a->shoot;
+        actor_turn_at_wall(g, rom, a);
+        floor = a->speed_y >= 0;
+        break;
+    case DROPS:
+        actor_move(a);
+        a->speed_y -= a->shoot;
+        actor_turn_at_wall(g, rom, a);
+        ceiling = a->speed_y < 0;
+        break;
+    }
+    if (floor && actor_blocked(g, rom, a, a->right ? BESIDE : -BESIDE, 0)) a->figure = SITTING;
+    else if (ceiling && actor_blocked(g, rom, a, a->step == DROPS && !a->right ? -BESIDE : BESIDE, CEILING)) a->figure = HANGING;
+    else return;
+    game_sound(g, SOUND_SPIDER);
+    actor_snap(g, a);
+    a->step = a->count = a->count2 = 0;
+    actor_stop(a);
+}
+
+/* A book, or something else to find, in a wall. The eye shows it, and so does what breaks the wall. */
+static void find(Game *g, const Rom *rom, Actor *a) {
+    enum { OPEN = 1, BOOK = 0x3B, OTHER = 0x20 };
+    if (!a->state) {
+        start(a, rom, STATE_ITEM, a->type == ACTOR_BOOK ? BOOK : OTHER);
+        a->away = AWAY_SECRET;
+        return;
+    }
+    if (!a->step) a->away = (uint8_t)(g->relic == RELIC_EYE ? a->away & ~AWAY_SECRET : a->away | AWAY_SECRET);
+    animate(a, rom);
+}
+
+/* ---- blocks that move ---- */
+
+/* How far each goes and how is in what the list has for its health. */
+static void block(Game *g, const Rom *rom, Actor *a) {
+    enum { DOWN, DOWN_TOO, LEFT, RIGHT, HIDDEN_DOWN, FAST_LEFT, FAST_RIGHT };
+    enum { SLOW = 0x80, FAST = 0x100, BESIDE = 0x0D };
+    const int way = a->health & 15;
+    if (a->wait) a->wait--;
+    if (!a->state) {
+        a->state = STATE_NO_TOUCH;
+        a->figure = a->type == ACTOR_LEDGE ? 0x43 : a->type == ACTOR_THIN_BLOCK ? 0x1B : 0x51;
+        if (way == RIGHT || way == LEFT) a->speed_x = way == RIGHT ? SLOW : -SLOW;
+        else if (way == FAST_RIGHT || way == FAST_LEFT) a->speed_x = way == FAST_RIGHT ? FAST : -FAST;
+        else a->speed_y = SLOW;
+        return;
+    }
+    /* Some show only by the crystal. */
+    if (way >= LEFT && way <= HIDDEN_DOWN) a->away = (uint8_t)(g->relic == RELIC_CRYSTAL ? a->away & ~AWAY_HIDDEN : a->away | AWAY_HIDDEN);
+    if (way == RIGHT || way == LEFT) {
+        if (actor_blocked(g, rom, a, a->speed_x < 0 ? -BESIDE : BESIDE, 0)) a->speed_x = (int16_t)-a->speed_x;
+    } else if (a->count) a->count--;
+    else {
+        a->count = a->health & 0xF0;
+        if (way < FAST_LEFT) {
+            a->speed_y = (int16_t)-a->speed_y;
+            return;
+        }
+        a->speed_x = (int16_t)-a->speed_x;
+        a->count--;
+    }
+    actor_move(a);
+}
+
 bool enemy_known(uint8_t type) {
     enum { PERSON = 0x80 };
     switch (type) {
     case PERSON | ACTOR_SIGN: case PERSON | ACTOR_FOLLOWER: case PERSON | ACTOR_WOMAN: case PERSON | ACTOR_WALKER: case PERSON | ACTOR_YOUTH:
     case PERSON | ACTOR_SITTER: case PERSON | ACTOR_PRIEST: case PERSON | ACTOR_MERCHANT: case PERSON | ACTOR_GIVER: case PERSON | ACTOR_ELDER:
     case ACTOR_RAVEN: case ACTOR_LEECH: case ACTOR_SKELETON: case ACTOR_FISHMAN: case ACTOR_LIZARD: case ACTOR_WOLF:
-    case ACTOR_WEREWOLF: case ACTOR_GHOUL: case ACTOR_ZOMBIE: case ACTOR_BOG: return true;
+    case ACTOR_WEREWOLF: case ACTOR_GHOUL: case ACTOR_ZOMBIE: case ACTOR_BOG:
+    case ACTOR_BLOCK: case ACTOR_LEDGE: case ACTOR_THIN_BLOCK:
+    case ACTOR_KNIGHT: case ACTOR_BONE_THROWER: case ACTOR_GARGOYLE: case ACTOR_SPIDER: case ACTOR_FIND: case ACTOR_BOOK: return true;
     default: return false;
     }
 }
@@ -482,5 +748,12 @@ void enemy_step(Game *g, const Rom *rom, Actor *a) {
     case ACTOR_SLAIN: slain(g, rom, a); break;
     case ACTOR_LEFT: left(g, rom, a); break;
     case ACTOR_BOG: bog(a); break;
+    case ACTOR_BLOCK: case ACTOR_LEDGE: case ACTOR_THIN_BLOCK: block(g, rom, a); break;
+    case ACTOR_KNIGHT: knight(g, rom, a); break;
+    case ACTOR_BONE: bone(g, rom, a); break;
+    case ACTOR_BONE_THROWER: bone_thrower(g, rom, a); break;
+    case ACTOR_GARGOYLE: gargoyle(g, rom, a); break;
+    case ACTOR_SPIDER: spider(g, rom, a); break;
+    case ACTOR_FIND: case ACTOR_BOOK: find(g, rom, a); break;
     }
 }

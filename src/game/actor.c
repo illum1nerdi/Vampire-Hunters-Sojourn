@@ -121,6 +121,7 @@ void actor_shoot_at_simon(Game *g, const Rom *rom, const Actor *from, ActorType 
 
 void actors_splash(Game *g, const Rom *rom, uint8_t x, uint8_t y) {
     enum { SPEEDS = 0xE355, DROPS = 3 };
+    game_sound(g, SOUND_SPLASH);
     int drop = 0;
     for (int i = ACTORS - 1; i >= ACTORS - DROPS; i--) {
         Actor *a = &g->actors[i];
@@ -349,13 +350,24 @@ static void touch(Game *g, const Rom *rom, Actor *a) {
         meet(g, rom, a);
         return;
     }
+    if (a->state & STATE_ITEM && (a->type == ACTOR_FIND || a->type == ACTOR_BOOK)) {
+        if (a->type == ACTOR_FIND) g->weapons |= HAS_FLAME;
+        game_sound(g, SOUND_FOUND);
+        box_open(&g->box, BOX_TALK, a->health, 0);
+        g->box.at_once = true;
+        g->near_someone = 1;
+        actor_remove(a);
+        return;
+    }
     if (a->state & STATE_ITEM) {
         const int hearts = a->figure == SMALL_HEART ? 2 : a->figure == HALF_HEART ? 4 : a->figure == BIG_HEART ? 6 : 0;
         if (hearts) take_hearts(g, rom, hearts);
+        game_sound(g, SOUND_HEART);
         actor_remove(a);
         return;
     }
     if (g->shield_up && a->state & STATE_SHOT && (a->type == ACTOR_FIREBALL || a->type == ACTOR_FIREBALL + 1) && a->right != g->simon.right) {
+        game_sound(g, SOUND_SHIELD);
         a->state |= STATE_NO_TOUCH;
         a->speed_x = (int16_t)-a->speed_x;
         return;
@@ -383,7 +395,8 @@ static void touch_simon(Game *g, const Rom *rom) {
     }
 }
 
-static void slay(Actor *a) {
+static void slay(Game *g, Actor *a) {
+    game_sound(g, SOUND_SLAIN);
     if (a->state & STATE_SHOT) {
         actor_remove(a);
         return;
@@ -410,8 +423,11 @@ static void whip_hits(Game *g, const Rom *rom) {
         if (!a->health) return;
         const bool dead = a->health <= force;
         a->health = (uint8_t)(a->health - force);
-        if (dead) slay(a);
-        else a->hurt = HURT;
+        if (dead) slay(g, a);
+        else {
+            game_sound(g, SOUND_HIT);
+            a->hurt = HURT;
+        }
         return; /* one at a time */
     }
 }
@@ -424,8 +440,8 @@ void actors_touch(Game *g, const Rom *rom) {
 /* ---- each step ---- */
 
 void actors_step(Game *g, const Rom *rom, int view_dx, int view_dy) {
-    for (int i = 0; i < ACTORS; i++) {
-        Actor *a = &g->actors[i];
+    for (g->acting = 0; g->acting < ACTORS; g->acting++) {
+        Actor *a = &g->actors[g->acting];
         if (!a->type || a->type & 0x80) continue;
         follow_view(a, view_dx, view_dy);
         if (!a->type || a->away & (AWAY_Y | AWAY_LOW)) continue;

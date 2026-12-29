@@ -15,12 +15,12 @@ enum { LOADED = 64, LOADED_ROWS = 30 };
 
 static void load_columns(Game *g, bool all) {
     enum { BLOCK = 4, LEFT = 16, RIGHT = 47 };
-    const int at = g->view_x / 8 / BLOCK * BLOCK, end = g->room.width * SCREEN_COLS;
+    const int at = g->view_x / 8 / BLOCK * BLOCK;
     const int from = at < LEFT ? 0 : at - LEFT;
     int to = at + RIGHT;
     if (all) {
         g->loaded_from = (int16_t)from;
-        g->loaded_to = (int16_t)(to < end ? to : end - 1);
+        g->loaded_to = (int16_t)to; /* beyond the room is whatever comes next in the ROM */
         return;
     }
     if (from < g->loaded_from) {
@@ -47,6 +47,20 @@ TileClass game_tile_wide(const Game *g, const Rom *rom, int x, int y) {
 }
 
 TileClass game_tile(const Game *g, const Rom *rom, int x, int y) { return game_tile_wide(g, rom, (uint8_t)x, y); }
+
+void game_music(Game *g, const Rom *rom) {
+    enum { PIECES = 0xCCF5 };
+    const bool in_mansion = g->kind == KIND_MANSION && game_inside(g);
+    uint8_t piece = MUSIC_MANSION;
+    const bool stays = g->music_due == MUSIC_STAYS;
+    if (!in_mansion && g->music_due == MUSIC_BY_PLACE) piece = rom_byte(rom, FIXED_BANK, rom_place(rom, PIECES) + g->kind * 2u + g->night);
+    const bool again = in_mansion || g->music_due == MUSIC_AT_THE_DOOR;
+    g->music_due = MUSIC_STAYS;
+    if (stays || (!again && piece == g->music)) return;
+    game_sound(g, SOUND_STOP);
+    game_sound(g, piece);
+    g->music = piece;
+}
 
 static int section_number(const Game *g) { return g->section & 0x7F; }
 
@@ -166,6 +180,14 @@ static void to_next_section(Game *g, const Rom *rom) {
 }
 
 static void to_next_area(Game *g, const Rom *rom) {
+    enum { FLOOR = 0xBD };
+    if (g->kind == KIND_MANSION) {
+        g->view_y -= g->view_y % SCREEN_HEIGHT;
+        g->simon.y = FLOOR;
+        g->simon.state = SIMON_STANDS;
+        g->simon.speed_y = 0;
+    }
+    g->music_due = MUSIC_BY_PLACE;
     first_section(g, rom);
     if (g->section & FROM_RIGHT && g->drop_turns) read_drop(g, rom);
     load_room(g, rom);
@@ -191,6 +213,7 @@ static void back_to_life(Game *g) {
     g->simon.state = g->simon.before = SIMON_STANDS;
     g->simon.jumping = false;
     g->place_on_ground = true;
+    g->music_due = MUSIC_BY_PLACE;
     g->health = g->health_most;
     actors_clear(g);
     g->safe = SAFE_AGAIN;
@@ -232,7 +255,10 @@ void game_level_up(Game *g) {
 static void level_step(Game *g) {
     enum { STARTS, BLINKS, HEALS, ENDS };
     switch (g->level_step) {
-    case STARTS: g->level_step = BLINKS; break;
+    case STARTS:
+        game_sound(g, SOUND_LEVEL);
+        g->level_step = BLINKS;
+        break;
     case BLINKS:
         g->simon.blink = g->clock & 3;
         if (--g->level_wait) break;
@@ -240,7 +266,9 @@ static void level_step(Game *g) {
         g->level_step = HEALS;
         break;
     case HEALS:
-        if (g->clock & 3 || ++g->health < g->health_most) break;
+        if (g->clock & 3) break;
+        game_sound(g, SOUND_HEALS);
+        if (++g->health < g->health_most) break;
         g->health = g->health_most;
         g->level_step = ENDS;
         break;
@@ -249,8 +277,19 @@ static void level_step(Game *g) {
 }
 
 static void through_door(Game *g, const Rom *rom) {
-    enum { LEFT = 0x10, FLOOR = 0xBD };
+    enum { LEFT = 0x10, FLOOR = 0xBD, START_SCREENS = 0xF7A6, FIRST_MANSION = 6 };
     g->simon.right = true;
+    if (g->kind == KIND_MANSION) {
+        const bool goes_in = !(g->section & FROM_RIGHT);
+        find_section(g, rom);
+        g->view_x = goes_in ? 0 : g->door.view_x;
+        g->view_y = goes_in ? (uint16_t)(rom_byte(rom, FIXED_BANK, rom_place(rom, START_SCREENS) + g->area - FIRST_MANSION) * SCREEN_HEIGHT) : g->door.view_y;
+        g->simon.x = goes_in ? LEFT : g->door.x;
+        g->music_due = goes_in ? MUSIC_AT_THE_DOOR : MUSIC_BY_PLACE;
+        if (!goes_in) g->simon.y = g->door.y;
+        start_loading(g);
+        return;
+    }
     if (game_inside(g) && !(g->section & FROM_RIGHT)) {
         load_room(g, rom);
         g->view_x = g->view_y = 0;
@@ -270,7 +309,7 @@ static void through_door(Game *g, const Rom *rom) {
 
 static void play(Game *g, const Rom *rom) {
     if (g->near_someone) {
-        if (g->pressed & BUTTON_WHIP) {
+        if (g->pressed & BUTTON_WHIP || g->box.at_once) {
             g->near_someone = 0;
             g->mode = MODE_TALK;
             return;
@@ -293,6 +332,7 @@ static void play(Game *g, const Rom *rom) {
 void game_step(Game *g, const Rom *rom, uint8_t buttons) {
     g->pressed = buttons & (uint8_t)~g->held;
     g->held = buttons;
+    g->sound_count = 0;
     if (g->pressed & BUTTON_START && g->mode == MODE_PLAY && !g->dying) g->paused = !g->paused;
     if (g->paused) return;
     g->clock++;
@@ -315,8 +355,9 @@ void game_step(Game *g, const Rom *rom, uint8_t buttons) {
         if (g->place_on_ground) simon_to_ground(g, rom);
         g->place_on_ground = false;
         actors_enter(g, rom);
+        game_music(g, rom);
         g->near_someone = 0;
-        g->view_locked = game_inside(g) && !g->section;
+        g->view_locked = g->kind == KIND_TOWN && game_inside(g) && !g->section;
         g->mode = MODE_PLAY;
         g->dark = DARK_STEPS + 1;
         break;
@@ -326,6 +367,7 @@ void game_step(Game *g, const Rom *rom, uint8_t buttons) {
         start_loading(g);
         break;
     case MODE_DEAD:
+        game_sound(g, SOUND_STOP);
         if (--g->lives) back_to_life(g);
         else game_start(g, rom); /* the original asks first */
         break;

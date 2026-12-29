@@ -17,6 +17,7 @@ bool clock_step(Game *g) {
         if (g->day < DAYS_MOST) g->day++;
     }
     if (g->hour != DAY_BREAKS && g->hour != NIGHT_FALLS) return false;
+    game_sound(g, SOUND_FADE);
     g->mode = MODE_TEXT;
     box_open(&g->box, BOX_NIGHT, g->night ? TEXT_DAYBREAK : TEXT_NIGHTFALL, 0);
     return true;
@@ -65,6 +66,8 @@ void clock_change_step(Game *g, const Rom *rom) {
         if (g->fade_next == BRIGHTEST) {
             g->fade = BRIGHTEST;
             g->mode = MODE_PLAY;
+            g->music_due = MUSIC_BY_PLACE;
+            game_music(g, rom);
             break;
         }
         g->fade = g->fade_next++;

@@ -55,7 +55,7 @@ static bool trade_crystal(Game *g, uint8_t from, uint8_t to) {
 
 uint8_t goods_give(Game *g, const Rom *rom, uint8_t gift) {
     enum { DIAMOND, LAURELS, SILK_BAG, BLUE, RED, FLAME_WHIP, SILVER_KNIFE };
-    enum { ABOUT_DIAMOND = 0x12, ABOUT_KNIFE = 0x10, ABOUT_BAG = 0x0F, ABOUT_FLAME = 0x0E, NO_FLAME = 0x75, ABOUT_BLUE = 0x55, ABOUT_RED = 0x56, NOTHING = 0x6B, LAURELS_TEXT = 0x9348 };
+    enum { ABOUT_DIAMOND = 0x12, ABOUT_KNIFE = 0x10, ABOUT_BAG = 0x0F, ABOUT_FLAME = 0x0E, NO_FLAME = 0x75, ABOUT_BLUE = 0x55, ABOUT_RED = 0x56, NOTHING = TEXT_NOTHING, LAURELS_TEXT = 0x9348 };
     switch (gift) {
     case DIAMOND: g->weapons |= HAS_DIAMOND; return ABOUT_DIAMOND;
     case LAURELS:
@@ -68,6 +68,7 @@ uint8_t goods_give(Game *g, const Rom *rom, uint8_t gift) {
     case FLAME_WHIP:
         if (g->whip != WHIP_MORNING_STAR) return NO_FLAME;
         g->whip = WHIP_FLAME;
+        game_sound(g, SOUND_FOUND);
         return ABOUT_FLAME;
     case SILVER_KNIFE: g->weapons |= HAS_SILVER_KNIFE; return ABOUT_KNIFE;
     default: return NOTHING;

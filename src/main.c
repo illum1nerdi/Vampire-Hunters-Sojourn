@@ -8,6 +8,7 @@
 #include "platform/colors.h"
 #include "platform/input.h"
 #include "platform/romfile.h"
+#include "platform/speaker.h"
 
 #define TITLE "Vampire Hunter's Sojourn"
 /* On a television the console's dots are 8/7 as wide as they are tall. */
@@ -19,7 +20,7 @@ static Picture picture;
 
 typedef struct {
     const char *rom_path, *shot;
-    bool full, hidden, original;
+    bool full, hidden, original, mute;
     int look;  /* of the enemies */
     int steps; /* 0: until he quits */
 } Options;
@@ -27,8 +28,8 @@ typedef struct {
 static bool read_options(int argc, char **argv, Options *o) {
     for (int i = 1; i < argc; i++) {
         const char *what = argv[i], *value = i + 1 < argc ? argv[i + 1] : NULL;
-        if (SDL_strcmp(what, "--mute") == 0) continue; /* there is no sound yet */
-        if (SDL_strcmp(what, "--fullscreen") == 0) o->full = true;
+        if (SDL_strcmp(what, "--mute") == 0) o->mute = true;
+        else if (SDL_strcmp(what, "--fullscreen") == 0) o->full = true;
         else if (SDL_strcmp(what, "--hidden") == 0) o->hidden = true;
         else if (SDL_strcmp(what, "--original") == 0) o->original = true;
         else if (SDL_strcmp(what, "--look") == 0 && value) o->look = SDL_atoi(value) % LOOK_COUNT, i++;
@@ -115,6 +116,7 @@ int main(int argc, char **argv) {
     set_changes(modern);
     game.enemy_look = (uint8_t)options.look;
     game_start(&game, &rom);
+    speaker_start(rom.pal, options.mute || options.hidden);
 
     /* The original steps once per picture of its console. */
     const Uint64 step = (Uint64)(SDL_NS_PER_SECOND / (rom.pal ? 50.0070 : 60.0988));
@@ -144,6 +146,7 @@ int main(int argc, char **argv) {
         if (input_lost() && game.mode == MODE_PLAY) game.paused = true;
         game.random = (uint8_t)SDL_rand(256);
         game_step(&game, &rom, input_take());
+        speaker_step(&rom, game.sounds, game.sound_count);
         if (options.steps && steps >= options.steps) quit = true;
         draw(renderer, texture, quit ? options.shot : NULL);
         next += step;
@@ -151,6 +154,7 @@ int main(int argc, char **argv) {
         if (next > now) SDL_DelayPrecise(next - now);
         else if (now - next > SDL_NS_PER_SECOND / 10) next = now; /* it was held up; don't hurry after */
     }
+    speaker_stop();
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
     SDL_Quit();

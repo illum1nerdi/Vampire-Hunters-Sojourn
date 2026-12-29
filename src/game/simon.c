@@ -20,7 +20,7 @@ enum { ALIVE, DYING, SINKS, LIES, GONE };
 static void set_motion(Simon *s, uint8_t row) { s->motion = motion_of(row); }
 
 static void set_pose(Game *g, const Rom *rom, int pose) {
-    set_motion(&g->simon, rom_byte(rom, FIXED_BANK, rom_place(rom, POSES) + (unsigned)pose * 2 + g->shield));
+    set_motion(&g->simon, rom_byte(rom, FIXED_BANK, rom_place(rom, POSES) + (unsigned)pose * 2 + (g->relic == RELIC_RIB)));
 }
 
 /* ---- where he is ---- */
@@ -39,7 +39,74 @@ static TileClass tile_by(const Game *g, const Rom *rom, int x, int y) { return g
 static uint8_t true_state(const Simon *s) { return s->state == SIMON_WHIPS ? s->before : s->state; }
 static bool in_air(uint8_t state) { return state == SIMON_JUMPS || state == SIMON_FALLS || state == SIMON_HURT; }
 
+static void stop_fall(Game *g);
+static void fall(Game *g, const Rom *rom);
+
 static bool in_wilds(const Game *g) { return g->kind >= KIND_WOODS || game_inside(g); }
+
+/* ---- blocks that move ---- */
+
+static bool is_block(const Actor *a) { return a->type == ACTOR_BLOCK || a->type == ACTOR_LEDGE || a->type == ACTOR_THIN_BLOCK; }
+
+static Actor *carrier(Game *g) {
+    for (int i = 0; i < ACTORS; i++)
+        if (is_block(&g->actors[i]) && g->actors[i].carries) return &g->actors[i];
+    return NULL;
+}
+
+static void leave_block(Game *g) {
+    Actor *a = carrier(g);
+    if (a) a->carries = false;
+}
+
+static bool above_block(const Game *g, const Actor *a) {
+    enum { WIDE = 0x0E, LEDGE_WIDE = 0x16 };
+    const int page = !(a->away & AWAY_X) ? 0 : a->x < 0x80 ? SCREEN_WIDTH : -SCREEN_WIDTH, dx = a->x + page - g->simon.x;
+    return (dx < 0 ? -dx : dx) < (a->type == ACTOR_LEDGE ? LEDGE_WIDE : WIDE);
+}
+
+/* One comes from the side. */
+static void push_aside(Game *g) {
+    enum { FROM = 0x0D, TO = 0x10, LOWER = 0x10, TALL = 0x18 };
+    Simon *s = &g->simon;
+    for (int i = 0; i < ACTORS; i++) {
+        const Actor *a = &g->actors[i];
+        if (a->type != ACTOR_BLOCK || a->away) continue;
+        const int dx = a->x - s->x, far = dx < 0 ? -dx : dx, y = (uint8_t)(a->y + LOWER), dy = y < s->y ? s->y - y : y - s->y;
+        if (far < FROM || far >= TO || dy >= TALL) continue;
+        s->x = (uint8_t)(a->x + (dx < 0 ? TO : -TO));
+        return;
+    }
+}
+
+/* True if a block holds him, or did until now. */
+static bool on_block(Game *g, const Rom *rom) {
+    enum { HEIGHT = 0x10, LET_GO = 8 };
+    Simon *s = &g->simon;
+    if (in_air(true_state(s))) {
+        if (s->speed_y < 0) return false;
+        for (int i = 0; i < ACTORS; i++) {
+            Actor *a = &g->actors[i];
+            if (!is_block(a) || a->wait || !above_block(g, a) || a->y < s->y || a->y - s->y >= HEIGHT) continue;
+            s->y = (uint8_t)(a->y - HEIGHT);
+            a->carries = true;
+            stop_fall(g);
+            return true;
+        }
+        return false;
+    }
+    Actor *a = carrier(g);
+    if (!a) return false;
+    if (above_block(g, a)) {
+        s->speed_x = (int16_t)(s->speed_x + a->speed_x);
+        s->speed_y = a->speed_y;
+    } else {
+        a->carries = false;
+        a->wait = LET_GO;
+        fall(g, rom);
+    }
+    return true;
+}
 
 /* ---- health ---- */
 
@@ -55,13 +122,23 @@ void simon_knock(Game *g, bool to_left) {
     memset(&g->whip_move, 0, sizeof g->whip_move);
     s->state = SIMON_HURT;
     s->hurt_for = HURT_FOR;
+    game_sound(g, SOUND_HURT);
+    leave_block(g);
 }
 
+/* In a swamp, or on a mansion's spikes. */
 static void wade(Game *g, const Rom *rom) {
-    enum { SLOWER = 0x40, FLASH = 4 };
+    enum { SLOWER = 0x40, FLASH = 4, SPIKES = 16, SAFE = 0x40, OFTEN = 32 };
     Simon *s = &g->simon;
     if (!in_wilds(g) || tile_by(g, rom, 0, 8) != TILE_SWAMP) return;
+    if (g->kind == KIND_MANSION) {
+        simon_hurt(g, SPIKES);
+        g->safe = SAFE;
+        simon_knock(g, !s->right);
+        return;
+    }
     g->flash = FLASH;
+    if (g->clock % OFTEN == 0) game_sound(g, SOUND_WADES);
     if (s->speed_x) s->speed_x = (int16_t)(s->speed_x + (s->speed_x < 0 ? SLOWER : -SLOWER));
     if (g->clock % 16 == 0) simon_hurt(g, 1);
 }
@@ -79,6 +156,8 @@ static bool fall_out(Game *g, const Rom *rom) {
     if (!on_last_row(g) || true_state(&g->simon) == SIMON_KNEELS || g->simon.y < DEEP) return false;
     actors_splash(g, rom, g->simon.x, g->simon.y);
     out_of_sight(g, WAIT);
+    game_sound(g, SOUND_STOP);
+    game_sound(g, SOUND_DIES);
     return true;
 }
 
@@ -93,6 +172,8 @@ static void die(Game *g, const Rom *rom) {
     Simon *s = &g->simon;
     switch (g->dying) {
     case DYING:
+        game_sound(g, SOUND_STOP);
+        game_sound(g, SOUND_DIES);
         memset(&g->whip_move, 0, sizeof g->whip_move);
         g->dying = SINKS;
         break;
@@ -124,13 +205,24 @@ static void die(Game *g, const Rom *rom) {
 
 /* ---- the ground ---- */
 
-static void land(Game *g) {
+static void stop_fall(Game *g) {
     Simon *s = &g->simon;
-    snap(g);
+    if (!s->jumping) game_sound(g, SOUND_LANDS);
     s->jumping = false;
     s->speed_x = s->speed_y = 0;
     if (s->state == SIMON_WHIPS) s->before = SIMON_STANDS;
     else s->state = SIMON_STANDS;
+}
+
+static void land(Game *g) {
+    snap(g);
+    stop_fall(g);
+}
+
+static void fall(Game *g, const Rom *rom) {
+    set_pose(g, rom, POSE_LOW);
+    g->simon.speed_x = 0;
+    g->simon.state = SIMON_FALLS;
 }
 
 static bool holds(TileClass tile) { return tile == TILE_SOLID || tile == TILE_SOLID_TOO; }
@@ -138,7 +230,7 @@ static bool holds(TileClass tile) { return tile == TILE_SOLID || tile == TILE_SO
 static void feel_ground(Game *g, const Rom *rom) {
     Simon *s = &g->simon;
     const uint8_t state = true_state(s);
-    if (state >= SIMON_TO_STAIRS) return;
+    if (state >= SIMON_TO_STAIRS || on_block(g, rom)) return;
     const bool wading = in_wilds(g) && tile_by(g, rom, HALF_WIDTH, 0) == TILE_SWAMP;
     if (in_air(state)) {
         if (s->speed_y < 0) return;
@@ -152,9 +244,7 @@ static void feel_ground(Game *g, const Rom *rom) {
         g->back = (Checkpoint){ g->view_x, g->view_y, s->x, s->y, g->kind, g->area, g->section };
         return;
     }
-    set_pose(g, rom, POSE_LOW);
-    s->speed_x = 0;
-    s->state = SIMON_FALLS;
+    fall(g, rom);
 }
 
 void simon_to_ground(Game *g, const Rom *rom) {
@@ -315,11 +405,15 @@ static void raise_whip(Game *g) {
     s->state = SIMON_WHIPS;
     s->motion.wait = MOTION_FROZEN;
     g->whip_move.out = true;
+    game_sound(g, g->whip <= WHIP_THORN ? SOUND_WHIP : g->whip == WHIP_FLAME ? SOUND_FLAME : SOUND_CHAIN);
 }
 
 static void jump(Game *g, const Rom *rom) {
+    enum { FROM_BLOCK = 0x20 };
     Simon *s = &g->simon;
-    s->speed_y = JUMP;
+    const Actor *block = carrier(g);
+    s->speed_y = (int16_t)(block ? block->speed_y + JUMP + FROM_BLOCK : JUMP);
+    leave_block(g);
     set_pose(g, rom, POSE_LOW);
     s->jumping = true;
     if (g->held & BUTTON_RIGHT) s->speed_x = WALK, s->right = true;
@@ -327,17 +421,19 @@ static void jump(Game *g, const Rom *rom) {
     s->state = SIMON_JUMPS;
 }
 
-/* The doors of houses, which are shut at night. */
+/* The doors of mansions, and those of houses, which are shut at night. */
 static void open_door(Game *g, const Rom *rom) {
-    enum { HOUSES = 0x881F, SCREENS = 4, OPENS_AT = 6, SHUTS_AT = 18, LOWER = 4 };
+    enum { HOUSES = 0x881F, SCREENS = 4, OPENS_AT = 6, SHUTS_AT = 18, LOWER = 4, MANSIONS = 6 };
     const Simon *s = &g->simon;
-    if (g->kind != KIND_TOWN || game_inside(g) || g->hour < OPENS_AT || g->hour >= SHUTS_AT || tile_by(g, rom, 0, LOWER) != TILE_SWAMP) return;
+    if (g->kind > KIND_MANSION || game_inside(g) || tile_by(g, rom, 0, LOWER) != TILE_SWAMP) return;
+    if (g->kind == KIND_TOWN && (g->hour < OPENS_AT || g->hour >= SHUTS_AT)) return;
     g->door.view_x = g->view_x;
     g->door.view_y = g->view_y;
     g->door.x = s->x;
     g->door.y = s->y;
     g->door.area = g->area;
-    g->area = rom_byte(rom, BANK_SIMON, HOUSES + g->area * (unsigned)SCREENS + (unsigned)(g->view_x + s->x) / SCREEN_WIDTH);
+    if (g->kind == KIND_MANSION) g->area += MANSIONS;
+    else g->area = rom_byte(rom, BANK_SIMON, HOUSES + g->area * (unsigned)SCREENS + (unsigned)(g->view_x + s->x) / SCREEN_WIDTH);
     g->section = 0;
     g->mode = MODE_DOOR;
 }
@@ -458,6 +554,7 @@ void simon_step(Game *g, const Rom *rom) {
     g->shield_up = s->state < SIMON_TO_STAIRS && (s->motion.row == MOTION_SHIELD || s->motion.row == MOTION_SHIELD_LOW);
     if (fall_out(g, rom)) return;
     wade(g, rom);
+    push_aside(g);
     feel_ground(g, rom);
     move_up_and_down(g);
     move_sideways(g, rom);

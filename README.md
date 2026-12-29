@@ -14,12 +14,13 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
 - `src/`: the new game. So far Simon walks, jumps, climbs stairs and whips through the first town and
   the roads on both sides of it, by day and by night. The enemies of those roads are there, hurt him,
   can be slain and leave hearts, and he reaches new levels. The people of the towns talk, the doors of
-  their houses open by day, and merchants sell what they do in the original. Of all he
-  can get, only the whips work yet. There are no sub weapons, mansions, menus or sound yet. `src/game/changes.def` lists every way in which it differs from the
+  their houses open by day, and merchants sell what they do in the original. The first mansion is open,
+  with its enemies, moving blocks, spikes and hidden books. All of it has the original's music and
+  sounds. Of all he can get, only the whips work yet. There are no sub weapons or menus yet. `src/game/changes.def` lists every way in which it differs from the
   original, each with its own switch.
   `src/game/looks.c` shades the enemies in two more looks, True colors and Darker, worked out from your
   ROM while the game runs.
-- `tests/`: checks that play the new game beside the original, and checks of the HUD and the enemies' looks.
+- `tests/`: checks that play the new game beside the original, and checks of the HUD, the enemies' looks and the sound.
 
 ## Building
 
@@ -47,7 +48,7 @@ holds the original's code, so don't share it.
 |---|---|---|
 | Walk, climb, kneel | arrows or WASD | D-pad or left stick |
 | Jump | X, K or Space | the lower button (A on an Xbox controller) |
-| Enter a house | Up, before its door, by day | the same |
+| Enter a house or mansion | Up, before its door; houses open by day | the same |
 | Whip, talk, answer | Z or J | the left button (X on an Xbox controller) |
 | Pause | Enter | Start |
 
@@ -78,6 +79,18 @@ pictures are known:
   finds these places dot by dot, and says how many pictures had them.
 - The swamp's flash starts and stops one picture earlier in the original. The check leaves those
   pictures out, and the first two or three of each text box.
+
+It also compares which music and effects play. The check lists each that is
+off for six steps or more, but those don't make a walk fail: while the original loads a place, its music starts at
+another moment than here,
+and a sound may begin one step earlier or later, which can hide a drum or move a fade. When the original's console is behind, its music slows down too; the check does the same.
+
+The sound has a check of its own too. It plays all the original's music and effects with the original's
+code and with the new game's, and compares every number that goes to the sound chip. It opens no sound card:
+
+```sh
+build/sound_check.exe "game-data/your ROM.zip"
+```
 
 The enemies' looks have a check of their own. It draws every enemy in every place's colors, and fails if
 an outline changes, a color isn't the look's, or the result isn't the approved one:

@@ -12,22 +12,23 @@ import argparse, os, random, struct, subprocess, sys, tempfile
 RAM, FRAME = 2048, 2048 + 256 + 2048 + 32 + 61440
 PICTURE = FRAME - 61440
 WIDTH, HEIGHT = 256, 240
-STATE = '<BBBBBBHBHBBBBBhhBBBBBBBBBBBBBHBHBBBBBBBBBBBBBB'
+STATE = '<BBBBBBHBHBBBBBhhBBBBBBBBBBBBBHBHBBBBBBBBBBBBBBBBBBBB'
 NAMES = ('mode dark dying kind area section view_x view_x_part view_y view_y_part x x_part y y_part speed_x speed_y state figure right '
          'whip whip_x whip_y whip_end whip_end_x whip_end_y health lives flash '
-         'health_most hearts level experience night day hour minute minute_wait safe blink box laurels garlic weapons relics things wields').split()
+         'health_most hearts level experience night day hour minute minute_wait safe blink box laurels garlic weapons relics things wields voice0 voice1 voice2 voice3 voice4 voice5').split()
 ACTORS, ACTORS_AT, HEAD = 12, 64, 320
 ACTOR = '<BBBBBBBBhhBBBBBB'
 ACTOR_NAMES = 'type place state away x x_part y y_part speed_x speed_y right figure blink health hurt step'.split()
 STEP = HEAD + WIDTH * HEIGHT
 PLAYS, LEVEL, TALK = 0, 10, 11
-MODES = {8: 1, 10: 2, 2: 3, 0: 4, 1: 4, 3: PLAYS, 4: 6, 5: 7, 6: 8, 7: 9, 9: 12}
+MODES = {8: 1, 10: 2, 2: 3, 0: 4, 1: 4, 3: PLAYS, 4: 6, 5: 7, 6: 8, 7: 9, 9: 12, 11: 12}
 SHOWS = (0, 6, 7, 9, 10, 11)  # in these modes the scene can be seen
 LISTS = 0x8192  # bank 1: who lives where, by kind, area and section
 # The original has bits of other rows, or their colors, at the very top and bottom, outside of
 # these lines.
 FIRST_LINE, END_LINE = 13, 229
-FIRST_HOUSE = 7
+FIRST_HOUSE, FIRST_MANSION = 7, 6
+VOICES = {f'voice{i}' for i in range(6)}
 GOODS = ('wields', 'laurels', 'garlic', 'weapons', 'relics', 'things')
 START = 480  # the picture by which the first town can be seen
 
@@ -61,7 +62,7 @@ def decimal(v):
 
 def original_actor(r, i):
     i += 6
-    return dict(type=r[0x3B4 + i], place=r[0x432 + i], state=r[0x3D8 + i], away=r[0x3C6 + i] & (0xC7 if r[0x2C] == 3 and r[0x3F] != 0xFF else 0xC3), x=r[0x348 + i], x_part=r[0x35A + i],
+    return dict(type=r[0x3B4 + i], place=r[0x432 + i], state=r[0x3D8 + i], away=r[0x3C6 + i] & (0xEF if r[0x2C] == 3 and r[0x3F] != 0xFF else 0xEB), x=r[0x348 + i], x_part=r[0x35A + i],
                 y=r[0x324 + i], y_part=r[0x336 + i], speed_x=signed(r[0x390 + i] << 8 | r[0x3A2 + i]), speed_y=signed(r[0x36C + i] << 8 | r[0x37E + i]),
                 right=int(r[0x420 + i] != 0), figure=r[0x300 + i], blink=r[0x312 + i], health=r[0x4C2 + i], hurt=r[0x4F8 + i], step=r[0x444 + i])
 
@@ -199,7 +200,12 @@ def run(args, place, buttons, whip, shield, time, level, name, who=None):
                                                                 (0x86, bcd(hour)), (0x85, bcd(minute)), (0x8B, level),
                                                                 (0x47, bcd(experience // 100)), (0x46, bcd(experience % 100)), (0x48, bcd(hearts % 100)),
                                                                 (0x49, bcd(hearts // 100)), (0x91, relics), (0x92, things), (0x80, health))]
+        mansion = kind == 1 and area >= FIRST_MANSION and section == 0
         house = kind == 0 and area >= FIRST_HOUSE and section == 0
+        if mansion:  # through its door
+            pokes = [p for p in pokes if p[2] not in (0x2C, 0x51)]
+            pokes += [(START + 30, START + 30, at, v) for at, v in ((0x2C, 11), (0x8F, 0x80), (0x51, 0), (0x458, 0), (0x46A, 0), (0x47C, 0), (0x48E, 0),
+                                                                    (0x4A0, 0x40), (0x4B2, 0xBD), (0x4E, area - FIRST_MANSION))]
         if house:  # through its door, from a place in the first town
             pokes = [p for p in pokes if p[2] not in (0x2C, 0x51)]
             pokes += [(START + 30, START + 30, at, v) for at, v in ((0x2C, 9), (0x8F, 0), (0x51, 0), (0x458, 0), (0x46A, 0), (0x47C, 18), (0x48E, 1),
@@ -216,11 +222,12 @@ def run(args, place, buttons, whip, shield, time, level, name, who=None):
     # The original sometimes needs longer than a picture for a step.
     stepped = [f for f in range(first, frames) if ram(f)[0x1D] != ram(f - 1)[0x1D]]
     feed = bytearray()
-    for f in stepped:
+    for f, after in zip(stepped, stepped[1:] + [frames]):
         jump = f == START + 30
-        feed += bytes([ram(f)[0xF7], ram(f)[0x1D], ram(f - 1)[0x2E], int(jump) * (1 + house), kind, area, section, whip, shield, night, hour, minute, level, experience & 255, experience >> 8, hearts, relics, things, health])
+        feed += bytes([ram(f)[0xF7], ram(f)[0x1D], ram(f - 1)[0x2E], int(jump) * (1 + (house or mansion)), kind, area, section, whip, shield, night, hour, minute, level, experience & 255, experience >> 8, hearts, relics, things, health, ram(after - 1)[0xA9]])
     done = subprocess.run([os.path.abspath(args.sim), args.rom] + (' '.join(someone(args.prg, place, who)).split() if who else []), input=bytes(feed), stdout=subprocess.PIPE, check=True).stdout
     seen, types, pictures, order, wrong_pictures, known, worst, most, steps = set(), set(), 0, 0, 0, 0, None, 0, 0
+    apart, unheard, sounds = [0] * 6, [], set()
     new, in_mode, talks, bought = {'mode': None}, 0, 0, []
     for i, f in enumerate(stepped[:-1]):
         r = ram(stepped[i + 1] - 1)  # when the step is done
@@ -236,13 +243,20 @@ def run(args, place, buttons, whip, shield, time, level, name, who=None):
         had = new
         talks += in_mode == 0 and new['mode'] == TALK
         seen.add((new['mode'], new['state'], new['kind'], new['area'], new['section']))
-        skip = {'mode', 'dark', 'dying', 'flash'} | (set() if new['mode'] in (6, TALK) else {'box'})
+        skip = VOICES | {'mode', 'dark', 'dying', 'flash'} | (set() if new['mode'] in (6, TALK) else {'box'})
         mode = MODES.get(r[0x2C])
         if mode == PLAYS and r[0x3F] == 0xFF:
             mode = LEVEL if r[0x40] >> 5 == 7 else TALK
         if r[0x18] == 5 and mode != new['mode']:
             print(f'{name}: DIFFERENT at picture {f}, step {i}: the original is in part {r[0x2C]}, the new game in {new["mode"]}')
             return False, seen
+        # The sounds, where one is on for long enough that a step more or less doesn't matter.
+        heard = [r[0xB1 + j] for j in range(6)], [new[f'voice{j}'] for j in range(6)]
+        for j in range(6):
+            apart[j] = apart[j] + 1 if heard[0][j] != heard[1][j] else 0
+            if apart[j] == 6 and new['mode'] != 3:
+                unheard.append(f'step {i}, {new["mode"]}, channel {j}: {heard[0][j]:02X} is {heard[1][j]:02X}')
+            sounds.add(heard[1][j])
         if new['dying']:
             skip.add('state')
         # Where a part of the whip was, once it is gone, doesn't matter.
@@ -251,7 +265,7 @@ def run(args, place, buttons, whip, shield, time, level, name, who=None):
                 skip |= {part + '_x', part + '_y'}
         for j in range(ACTORS):
             a, b = original_actor(r, j), dict(zip(ACTOR_NAMES, struct.unpack_from(ACTOR, done, i * STEP + ACTORS_AT + j * 18)))
-            b['away'] &= 0xC7 if r[0x2C] == 3 and r[0x3F] != 0xFF else 0xC3  # the text hides them all
+            b['away'] &= 0xEF if r[0x2C] == 3 and r[0x3F] != 0xFF else 0xEB  # the text hides them all
             if not a['type'] and (not b['type'] or new['mode'] == 3):  # it clears them while it loads the room
                 continue
             types.add(b['type'])
@@ -303,7 +317,9 @@ def run(args, place, buttons, whip, shield, time, level, name, who=None):
                     worst_pictures = [a, b, bytes(0x0F if p == q else 0x16 for p, q in zip(a, b))]
     if worst and args.pictures:
         save_picture(os.path.join(args.pictures, name.replace(' ', '-').replace(':', '-') + '.png'), worst_pictures)
-    print(f'{name}: {steps} steps the same, {pictures - wrong_pictures} of {pictures} pictures ({order} but for sprites the console leaves out or puts behind others), {known} left out; enemies {" ".join(f"{t:02X}" for t in sorted(types - {0}))}' + (f'; talks {talks}' if talks else '') + (f'; got {"; ".join(bought)}' if bought else '') + (f'; most different: {worst}' if worst else ''))
+    if unheard:
+        print(f'{name}: {len(unheard)} SOUNDS DIFFERENT: ' + '; '.join(unheard[:6]))
+    print(f'{name}: {steps} steps the same, {pictures - wrong_pictures} of {pictures} pictures ({order} but for sprites the console leaves out or puts behind others), {known} left out; enemies {" ".join(f"{t:02X}" for t in sorted(types - {0}))}' + f'; sounds {" ".join(f"{t:02X}" for t in sorted(sounds - {0}))}' + (f'; talks {talks}' if talks else '') + (f'; got {"; ".join(bought)}' if bought else '') + (f'; most different: {worst}' if worst else ''))
     return True, seen
 
 
@@ -313,9 +329,11 @@ def main():
         parser.add_argument(a)
     parser.add_argument('--walks', type=int, default=11)
     parser.add_argument('--seed', type=int, default=1)
+    parser.add_argument('--only', type=int, help='just the walk of this number')
     parser.add_argument('--steps', type=int, default=3000)
     parser.add_argument('--at', action='append')
     parser.add_argument('--pictures')
+    parser.add_argument('--relic', type=int, help='the relic in use, 0 to 6')
     parser.add_argument('--who', action='append', help='TYPE:WHAT in place of the first one there, one for each walk')
     parser.add_argument('--trade', action='store_true', help='talk and buy rather than walk about')
     parser.add_argument('--all', action='store_true', help='list each picture that differs')
@@ -328,18 +346,18 @@ def main():
     args.prg = rom.load(args.rom).prg
     args.patch = unknown_ones(args.prg, known)
     good, seen = 0, set()
-    for i in range(args.walks):
+    for i in range(args.walks) if args.only is None else [args.only - args.seed]:
         place = (args.at or PLACES)[i % len(args.at or PLACES)]
         # Each whip in turn, and every other time the shield, which he carries before him.
         who = args.who and args.who[i % len(args.who)]
-        whip, shield = i % 5, i % 2
+        whip, shield = i % 5, i % 2 if args.relic is None else args.relic
         # By day, by night, and shortly before each ends and begins.
         time = [(0, 12, 0), (1, 20, 0), (0, 17, 20), (1, 5, 20)][i % 4]
         ok, what = run(args, place, (trades(random.Random(args.seed + i), args.steps) if args.trade else walk(random.Random(args.seed + i), args.steps, place[0] == '0')), whip, shield, time, i % 7, f'walk {args.seed + i} from {place}' + (f' with {who}' if who else ''), who)
         good += ok
         seen |= what
     print(f'{good} of {args.walks} walks the same; modes seen {sorted({s[0] for s in seen})}, states {sorted({s[1] for s in seen})}, sections {len({s[2:] for s in seen})}')
-    sys.exit(good != args.walks)
+    sys.exit(good != (args.walks if args.only is None else 1))
 
 
 main()

@@ -3,10 +3,11 @@
  *
  * usage: sim ROM [BANK ADDRESS VALUE]... < steps > log       changes bytes of the ROM, all in hexadecimal
  *        sim --known      prints the types of enemies the game has
- * Each step in is nineteen bytes: the buttons, the original's clock, its random number, and 1 to
- * go to the place of the next three: kind, area and section, or 2 to go in by its door. Then his whip, 1 if he holds the
- * shield, and with a new place the time: 1 at night, hour, minute, his level, his
- * experience in two bytes, his hearts, relics, other things and health. */
+ * Each step in is twenty bytes: the buttons, the original's clock, its random number, and 1 to
+ * go to the place of the next three: kind, area and section, or 2 to go in by its door. Then his whip, the relic in
+ * use, and with a new place the time: 1 at night, hour, minute, his level, his
+ * experience in two bytes, his hearts, relics, other things and health. The last one is the
+ * clock of the original's sound after the step: it stands still while the console is behind. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,8 +31,11 @@ int main(int argc, char **argv) {
     static Rom rom;
     static Game game;
     static Picture picture;
+    static Sound sound;
+    uint8_t asked[64];
+    unsigned asked_count = 0, steps = 0;
     const char *error = NULL;
-    uint8_t in[19];
+    uint8_t in[20];
 #ifdef _WIN32
     _setmode(_fileno(stdin), _O_BINARY);
     _setmode(_fileno(stdout), _O_BINARY);
@@ -48,19 +52,21 @@ int main(int argc, char **argv) {
     for (int i = 2; i + 2 < argc; i += 3)
         rom.prg[strtoul(argv[i], NULL, 16) * 0x4000 + (strtoul(argv[i + 1], NULL, 16) & 0x3FFF)] = (uint8_t)strtoul(argv[i + 2], NULL, 16);
     game_start(&game, &rom);
+    sound_start(&sound);
     bool started = false;
     while (fread(in, 1, sizeof in, stdin) == sizeof in) {
         if (in[3]) {
             if (in[3] == BY_DOOR) {
-                /* As if he had come in from a place in the first town. */
+                /* As if he had come in from a place in the first town, or before the mansion. */
                 game.kind = in[4];
                 game.area = in[5];
                 game.section = 0;
+                const bool mansion = in[4] == KIND_MANSION;
                 game.door.view_x = 0;
-                game.door.view_y = SCREEN_HEIGHT + 18;
+                game.door.view_y = mansion ? 0 : SCREEN_HEIGHT + 18;
                 game.door.x = 0x40;
-                game.door.y = 171;
-                game.door.area = 0;
+                game.door.y = mansion ? 189 : 171;
+                game.door.area = (uint8_t)(mansion ? in[5] - 6 : 0);
                 game.mode = MODE_DOOR;
             } else game_enter(&game, in[4], in[5], in[6]);
             game.night = in[9];
@@ -77,8 +83,14 @@ int main(int argc, char **argv) {
         game.random = in[2];
         if (in[3] || !started) game.whip = in[7];
         started |= in[3];
-        game.shield = in[8];
+        game.relic = in[8];
         game_step(&game, &rom, in[0]);
+        for (int i = 0; i < game.sound_count && asked_count < sizeof asked; i++) asked[asked_count++] = game.sounds[i];
+        if (steps++ == 0) sound.clock = (uint8_t)(in[19] - 1);
+        while (sound.clock != in[19]) {
+            sound_step(&sound, &rom, asked, asked_count, false);
+            asked_count = 0;
+        }
         render_game(&game, &rom, &picture);
         uint8_t out[320] = { 0 }, *at = out;
         const Simon *s = &game.simon;
@@ -94,6 +106,7 @@ int main(int argc, char **argv) {
         put(&at, game.safe, 1), put(&at, s->blink, 1), put(&at, game.box.at, 1);
         put(&at, game.laurels, 1), put(&at, game.garlic, 1), put(&at, game.weapons, 1), put(&at, game.relics, 1), put(&at, game.things, 1);
         put(&at, game.whip, 1);
+        for (int i = 0; i < SOUND_CHANNELS; i++) put(&at, sound.voice[i].id, 1);
         at = out + 64;
         for (int i = 0; i < ACTORS; i++) {
             const Actor *a = &game.actors[i];
