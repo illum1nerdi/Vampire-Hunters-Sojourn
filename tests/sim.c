@@ -3,11 +3,11 @@
  *
  * usage: sim ROM [BANK ADDRESS VALUE]... < steps > log       changes bytes of the ROM, all in hexadecimal
  *        sim --known      prints the types of enemies the game has
- * Each step in is 24 bytes: the buttons, the original's clock, its random number, and 1 to
- * go to the place of the next three: kind, area and section, or 2 to go in by its door. Then his whip, the relic in
+ * Each step in is 25 bytes: the buttons, the original's clock, its random number, and 1 to
+ * go to the place of the next three: kind, area and section, 2 to go in by its door, or 3 for the title. Then his whip, the relic in
  * use, and with a new place the time: 1 at night, hour, minute, his level, his
  * experience in two bytes, his hearts, relics, other things and health. The last one is the
- * clock of the original's sound after the step: it stands still while the console is behind. After it, for the new place, his weapons, laurels, garlic and the weapon in use. */
+ * clock of the original's sound after the step: it stands still while the console is behind. After it, for the new place, his weapons, laurels, garlic, the weapon in use and lives. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -21,7 +21,7 @@
 #include <io.h>
 #endif
 
-enum { BY_DOOR = 2 };
+enum { BY_DOOR = 2, TITLE = 3, FRONT_AT = 360 };
 
 static void put(uint8_t **at, int value, int bytes) {
     for (int i = 0; i < bytes; i++) *(*at)++ = (uint8_t)(value >> i * 8);
@@ -35,7 +35,7 @@ int main(int argc, char **argv) {
     uint8_t asked[64];
     unsigned asked_count = 0, steps = 0;
     const char *error = NULL;
-    uint8_t in[24];
+    uint8_t in[25];
 #ifdef _WIN32
     _setmode(_fileno(stdin), _O_BINARY);
     _setmode(_fileno(stdout), _O_BINARY);
@@ -55,7 +55,8 @@ int main(int argc, char **argv) {
     sound_start(&sound);
     bool started = false;
     while (fread(in, 1, sizeof in, stdin) == sizeof in) {
-        if (in[3]) {
+        if (in[3] == TITLE) game_title(&game);
+        else if (in[3]) {
             if (in[3] == BY_DOOR) {
                 /* As if he had come in from a place in the first town, or before the mansion. */
                 game.kind = in[4];
@@ -81,11 +82,12 @@ int main(int argc, char **argv) {
             game.laurels = in[21];
             game.garlic = in[22];
             game.weapon = in[23];
+            game.lives = in[24];
             game.experience = (uint16_t)(in[13] | in[14] << 8);
         }
         game.clock = in[1] - 1u;
         game.random = in[2];
-        if (in[3] || !started) {
+        if (in[3] != TITLE && (in[3] || !started)) {
             game.whip = in[7];
             game.relic = in[8];
         }
@@ -122,6 +124,10 @@ int main(int argc, char **argv) {
             put(&at, a->speed_x, 2), put(&at, a->speed_y, 2), put(&at, a->right, 1), put(&at, a->figure, 1);
             put(&at, a->blink, 1), put(&at, i < ACTORS ? a->health : a->count, 1), put(&at, a->hurt, 1), put(&at, a->step, 1);
         }
+        const Front *f = &game.front;
+        at = out + FRONT_AT;
+        put(&at, f->part, 1), put(&at, f->at, 1), put(&at, f->chosen, 1), put(&at, f->x, 2), put(&at, f->place, 1), put(&at, f->sign, 1), put(&at, f->wait, 1);
+        memcpy(at, f->typed, sizeof f->typed);
         fwrite(out, 1, sizeof out, stdout);
         fwrite(picture.dot, 1, sizeof picture.dot, stdout);
     }

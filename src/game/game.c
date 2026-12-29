@@ -222,21 +222,69 @@ static void back_to_life(Game *g) {
     g->mode_wait = WAIT_STEPS;
 }
 
+/* All as it is before he does anything, but for the options and the buttons. */
+static void start_over(Game *g) {
+    Game new = { 0 };
+    new.changes = g->changes;
+    new.enemy_look = g->enemy_look;
+    new.held = g->held;
+    new.pressed = g->pressed;
+    new.clock = g->clock;
+    new.health = new.health_most = START_HEALTH;
+    new.hearts = START_HEARTS;
+    new.lives = START_LIVES;
+    new.hour = START_HOUR;
+    new.fade = 3;
+    new.simon.x = 0x80;
+    new.simon.y = 0xBD;
+    *g = new;
+}
+
+/* The next step says how many lives he has left. */
+static void say_lives(Game *g) {
+    g->mode = MODE_WAIT;
+    g->mode_wait = WAIT_STEPS + 1;
+}
+
 void game_start(Game *g, const Rom *rom) {
-    const uint64_t changes = g->changes;
-    const uint8_t enemy_look = g->enemy_look;
-    memset(g, 0, sizeof *g);
-    g->changes = changes;
-    g->enemy_look = enemy_look;
-    g->health = g->health_most = START_HEALTH;
-    g->hearts = START_HEARTS;
-    g->lives = START_LIVES;
-    g->hour = START_HOUR;
-    g->fade = 3;
-    g->simon.x = 0x80;
-    g->simon.y = 0xBD;
+    start_over(g);
     load_room(g, rom);
     start_loading(g);
+}
+
+void game_title(Game *g) {
+    start_over(g);
+    front_title(g);
+}
+
+void game_start_anew(Game *g) {
+    start_over(g);
+    say_lives(g);
+}
+
+void game_start_with_password(Game *g) {
+    enum { STEP = 0x10 };
+    const Game had = *g;
+    start_over(g);
+    g->hearts = 0;
+    g->level = had.level;
+    g->day = had.day;
+    g->laurels = had.laurels;
+    g->garlic = had.garlic;
+    g->relics = had.relics;
+    g->things = had.things;
+    g->weapons = had.weapons;
+    g->whip = had.whip;
+    g->health_most = (uint8_t)(START_HEALTH + g->level / 2 * STEP); /* his health is not full then */
+    say_lives(g);
+}
+
+void game_continue(Game *g) {
+    g->front.part = FRONT_NONE;
+    g->lives = START_LIVES;
+    g->hearts = 0;
+    g->experience = 0;
+    back_to_life(g);
 }
 
 void game_enter(Game *g, int kind, int area, int section) {
@@ -360,6 +408,10 @@ void game_step(Game *g, const Rom *rom, uint8_t buttons) {
     g->held = buttons;
     g->sound_count = 0;
     g->clock++;
+    if (g->front.part) {
+        front_step(g, rom);
+        return;
+    }
     if (pauses(g, rom)) return; /* not before the dark is over */
     if (g->dark) g->dark--;
     switch (g->mode) {
@@ -394,7 +446,7 @@ void game_step(Game *g, const Rom *rom, uint8_t buttons) {
     case MODE_DEAD:
         game_sound(g, SOUND_STOP);
         if (--g->lives) back_to_life(g);
-        else game_start(g, rom); /* the original asks first */
+        else front_over(g, rom);
         break;
     case MODE_SHAKES:
         if (g->mode_wait) g->mode_wait--;

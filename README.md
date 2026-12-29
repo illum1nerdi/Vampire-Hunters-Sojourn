@@ -17,7 +17,9 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
   their houses open by day, and merchants sell what they do in the original. The first mansion is open,
   with its enemies, moving blocks, spikes and hidden books, and the orb with Dracula's rib. On the original's
   pause screen he chooses a weapon and a relic. He throws every weapon there is, uses laurels and garlic,
-  and breaks blocks with holy water or the nail. All of it has the original's music and sounds.
+  and breaks blocks with holy water or the nail. The game starts with the original's title. When his lives
+  are gone he can go on where he was or see his password, and the title takes passwords, also those
+  from the original. That is the only way to save yet. All of it has the original's music and sounds.
   `src/game/changes.def` lists every way in which it differs from the
   original, each with its own switch.
   `src/game/looks.c` shades the enemies in two more looks, True colors and Darker, worked out from your
@@ -55,9 +57,11 @@ holds the original's code, so don't share it.
 | Throw the chosen weapon | Up and whip | the same |
 | Choose a weapon and a relic | Enter | Start |
 | Pause | Backspace | Select or Back |
+| Title: choose, go on | Backspace, Enter | Select, Start |
+| Password: choose a sign, type it, take it back | arrows, jump, whip | the same |
 
 F1 switches between the new game's changes and the original's way, F2 goes through the enemies' three
-looks (it starts with the original's), F5 starts over, F11 fills the
+looks (it starts with the original's), F5 goes back to the title, F11 fills the
 screen and Escape quits. Options: a ROM file, `--original` (starts with all changes off),
 `--fullscreen`, `--look N` (the enemies' look, 0 to 2), and for tests `--mute`, `--hidden`, `--steps N` and `--shot FILE.bmp`.
 
@@ -71,7 +75,9 @@ It presses the same random buttons in both and compares Simon, his whip, weapons
 view and the picture at every step, with all changes off. The original's random numbers are fed to the
 new game. Enemies that the new game doesn't have yet are kept away from the original
 (`src/game/enemies.c` says which it has). `--pauses` puts in pauses, gives him things
-to choose and lets him throw them; `--weapon N` and `--relic N` say which he starts with. `--trade` lets him stay near people to talk and
+to choose and lets him throw them; `--weapon N` and `--relic N` say which he starts with.
+`--title` starts at the title, with new games and with right and wrong passwords, and `--last-life` leads
+to the end of the game. `--trade` lets him stay near people to talk and
 buy, and `--who AE:04` puts someone else in place of the first one there: a type and a number from the
 original's lists, here the merchant with the dagger. The steps have to be the same. These differences between the
 pictures are known:
@@ -82,6 +88,7 @@ pictures are known:
 - The original leaves out sprites when there are more than eight on a line, and changes in each picture
   which of two that overlap is in front. The new game shows all, always in the same order. The check
   finds these places dot by dot, and says how many pictures had them.
+- When a button brings the title back, the original's picture jumps once. The check leaves that picture out.
 - While the scene shakes, the original shows two columns of the scene's other end at the right edge.
   The check counts those pictures as different.
 - The swamp's flash starts and stops one picture earlier in the original. The check leaves those

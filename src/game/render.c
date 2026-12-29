@@ -99,6 +99,14 @@ static bool seen(const Game *g) {
 
 void render_game(const Game *g, const Rom *rom, Picture *out) {
     enum { FLASH_COLOR = 0x15 };
+    if (g->front.part) {
+        front_draw(g, rom, out);
+        return;
+    }
+    if (g->mode == MODE_WAIT) {
+        front_draw_lives(g, rom, out);
+        return;
+    }
     if (!seen(g)) {
         picture_clear(out, BLACK);
         return;

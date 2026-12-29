@@ -2,6 +2,7 @@
 #pragma once
 #include "actor.h"
 #include "box.h"
+#include "front.h"
 #include "changes.h"
 #include "rom.h"
 #include "sound.h"
@@ -85,6 +86,7 @@ typedef struct { uint16_t view_x, view_y; uint8_t x, y, kind, area, section; } C
 enum { FADED = 0xFF };
 
 typedef struct Game {
+    Front front; /* the title and the like; while it is on, nothing else happens */
     uint64_t changes; /* a bit for each Change that is on */
     uint32_t clock;   /* counts the steps */
     uint8_t held, pressed; /* buttons */
@@ -155,8 +157,17 @@ typedef struct Game {
     uint8_t weapons, relics, things; /* bits of what he has; see goods.h */
 } Game;
 
-/* A new game, before the first town. The changes stay as they are. */
+/* The title, where it all starts. The changes stay as they are, here and below. */
+void game_title(Game *game);
+
+/* A new game, at once in the first town. For tests. */
 void game_start(Game *game, const Rom *rom);
+
+/* From the title, with nothing or with what a password gave him; and after the last life, where
+ * he was, but without hearts and experience. */
+void game_start_anew(Game *game);
+void game_start_with_password(Game *game);
+void game_continue(Game *game);
 
 void game_step(Game *game, const Rom *rom, uint8_t buttons);
 

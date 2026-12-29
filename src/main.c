@@ -116,7 +116,7 @@ int main(int argc, char **argv) {
     bool modern = !options.original;
     set_changes(modern);
     game.enemy_look = (uint8_t)options.look;
-    game_start(&game, &rom);
+    game_title(&game);
     speaker_start(rom.pal, options.mute || options.hidden);
 
     /* The original steps once per picture of its console. */
@@ -141,7 +141,7 @@ int main(int argc, char **argv) {
                 game.enemy_look = (uint8_t)((game.enemy_look + 1) % LOOK_COUNT);
                 SDL_SetWindowTitle(window, look_title(game.enemy_look));
             }
-            if (key == SDL_SCANCODE_F5) game_start(&game, &rom);
+            if (key == SDL_SCANCODE_F5) game_title(&game);
             if (key == SDL_SCANCODE_F11 || (key == SDL_SCANCODE_RETURN && event.key.mod & SDL_KMOD_ALT))
                 SDL_SetWindowFullscreen(window, !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));
         }

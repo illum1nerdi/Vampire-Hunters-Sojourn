@@ -20,6 +20,10 @@ ACTORS, THROWN, ACTORS_AT, HEAD = 12, 3, 64, 384
 ACTOR = '<BBBBBBBBhhBBBBBB'
 ACTOR_NAMES = 'type place state away x x_part y y_part speed_x speed_y right figure blink health hurt step'.split()
 STEP = HEAD + WIDTH * HEIGHT
+FRONT, FRONT_AT = '<BBBHBBB16s', 360
+FRONT_NAMES = 'part at chosen x place sign wait typed'.split()
+COMES, TITLE, MENU, ENTER, STARTS, OVER, SHOWS_PASSWORD = range(1, 8)  # the parts of the title and the like
+FRONT_LEAD = 120  # pictures until the title takes buttons
 PLAYS, LEVEL, TALK = 0, 10, 11
 MODES = {8: 1, 10: 2, 2: 3, 0: 4, 1: 4, 3: PLAYS, 4: 6, 5: 7, 6: 8, 7: 9, 9: 12, 11: 12, 12: 13}
 SHAKES, STATUS, PAUSE = 13, 14, 15
@@ -68,6 +72,94 @@ def original_actor(r, i):
                 right=int(r[0x420 + i] != 0), figure=r[0x300 + i], blink=r[0x312 + i], health=r[0x4C2 + i], hurt=r[0x4F8 + i], step=r[0x444 + i])
 
 
+def original_front(r):
+    """The title and the like from the original's memory, or None while he plays."""
+    part, at, enters = r[0x18], r[0x19], r[0x4EF]
+    if part in (5, 6):  # he plays, or died
+        return None
+    if part == 8 and at >= 5:
+        found = dict(part=ENTER, at=enters)
+    elif part == 11:
+        found = dict(part=SHOWS_PASSWORD, at={0: 0, 1: enters - 5, 2: 6}[at])
+    else:
+        found = dict(part={0: COMES, 1: TITLE, 8: MENU, 15: STARTS, 4: STARTS, 7: OVER}.get(part, -part), at=0 if part in (4, 15) else at)
+    if found['part'] == TITLE:
+        found |= dict(x=(r[0xFF] & 1) << 8 | r[0xFD])
+    if found['part'] == OVER or found['part'] == MENU and at == 4:
+        found |= dict(chosen=r[0x23])
+    if found['part'] == ENTER and enters >= 2:
+        found |= dict(place=r[0x4F1], sign=r[0x4F4], typed=bytes(r[0x540:0x550]))
+    if found['part'] == SHOWS_PASSWORD and at == 1 and enters > 6:
+        found |= dict(typed=bytes(r[0x530:0x540]))
+    return found
+
+
+def password(prg, europe, things, row, added):
+    """The signs of a password for seven bytes: level, day, laurels and garlic, relics, things, weapons, whip."""
+    byte = lambda a: prg[0x10000 + (a & 0x3FFF)]
+    at = (0xB21A if europe else 0xB228) + row * 2
+    at = byte(at) | byte(at + 1) << 8
+    all_of_it = 0
+    for b in things + [sum(things) >> 8, sum(things) & 255, added << 4 | row]:
+        all_of_it = all_of_it << 8 | b
+    signs = [all_of_it >> 75 - 5 * i & 31 for i in range(16)]
+    return [(v ^ byte(at + i)) + added if i < 14 else v for i, v in enumerate(signs)]
+
+
+def front_buttons(rng, prg, europe, steps):
+    """From the title to a new game, or to a password: a right one, one with a wrong sign, or anything."""
+    right, left, down, up, start, select, whip, jump = (1 << i for i in range(8))
+    out = [0] * FRONT_LEAD
+    for _ in range(rng.randint(0, 3)):  # look at the title
+        out += [0] * rng.choice([20, 90, 300, 700]) + [rng.choice([select, start | select, jump])] + [0]
+    out += [0] * rng.randint(1, 200) + [start] + [0] * rng.randint(20, 60)
+    presses = rng.randint(0, 5)
+    for _ in range(presses):
+        out += [select] * rng.randint(1, 9) + [0] * rng.randint(1, 9)
+    out += [start, 0]
+    if presses % 2 == 0:
+        return out + [0] * 460 + with_pauses(rng, walk(rng, steps, True))
+    out += [0] * 40
+    things = [rng.randrange(7), rng.randrange(10) << 4 | rng.randrange(10), rng.randrange(9) << 4 | rng.randrange(9), rng.randrange(128), rng.randrange(16), rng.randrange(128), rng.randrange(5)]
+    signs = password(prg, europe, things, rng.randrange(16), rng.randrange(8))
+    kind = rng.randrange(4)
+    if kind == 1:
+        signs[rng.randrange(16)] = rng.randrange(36)
+    place = 0  # where the cursor is
+
+    def go(to):
+        """The cursor moves once in eight steps while a button is held."""
+        nonlocal place, out
+        while place != to:
+            row, col, to_row, to_col = place // 10, place % 10, to // 10, to % 10
+            if row != to_row and not (col == 9 and to_row == 3):
+                out += [down if to_row > row else up] * 8 + [0]
+                place += 10 if to_row > row else -10
+            else:
+                out += [right if to_col > col else left] * 8 + [0]
+                place += 1 if to_col > col else -1
+            while len(out) % 8:  # so that each press meets just one of those steps
+                out.append(0)
+
+    while len(out) % 8:
+        out.append(0)
+    if kind == 2:
+        for _ in range(60):
+            out += [rng.choice([right, left, down, up, whip, jump, jump])] * rng.randint(1, 20) + [0] * rng.randint(1, 5)
+        return out + [0] * 200
+    for i, sign in enumerate(signs):
+        go(sign)
+        out += [jump, 0] + [0] * 6
+        if kind == 3 and i < 15 and rng.random() < 0.4:  # take it back and type it again
+            out += [whip, 0] + [0] * 6 + [jump, 0] + [0] * 6
+            if rng.random() < 0.5:  # and go back and forth
+                for arrow in 36, 37:
+                    go(arrow)
+                    out += [jump, 0] + [0] * 6
+    go(38)
+    return out + [jump, 0] + [0] * 460 + with_pauses(rng, walk(rng, steps, True))
+
+
 def unknown_ones(prg, known):
     """Changes to the ROM that put all others where nobody ever comes."""
     byte = lambda a: prg[0x4000 + (a & 0x3FFF)]
@@ -112,7 +204,7 @@ def original_state(r):
              speed_y=signed(word(0x36C, 0x37E)), state=r[0x3D8], figure=r[0x300], right=int(r[0x420] != 0), whip=r[0x301], whip_x=r[0x349],
              whip_y=r[0x325], whip_end=r[0x302], whip_end_x=r[0x34A], whip_end_y=r[0x326], health=r[0x80], lives=r[0x31], health_most=r[0x81],
              hearts=decimal(r[0x49]) * 100 + decimal(r[0x48]), level=r[0x8B], experience=decimal(r[0x47]) * 100 + decimal(r[0x46]),
-             night=r[0x82], day=r[0x83], hour=decimal(r[0x86]), minute=decimal(r[0x85]), minute_wait=r[0x84], safe=r[0x4F8], blink=r[0x312], box=r[0x7A], laurels=r[0x4C], garlic=r[0x4D], weapons=r[0x4A], relics=r[0x91], things=r[0x92], wields=r[0x434], weapon=r[0x90], relic=r[0x4F], in_weapons=r[0x33])
+             night=r[0x82], day=decimal(r[0x83]), hour=decimal(r[0x86]), minute=decimal(r[0x85]), minute_wait=r[0x84], safe=r[0x4F8], blink=r[0x312], box=r[0x7A], laurels=r[0x4C], garlic=r[0x4D], weapons=r[0x4A], relics=r[0x91], things=r[0x92], wields=r[0x434], weapon=r[0x90], relic=r[0x4F], in_weapons=r[0x33])
     return s
 
 
@@ -202,13 +294,13 @@ def save_picture(path, pictures):
     out.save(path)
 
 
-def run(args, place, buttons, whip, shield, time, level, name, who=None):
+def run(args, place, buttons, whip, shield, time, level, name, who=None, title=False, last_life=False):
     with tempfile.TemporaryDirectory() as folder:
         input_path, log_path = os.path.join(folder, 'input.txt'), os.path.join(folder, 'log')
-        lines, last = ['60 START', '70 -', '200 START', '210 -'], None
+        lines, last = [] if title else ['60 START', '70 -', '200 START', '210 -'], None
         for i, b in enumerate(buttons):
             if b != last:
-                lines.append(f'{START + 40 + i} {names_of(b)}')
+                lines.append(f'{i + 1 if title else START + 40 + i} {names_of(b)}')
                 last = b
         with open(input_path, 'w') as f:
             f.write('\n'.join(lines) + '\n')
@@ -241,6 +333,12 @@ def run(args, place, buttons, whip, shield, time, level, name, who=None):
             pokes = [p for p in pokes if p[2] not in (0x2C, 0x51)]
             pokes += [(START + 30, START + 30, at, v) for at, v in ((0x2C, 9), (0x8F, 0), (0x51, 0), (0x458, 0), (0x46A, 0), (0x47C, 18), (0x48E, 1),
                                                                     (0x4A0, 0x40), (0x4B2, 171), (0x4E, 0))]
+        lives = 3
+        if last_life:
+            lives, health = 1, 4
+            pokes = [(a, b, at, health if at == 0x80 else v) for a, b, at, v in pokes] + [(START + 30, START + 30, 0x31, lives)]
+        if title:
+            pokes = []
         command = [os.path.abspath(args.play), args.rom, '--input', input_path, '--frames', str(START + 40 + len(buttons)), '--log', log_path, '--patch', patch_path]
         for a, b, at, v in pokes:
             command += ['--poke', str(a), str(b), f'{at:X}', f'{v:X}']
@@ -249,25 +347,49 @@ def run(args, place, buttons, whip, shield, time, level, name, who=None):
             log = f.read()
     frames = len(log) // FRAME
     ram = lambda f: log[f * FRAME:f * FRAME + RAM]
-    first = next(f for f in range(300, frames) if ram(f)[0x18] == 5 and ram(f)[0x2C] == 2) + 1
+    first = next(f for f in range(1 if title else 300, frames) if (ram(f)[0x1D] if title else ram(f)[0x18] == 5 and ram(f)[0x2C] == 2)) + (not title)
     # The original sometimes needs longer than a picture for a step.
     stepped = [f for f in range(first, frames) if ram(f)[0x1D] != ram(f - 1)[0x1D]]
     feed = bytearray()
     for f, after in zip(stepped, stepped[1:] + [frames]):
-        jump = f == START + 30
-        feed += bytes([ram(f)[0xF7], ram(f)[0x1D], ram(f - 1)[0x2E], int(jump) * (1 + (house or mansion)), kind, area, section, whip, shield, night, hour, minute, level, experience & 255, experience >> 8, hearts, relics, things, health, ram(after - 1)[0xA9], weapons, laurels, garlic, weapon])
+        jump = f == START + 30 and not title
+        feed += bytes([ram(f)[0xF7], ram(f)[0x1D], ram(f - 1)[0x2E], 3 if title and f == first else int(jump) * (1 + (house or mansion)), kind, area, section, whip, shield, night, hour, minute, level, experience & 255, experience >> 8, hearts, relics, things, health, ram(after - 1)[0xA9], weapons, laurels, garlic, weapon, lives])
     done = subprocess.run([os.path.abspath(args.sim), args.rom] + (' '.join(someone(args.prg, place, who)).split() if who else []), input=bytes(feed), stdout=subprocess.PIPE, check=True).stdout
-    thrown = set()
+    thrown, fronts, front_pictures, front_wrong, cards, wrong_cards = set(), set(), 0, 0, 0, 0
     seen, types, pictures, order, wrong_pictures, known, worst, most, steps = set(), set(), 0, 0, 0, 0, None, 0, 0
     apart, unheard, sounds = [0] * 6, [], set()
     new, in_mode, talks, bought = {'mode': None}, 0, 0, []
     for i, f in enumerate(stepped[:-1]):
         r = ram(stepped[i + 1] - 1)  # when the step is done
-        if r[0x18] == 7:
-            break  # the game is over
         steps += 1
         last_mode = new['mode']
         new = dict(zip(NAMES, struct.unpack_from(STATE, done, i * STEP)))
+        front, new_front = original_front(r), dict(zip(FRONT_NAMES, struct.unpack_from(FRONT, done, i * STEP + FRONT_AT)))
+        if front or new_front['part']:
+            front = front or {'part': 0}
+            wrong = [k for k in front if front[k] != new_front[k]]
+            if wrong:
+                print(f'{name}: DIFFERENT at picture {f}, step {i}, in the title or the like: ' + ', '.join(f'{k} {front[k]} is {new_front[k]}' for k in wrong) + f'; {new_front}')
+                return False, seen
+            fronts.add((front['part'], front['at']))
+            lead = 1 if front['part'] == TITLE else 2  # the scroll comes a picture before the cursors
+            quiet = ram(f + lead)[0x21] if f + lead < frames else 1
+            quiet |= front['part'] == TITLE and r[0x19] == 0 and r[0x2A] == 0xB3  # it writes the text again, and the picture jumps once
+            if i + 3 < len(stepped) and stepped[i + 3] == f + 3 and not quiet and front == original_front(ram(stepped[i + 2] - 1)) | {k: front[k] for k in ('x',) if k in front}:
+                at = f + lead
+                a, b = log[at * FRAME + PICTURE:(at + 1) * FRAME], done[i * STEP + HEAD:(i + 1) * STEP]
+                front_pictures += 1
+                if a != b:
+                    front_wrong += 1
+                    dots = [d for d in range(len(a)) if a[d] != b[d]]
+                    if args.all:
+                        print(f'  picture {at}, step {i}, {front}: {len(dots)} dots, lines {dots[0] // WIDTH} to {dots[-1] // WIDTH}')
+                    if len(dots) > most:
+                        most = len(dots)
+                        worst = f'picture {at}, step {i}, {front}: {len(dots)} dots, lines {dots[0] // WIDTH} to {dots[-1] // WIDTH}'
+                        worst_pictures = [a, b, bytes(0x0F if p == q else 0x16 for p, q in zip(a, b))]
+            had = new
+            continue
         in_mode = in_mode + 1 if new['mode'] == last_mode else 0
         old = original_state(r)
         if last_mode is not None and any(new[k] != had[k] for k in GOODS):
@@ -322,6 +444,9 @@ def run(args, place, buttons, whip, shield, time, level, name, who=None):
         # What a step did is seen two pictures later in the original, but the scene's tiles and
         # colors already one picture later. While play stops for the night, only those change.
         late = 1 if new['mode'] in (6, 7, 9, TALK, SHAKES, STATUS, PAUSE) else 2
+        if new['mode'] == 4 and in_mode > 8 and i + 3 < len(stepped) and ram(f + 3)[0x2C] == 1:  # how many lives he has left
+            cards += 1
+            wrong_cards += log[(f + 2) * FRAME + PICTURE:(f + 3) * FRAME] != done[i * STEP + HEAD:(i + 1) * STEP]
         if i + late < len(stepped) and new['mode'] in SHOWS and not new['dark'] and stepped[i + late] == f + late and MODES.get(ram(f + late)[0x2C]) in SHOWS and not ram(f + late)[0x21]:
             a = log[(f + late) * FRAME + PICTURE:(f + late + 1) * FRAME]
             b = done[i * STEP + HEAD:(i + 1) * STEP]
@@ -354,7 +479,7 @@ def run(args, place, buttons, whip, shield, time, level, name, who=None):
         save_picture(os.path.join(args.pictures, name.replace(' ', '-').replace(':', '-') + '.png'), worst_pictures)
     if unheard:
         print(f'{name}: {len(unheard)} SOUNDS DIFFERENT: ' + '; '.join(unheard[:6]))
-    print(f'{name}: {steps} steps the same, {pictures - wrong_pictures} of {pictures} pictures ({order} but for sprites the console leaves out or puts behind others), {known} left out; enemies {" ".join(f"{t:02X}" for t in sorted(types - {0}))}' + f'; sounds {" ".join(f"{t:02X}" for t in sorted(sounds - {0}))}' + (f'; threw {sorted(thrown - {0})}' if thrown - {0} else '') + (f'; talks {talks}' if talks else '') + (f'; got {"; ".join(bought)}' if bought else '') + (f'; most different: {worst}' if worst else ''))
+    print(f'{name}: {steps} steps the same, {pictures - wrong_pictures} of {pictures} pictures ({order} but for sprites the console leaves out or puts behind others), {known} left out; enemies {" ".join(f"{t:02X}" for t in sorted(types - {0}))}' + f'; sounds {" ".join(f"{t:02X}" for t in sorted(sounds - {0}))}' + (f'; threw {sorted(thrown - {0})}' if thrown - {0} else '') + (f'; title and the like {sorted(fronts)}, {front_pictures - front_wrong} of {front_pictures} pictures' if fronts else '') + (f'; lives shown right in {cards - wrong_cards} of {cards} pictures' if cards else '') + (f'; talks {talks}' if talks else '') + (f'; got {"; ".join(bought)}' if bought else '') + (f'; most different: {worst}' if worst else ''))
     return True, seen
 
 
@@ -372,6 +497,8 @@ def main():
     parser.add_argument('--who', action='append', help='TYPE:WHAT in place of the first one there, one for each walk')
     parser.add_argument('--pauses', action='store_true', help='with pauses, things to choose and weapons to throw')
     parser.add_argument('--weapon', type=int, help='the one in use at first, 0 to 9, with --pauses')
+    parser.add_argument('--title', action='store_true', help='from the title, with passwords')
+    parser.add_argument('--last-life', action='store_true', help='with little health and one life, to see the end of the game')
     parser.add_argument('--trade', action='store_true', help='talk and buy rather than walk about')
     parser.add_argument('--all', action='store_true', help='list each picture that differs')
     args = parser.parse_args()
@@ -394,7 +521,11 @@ def main():
         buttons = trades(rng, args.steps) if args.trade else walk(rng, args.steps, place[0] == '0')
         if args.pauses:
             buttons = with_pauses(rng, buttons)
-        ok, what = run(args, place, buttons, whip, shield, time, i % 7, f'walk {args.seed + i} from {place}' + (f' with {who}' if who else ''), who)
+        if args.title:
+            buttons = front_buttons(rng, args.prg, 'Europe' in args.rom, args.steps)
+        if args.last_life:  # at the end he goes on, or looks at his password first
+            buttons = [b | (rng.choice([16, 32]) if i % 50 == 49 else 0) for i, b in enumerate(buttons)]
+        ok, what = run(args, place, buttons, whip, shield, time, i % 7, f'walk {args.seed + i} from {place}' + (f' with {who}' if who else ''), who, args.title, args.last_life)
         good += ok
         seen |= what
     print(f'{good} of {args.walks} walks the same; modes seen {sorted({s[0] for s in seen})}, states {sorted({s[1] for s in seen})}, sections {len({s[2:] for s in seen})}')
