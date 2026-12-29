@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL.h>
 
+#include "game/band.h"
 #include "game/chip.h"
 #include "game/sound.h"
 
@@ -11,6 +12,8 @@ enum { WAITS = CHIP_RATE / 20, TOO_MUCH = CHIP_RATE / 4 };
 
 static Sound sound;
 static Chip chip;
+static Band band;
+static bool has_band;
 static SDL_AudioStream *stream;
 
 static void to_chip(void) {
@@ -22,9 +25,10 @@ static void fill(void) {
     SDL_PutAudioStreamData(stream, silence, sizeof silence);
 }
 
-void speaker_start(bool pal, bool mute) {
+void speaker_start(const Rom *rom, bool mute) {
     const SDL_AudioSpec spec = { SDL_AUDIO_F32, 1, CHIP_RATE };
-    chip_start(&chip, pal);
+    chip_start(&chip, rom->pal);
+    has_band = band_open(&band, rom);
     sound_start(&sound);
     to_chip();
     if (mute) return;
@@ -38,9 +42,14 @@ void speaker_start(bool pal, bool mute) {
     SDL_ResumeAudioStreamDevice(stream);
 }
 
-void speaker_step(const Rom *rom, const uint8_t *asked, int count) {
+void speaker_step(const Rom *rom, const uint8_t *asked, int count, bool arranged) {
     static float made[CHIP_ROOM];
+    sound.arranged = arranged && has_band;
     sound_step(&sound, rom, asked, count, chip_sample_plays(&chip));
+    if (has_band) {
+        band_step(&band, &sound);
+        chip_samples(&chip, band_samples(&band, &sound));
+    }
     to_chip();
     const int size = chip_step(&chip, rom, made) * (int)sizeof *made;
     if (!stream) return;
@@ -56,4 +65,6 @@ void speaker_step(const Rom *rom, const uint8_t *asked, int count) {
 void speaker_stop(void) {
     SDL_DestroyAudioStream(stream);
     stream = NULL;
+    if (has_band) band_close(&band);
+    has_band = false;
 }

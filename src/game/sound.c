@@ -14,15 +14,18 @@ static const uint8_t FIRST_REGISTER[SOUND_CHANNELS] = { 0x00, 0x04, 0x08, 0x00, 
 
 static uint8_t peek(const Rom *rom, unsigned at) { return rom_byte(rom, 0, at); }
 
-static void put(Sound *s, int reg, uint8_t value) {
+void sound_put(Sound *s, int reg, uint8_t value) {
     if (s->count < SOUND_WRITES) s->writes[s->count++] = (SoundWrite){ (uint8_t)reg, value };
 }
+
+/* The voice's part of the music is played by others. */
+static bool elsewhere(const Sound *s, int channel) { return s->arranged && sound_is_music(s->voice[channel].id); }
 
 /* An effect on the first square keeps the music off it. */
 static bool taken(const Sound *s, int channel) { return channel == CHANNEL_SQUARE_1 && s->voice[CHANNEL_EFFECT].id; }
 
 static void put_voice(Sound *s, int channel, int reg, uint8_t value) {
-    if (!taken(s, channel)) put(s, FIRST_REGISTER[channel] + reg, value);
+    if (!taken(s, channel) && !elsewhere(s, channel)) sound_put(s, FIRST_REGISTER[channel] + reg, value);
 }
 
 static void stop_all(Sound *s) {
@@ -31,13 +34,13 @@ static void stop_all(Sound *s) {
         v->id = v->high = 0;
         v->called = v->effect = v->rests = v->bends = false;
     }
-    s->fade = 0;
-    put(s, 0x00, STEADY);
-    put(s, 0x04, STEADY);
-    put(s, 0x0C, STEADY);
-    put(s, 0x08, 0);
+    s->fade = s->music = 0;
+    sound_put(s, 0x00, STEADY);
+    sound_put(s, 0x04, STEADY);
+    sound_put(s, 0x0C, STEADY);
+    sound_put(s, 0x08, 0);
     s->voice[CHANNEL_TRIANGLE].high = 0xFF;
-    put(s, 0x0B, 0xFF);
+    sound_put(s, 0x0B, 0xFF);
 }
 
 /* A later one in the ROM's list goes before those that play. */
@@ -46,9 +49,9 @@ static void start_sample(Sound *s, const Rom *rom, uint8_t id) {
     s->sample = id;
     s->sample_starts = true;
     const unsigned at = rom_word(rom, 0, SAMPLES_AT) + (id - FIRST_SAMPLE) * 4u;
-    put(s, SWITCHES, 0x0F);
-    for (int i = 3; i >= 0; i--) put(s, 0x10 + i, peek(rom, at + (unsigned)i));
-    put(s, SWITCHES, 0x1F);
+    sound_put(s, SWITCHES, 0x0F);
+    for (int i = 3; i >= 0; i--) sound_put(s, 0x10 + i, peek(rom, at + (unsigned)i));
+    sound_put(s, SWITCHES, 0x1F);
 }
 
 static void start(Sound *s, const Rom *rom, uint8_t id) {
@@ -79,6 +82,7 @@ static void start(Sound *s, const Rom *rom, uint8_t id) {
         put_voice(s, channel, channel == CHANNEL_TRIANGLE ? HIGH : SWEEP, channel == CHANNEL_TRIANGLE ? 0 : NO_SWEEP);
         v->id = id;
     }
+    if (sound_is_music(id)) s->music = id, s->music_step = -1;
 }
 
 /* The next number of a curve: how long it holds, and what it is. */
@@ -139,7 +143,7 @@ static void put_period(Sound *s, int channel, int bend) {
 static void drum(Sound *s, const Rom *rom, uint8_t which) {
     static const uint8_t PLAYS[12] = { 2, 2, 2, 2, 3, 3, 3, 3, 3, 4, FIRST_SAMPLE, FIRST_SAMPLE + 1 };
     enum { SNARE = 10, REST = 12, SNARE_NOISE = 3 };
-    if (which >= REST) return;
+    if (which >= REST || elsewhere(s, CHANNEL_DRUMS)) return;
     if (which == SNARE) start(s, rom, SNARE_NOISE);
     start(s, rom, PLAYS[which]);
 }
@@ -155,9 +159,9 @@ static void play_note(Sound *s, const Rom *rom, int channel, uint8_t note) {
     v->rests = note >> 4 == REST;
     if (channel == CHANNEL_TRIANGLE) {
         if (v->rests) {
-            put(s, 0x08, 0);
+            put_voice(s, channel, TONE, 0);
             v->high = 0xFF;
-            put(s, 0x0B, 0xFF);
+            put_voice(s, channel, HIGH, 0xFF);
             return;
         }
         /* How long it sounds, in quarters of a step. */
@@ -169,7 +173,7 @@ static void play_note(Sound *s, const Rom *rom, int channel, uint8_t note) {
             }
             sounds += note & 15;
         }
-        put(s, 0x08, sounds);
+        put_voice(s, channel, TONE, sounds);
     } else {
         if (v->rests) {
             put_voice(s, channel, TONE, STEADY | v->tone);
@@ -289,25 +293,35 @@ static void set(const Rom *rom, SoundVoice *v, int channel) {
 }
 
 /* The effect is over: the music gets its square back in the middle of a note. */
-static void give_back(Sound *s) {
-    SoundVoice *v = &s->voice[CHANNEL_SQUARE_1];
-    put(s, SWEEP, NO_SWEEP);
-    put(s, LOW, v->low);
-    put(s, HIGH, v->high);
-    put(s, TONE, v->tone | (v->rests ? 0 : volume(s, v)));
+static void give_back(Sound *s, int channel) {
+    const SoundVoice *v = &s->voice[channel];
+    put_voice(s, channel, SWEEP, NO_SWEEP);
+    put_voice(s, channel, LOW, v->low);
+    put_voice(s, channel, HIGH, v->high);
+    put_voice(s, channel, TONE, v->tone | (v->rests ? 0 : volume(s, v)));
+}
+
+/* The music changes hands in the middle of a piece. */
+static void hand_over(Sound *s) {
+    s->was_arranged = s->arranged;
+    if (!s->music) return;
+    sound_put(s, 0x08, 0); /* the triangle waits for its next note */
+    for (int i = CHANNEL_SQUARE_1; i <= CHANNEL_SQUARE_2; i++)
+        if (s->voice[i].id) give_back(s, i);
 }
 
 static void end(Sound *s, const Rom *rom, int channel) {
     SoundVoice *v = &s->voice[channel];
     const uint8_t id = v->id;
+    const bool heard = !elsewhere(s, channel);
     v->id = v->high = 0;
     v->effect = v->rests = v->bends = false;
     if (id == INTO_MANSION) {
         stop_all(s);
         start(s, rom, MUSIC_MANSION);
     } else if (channel == CHANNEL_EFFECT && s->voice[CHANNEL_SQUARE_1].id) {
-        give_back(s);
-    } else if (channel != CHANNEL_DRUMS) {
+        give_back(s, CHANNEL_SQUARE_1);
+    } else if (channel != CHANNEL_DRUMS && heard) {
         put_voice(s, channel, TONE, channel == CHANNEL_TRIANGLE ? 0 : STEADY);
     }
 }
@@ -393,14 +407,14 @@ static void step_fade(Sound *s) {
         s->voice[CHANNEL_DRUMS].id = 0;
     } else if (s->fade == 2) {
         s->voice[CHANNEL_TRIANGLE].id = 0;
-        put(s, 0x08, 0);
+        sound_put(s, 0x08, 0);
     }
 }
 
 void sound_start(Sound *s) {
     memset(s, 0, sizeof *s);
-    put(s, SWITCHES, 0x0F);
-    put(s, FRAMES, 0xC0);
+    sound_put(s, SWITCHES, 0x0F);
+    sound_put(s, FRAMES, 0xC0);
     stop_all(s);
 }
 
@@ -414,6 +428,8 @@ void sound_step(Sound *s, const Rom *rom, const uint8_t *asked, int count, bool 
     if (!sample_plays && !s->sample_starts) s->sample = 0;
     s->clock++;
     step_fade(s);
+    if (s->arranged != s->was_arranged) hand_over(s);
+    if (s->music) s->music_step++;
     for (int i = 0; i < SOUND_CHANNELS; i++)
         if (s->voice[i].id) step_voice(s, rom, i);
 }

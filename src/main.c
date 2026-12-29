@@ -98,7 +98,7 @@ static const char *signal_title(SignalQuality quality) {
 static void set_changes(bool on) {
     game.enemy_look = on ? settings.enemies : LOOK_ORIGINAL;
     change_set_group(&game, GROUP_GRAPHICS, on && settings.art);
-    change_set_group(&game, GROUP_MUSIC, on);
+    change_set_group(&game, GROUP_MUSIC, on && settings.music);
     change_set_group(&game, GROUP_GAMEPLAY, on && settings.play);
     change_set(&game, CHANGE_MENUS, on);
 }
@@ -112,6 +112,7 @@ static void tell_options(SDL_Window *window, SignalQuality quality) {
     game.option[OPTION_DISPLAY] = is_full(window) ? DISPLAY_FULLSCREEN : DISPLAY_WINDOW;
     game.option[OPTION_ART] = change_on(&game, CHANGE_PEOPLE) ? OPTION_ON : OPTION_OFF;
     game.option[OPTION_ENEMIES] = game.enemy_look;
+    game.option[OPTION_MUSIC] = change_on(&game, CHANGE_MUSIC) ? OPTION_ON : OPTION_OFF;
     game.option[OPTION_PLAY] = change_on(&game, CHANGE_OWNED) ? OPTION_ON : OPTION_OFF;
     game.option[OPTION_TEXT] = settings.text;
     game.option[OPTION_PAD] = settings.pad;
@@ -126,6 +127,7 @@ static void take_option(SDL_Window *window, SignalQuality *quality) {
     case OPTION_DISPLAY: SDL_SetWindowFullscreen(window, settings.full = value == DISPLAY_FULLSCREEN); break;
     case OPTION_ART: change_set_group(&game, GROUP_GRAPHICS, settings.art = on); break;
     case OPTION_ENEMIES: game.enemy_look = settings.enemies = value; break;
+    case OPTION_MUSIC: change_set_group(&game, GROUP_MUSIC, settings.music = on); break;
     case OPTION_PLAY: change_set_group(&game, GROUP_GAMEPLAY, settings.play = on); break;
     case OPTION_TEXT: settings.text = value; break;
     case OPTION_PAD: settings.pad = value; break;
@@ -172,7 +174,7 @@ int main(int argc, char **argv) {
     SignalQuality quality = options.signal < 0 ? settings.signal : (SignalQuality)options.signal;
     saves_look(&game);
     game_title(&game);
-    speaker_start(rom.pal, options.mute || options.hidden);
+    speaker_start(&rom, options.mute || options.hidden);
 
     /* The original steps once per picture of its console. */
     const Uint64 step = (Uint64)(SDL_NS_PER_SECOND / (rom.pal ? 50.0070 : 60.0988));
@@ -220,14 +222,14 @@ int main(int argc, char **argv) {
         if (held_up) {
             held_up = !(buttons & (uint8_t)~held);
             game.held = buttons; /* the button that goes on does nothing else */
-            speaker_step(&rom, NULL, 0);
+            speaker_step(&rom, NULL, 0, change_on(&game, CHANGE_MUSIC));
         } else {
             game.random = (uint8_t)SDL_rand(256);
             game_step(&game, &rom, buttons);
             if (game.wish == WISH_OPTION) take_option(window, &quality);
             if (game.wish == WISH_SAVE) saves_write(&game);
             if (game.wish == WISH_LOAD) saves_read(&game);
-            speaker_step(&rom, game.sounds, game.sound_count);
+            speaker_step(&rom, game.sounds, game.sound_count, change_on(&game, CHANGE_MUSIC));
         }
         held = buttons;
         if (options.steps && steps >= options.steps) quit = true;

@@ -8,12 +8,12 @@ typedef struct {
     bool crt;
     SignalQuality signal;
     bool full;          /* the whole screen */
-    bool art, play;     /* modern art and modern play */
+    bool art, music, play; /* the modern ones */
     uint8_t enemies;    /* Look */
     uint8_t text, pad;  /* as the menu has them: TEXT_NORMAL, PAD_AUTO */
 } Settings;
 
-#define SETTINGS_USUAL ((Settings){ .crt = true, .signal = SIGNAL_RCA, .art = true, .play = true, .text = TEXT_NORMAL })
+#define SETTINGS_USUAL ((Settings){ .crt = true, .signal = SIGNAL_RCA, .art = true, .music = true, .play = true, .text = TEXT_NORMAL })
 
 /* Another file in place of the usual one. NULL: nothing is read or kept, as in tests. */
 void settings_at(const char *path);

@@ -8,6 +8,7 @@
 CHANGE(HUD, "hud", GRAPHICS, "A gold medallion with the sub weapon, a level life bar and the hearts, at the top left. The original shows only health, as an upright bar.")
 CHANGE(SKY, "sky", GRAPHICS, "A window at the top right shows the sun or the moon on its way, with the day beside it. The original shows the time only in the box behind Start.")
 CHANGE(PEOPLE, "people", GRAPHICS, "Simon, the people and his weapons have shadows in steps of their own colors. The original colors each part evenly.")
+CHANGE(MUSIC, "music", MUSIC, "The original's tunes with more parts around them, as a late cartridge with the MMC5 chip could play them. The original has two squares, a triangle and simple drums.")
 CHANGE(CRT, "crt", ITSELF, "The picture of a CRT television (F10).")
 CHANGE(MENUS, "menus", ITSELF, "Start opens five menus: what he has, his journal, a map, the options and saved games. The original has one box for his things, and passwords.")
 CHANGE(BOX, "box", GRAPHICS, "People and merchants speak in a wide blue box with a name, at three times the pace, and stay in sight. It says what a thing does and what it costs. The original's narrow box hides everyone.")

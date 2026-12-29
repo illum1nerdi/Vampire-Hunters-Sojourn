@@ -117,6 +117,16 @@ static void write_voice(Chip *c, int which, int reg, uint8_t value) {
     v->anew = true;
 }
 
+void chip_samples(Chip *c, const uint8_t *samples) { c->samples = samples; }
+
+static void write_more(ChipVoice *v, int reg, uint8_t value) {
+    v->reg[reg] = value;
+    if (reg == LOW) v->period = (uint16_t)((v->period & 0x700) | value);
+    if (reg != HIGH) return;
+    v->period = (uint16_t)((v->period & 0xFF) | (value & 7) << 8);
+    v->phase = 0;
+}
+
 void chip_write(Chip *c, int reg, uint8_t value) {
     enum { SAMPLE = 0x10, SAMPLE_LEVEL, SWITCHES = 0x15, FRAMES = 0x17 };
     if (reg >= 0 && reg < SAMPLE) {
@@ -136,6 +146,8 @@ void chip_write(Chip *c, int reg, uint8_t value) {
         if (!c->five) return;
         quarter_step(c);
         half_step(c);
+    } else if (reg >= CHIP_MORE && reg < CHIP_MORE + 8) {
+        write_more(&c->more[(reg - CHIP_MORE) >> 2], reg & 3, value);
     }
 }
 
@@ -143,7 +155,8 @@ bool chip_sample_plays(const Chip *c) { return c->sample.left > 0; }
 
 static void sample_cycle(Chip *c, const Rom *rom) {
     if (!c->sample.full && c->sample.left) {
-        c->sample.next = rom_byte(rom, FIXED_BANK, c->sample.at);
+        enum { BANK = 0x2000 };
+        c->sample.next = c->samples ? c->samples[c->sample.at % BANK] : rom_byte(rom, FIXED_BANK, c->sample.at);
         c->sample.at = c->sample.at == 0xFFFF ? 0x8000 : (uint16_t)(c->sample.at + 1);
         c->sample.full = true;
         if (!--c->sample.left && c->sample.reg[0] & 0x40) sample_start(c);
@@ -172,6 +185,13 @@ static void frame_cycle(Chip *c) {
 
 static int level(const ChipVoice *v) { return !v->length ? 0 : v->reg[TONE] & STEADY ? v->reg[TONE] & 15 : v->level; }
 
+/* They run at half the speed. */
+static void square_cycle(const Chip *c, ChipVoice *v) {
+    if (!c->odd) return;
+    if (v->timer) v->timer--;
+    else v->timer = v->period, v->phase = (v->phase + 1) & 7;
+}
+
 static float cycle(Chip *c, const Rom *rom) {
     sample_cycle(c, rom);
     frame_cycle(c);
@@ -179,11 +199,14 @@ static float cycle(Chip *c, const Rom *rom) {
     int squares = 0;
     for (int i = SQUARE_1; i <= SQUARE_2; i++) {
         ChipVoice *v = &c->voice[i];
-        if (c->odd) { /* they run at half the speed */
-            if (v->timer) v->timer--;
-            else v->timer = v->period, v->phase = (v->phase + 1) & 7;
-        }
+        square_cycle(c, v);
         if (WAVES[v->reg[TONE] >> 6][v->phase] && v->period >= 8 && (v->reg[SWEEP] & 8 || sweep_to(v, i) < 0x800)) squares += level(v);
+    }
+    int more = 0;
+    for (int i = 0; i < 2; i++) {
+        ChipVoice *v = &c->more[i];
+        square_cycle(c, v);
+        if (WAVES[v->reg[TONE] >> 6][v->phase]) more += v->reg[TONE] & 15;
     }
     ChipVoice *t = &c->voice[TRIANGLE], *n = &c->voice[NOISE];
     if (t->timer) {
@@ -200,7 +223,8 @@ static float cycle(Chip *c, const Rom *rom) {
         c->noise = (uint16_t)(c->noise >> 1 | bit << 14);
     }
     const int triangle = t->phase < 16 ? 15 - t->phase : t->phase - 16;
-    return c->square_mix[squares] + c->other_mix[3 * triangle + (c->noise & 1 ? 0 : 2 * level(n)) + c->sample.level];
+    /* The MMC5's come out upside down. */
+    return c->square_mix[squares] - c->square_mix[more] + c->other_mix[3 * triangle + (c->noise & 1 ? 0 : 2 * level(n)) + c->sample.level];
 }
 
 /* The console's output lets no steady level through. */

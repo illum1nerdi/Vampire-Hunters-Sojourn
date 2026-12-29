@@ -22,7 +22,8 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
   a journal of the clues he heard and read, a map of where he has been, the options, and three saved games. He throws every weapon there is, uses laurels and garlic,
   and breaks blocks with holy water or the nail. The game starts with the original's title. When his lives
   are gone he can go on where he was or see his password, and the title takes passwords, also those
-  from the original. All of it has the original's music and sounds.
+  from the original. All of it has the original's sounds. Its
+  music is the original's with more parts around it, as a cartridge with the MMC5 chip could have played it.
   A window at the top right shows the sun or the moon on its way, and the day. When night falls play stops for the
   original's text in full sight, then all turns dark at once and monsters stand where the people were; in the morning
   it goes the other way.
@@ -31,7 +32,9 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
   original, each with its own switch.
   `src/game/looks.c` shades the enemies in two more looks, True colors and Darker, worked out from your
   ROM while the game runs. `src/game/people.c` does the same for Simon, the people and most of his weapons.
-- `tests/`: checks that play the new game beside the original, and checks of the HUD, the talk and shop box, the menus and saved games, the journal's clues, the enemies' looks, the CRT's signal, Simon's and the people's shading, and the sound.
+  `src/game/arrange.c` reads the tunes from your ROM and makes the fuller music when the game starts;
+  `src/game/tunes.c` says what each tune gets.
+- `tests/`: checks that play the new game beside the original, and checks of the HUD, the talk and shop box, the menus and saved games, the journal's clues, the enemies' looks, the CRT's signal, Simon's and the people's shading, the sound, and the fuller music.
 
 ## Building
 
@@ -148,6 +151,9 @@ code and with the new game's, and compares every number that goes to the sound c
 ```sh
 build/sound_check.exe "game-data/your ROM.zip"
 ```
+
+`build/music_check.exe` with the same ROM checks the fuller music: that it keeps the original's time, and that effects,
+fades and switches to the original's music and back leave nothing behind.
 
 One more check plays a whole game in both at once, from the title to an ending, and compares every step,
 every picture, the sounds and each wall in the original's memory. `tests/whole-usa.txt` holds nothing but the

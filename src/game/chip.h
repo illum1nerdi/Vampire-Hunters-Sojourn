@@ -1,5 +1,6 @@
-/* An imitation of the NES's sound chip: two square waves, a triangle, noise and samples. Plain C
- * with no platform code. */
+/* An imitation of the NES's sound chip: two square waves, a triangle, noise and samples. And of
+ * the two more squares in the MMC5, a chip in some of the last cartridges. Plain C with no
+ * platform code. */
 #pragma once
 #include "rom.h"
 
@@ -19,6 +20,8 @@ typedef struct {
 
 typedef struct {
     ChipVoice voice[4];
+    ChipVoice more[2];       /* the MMC5's */
+    const uint8_t *samples;  /* see chip_samples */
     uint8_t on;              /* a bit for each voice */
     uint16_t noise;
     struct {
@@ -39,6 +42,13 @@ typedef struct {
 } Chip;
 
 void chip_start(Chip *chip, bool pal);
+
+/* Registers from here on are the MMC5's, $5000 to $5007. Only a steady volume works there. */
+enum { CHIP_MORE = 0x20 };
+
+/* Other samples than the ROM's: 8192 bytes that the cartridge puts at $C000 and again at $E000.
+ * NULL: the ROM's. */
+void chip_samples(Chip *chip, const uint8_t *samples);
 
 /* A register, by the low byte of its address ($4000 to $4017). */
 void chip_write(Chip *chip, int reg, uint8_t value);

@@ -27,7 +27,7 @@ target_include_directories(files PUBLIC src)
 target_link_libraries(files PUBLIC SDL3::SDL3)
 
 # The new game's rules and drawing: plain C with no platform code.
-add_library(game STATIC src/game/game.c src/game/simon.c src/game/weapons.c src/game/front.c src/game/password.c src/game/screen.c src/game/actor.c src/game/ending.c src/game/enemies.c src/game/bosses.c src/game/places.c src/game/clock.c src/game/box.c src/game/dialog.c src/game/letters.c src/game/menu.c src/game/atlas.c src/game/save.c src/game/journal.c src/game/goods.c src/game/motion.c src/game/world.c src/game/picture.c src/game/render.c src/game/hud.c src/game/looks.c src/game/people.c src/game/changes.c src/game/sound.c src/game/chip.c)
+add_library(game STATIC src/game/game.c src/game/simon.c src/game/weapons.c src/game/front.c src/game/password.c src/game/screen.c src/game/actor.c src/game/ending.c src/game/enemies.c src/game/bosses.c src/game/places.c src/game/clock.c src/game/box.c src/game/dialog.c src/game/letters.c src/game/menu.c src/game/atlas.c src/game/save.c src/game/journal.c src/game/goods.c src/game/motion.c src/game/world.c src/game/picture.c src/game/render.c src/game/hud.c src/game/looks.c src/game/people.c src/game/changes.c src/game/sound.c src/game/chip.c src/game/arrange.c src/game/tunes.c src/game/band.c)
 target_link_libraries(game PUBLIC files)
 if(UNIX)
     target_link_libraries(game PUBLIC m)
@@ -65,6 +65,8 @@ add_executable(people_check tests/people_check.c)
 target_link_libraries(people_check PRIVATE game)
 add_executable(sky_check tests/sky_check.c)
 target_link_libraries(sky_check PRIVATE game)
+add_executable(music_check tests/music_check.c)
+target_link_libraries(music_check PRIVATE game)
 add_executable(signal_check tests/signal_check.c src/platform/signal.c src/platform/settings.c)
 target_link_libraries(signal_check PRIVATE game)
 

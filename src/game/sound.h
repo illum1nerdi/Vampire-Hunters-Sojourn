@@ -1,5 +1,6 @@
 /* Music and sound effects as the original plays them, read from the ROM. Plain C, whole numbers,
- * no platform code: a step gives what to write to the NES's sound chip (chip.h). */
+ * no platform code: a step gives what to write to the NES's sound chip (chip.h). With arranged
+ * set, it keeps the music's time and leaves it to band.h to be heard. */
 #pragma once
 #include "rom.h"
 
@@ -19,6 +20,8 @@ enum {
     SOUND_REFUSED = 0x24, SOUND_BOUGHT = 0x25, SOUND_HEALS = 0x26, SOUND_LEVEL = 0x27, SOUND_WHIRLWIND = 0x28, SOUND_LAKE = 0x29, SOUND_CLIFF = 0x2B, SOUND_CARRIES = 0x2D, SOUND_ORB = 0x2F, SOUND_CHOOSES = 0x31, SOUND_DIES = 0x34,
     SOUND_HURT = 0x5F, SOUND_PAUSE = 0x60
 };
+
+static inline bool sound_is_music(int id) { return id >= MUSIC_TOWN_DAY && id < MUSIC_ENDING + 4; }
 
 enum { SOUND_WRITES = 256, SOUND_CHANNELS = 6 };
 
@@ -53,6 +56,9 @@ typedef struct {
     SoundVoice voice[SOUND_CHANNELS];
     uint8_t clock, fade, sample;
     bool sample_starts;
+    bool arranged, was_arranged; /* the first is the caller's to set, before a step */
+    uint8_t music;               /* the piece that plays; 0: none */
+    int music_step;              /* steps since its first; -1: it starts in the next */
     SoundWrite writes[SOUND_WRITES];
     int count;
 } Sound;
@@ -63,3 +69,6 @@ void sound_start(Sound *sound);
 /* One step of the game, with what its rules asked for in it, in order. Sample_plays is
  * chip_sample_plays(). The writes are those of this step only. */
 void sound_step(Sound *sound, const Rom *rom, const uint8_t *asked, int count, bool sample_plays);
+
+/* One more write in this step. */
+void sound_put(Sound *sound, int reg, uint8_t value);
