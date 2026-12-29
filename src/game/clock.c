@@ -75,9 +75,12 @@ void clock_change_step(Game *g, const Rom *rom) {
     }
 }
 
+uint8_t clock_darker(const Game *g, uint8_t color) {
+    const uint8_t darker = (uint8_t)((color & 0x0F) | g->fade << 4);
+    return darker < color ? darker : color;
+}
+
 void clock_fade(const Game *g, uint8_t colors[32]) {
-    for (int i = 0; i < 32; i++) {
-        const uint8_t darker = (uint8_t)((colors[i] & 0x0F) | g->fade << 4);
-        if (i % 4 && darker < colors[i]) colors[i] = darker;
-    }
+    for (int i = 0; i < 32; i++)
+        if (i % 4) colors[i] = clock_darker(g, colors[i]);
 }

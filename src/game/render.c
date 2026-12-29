@@ -4,6 +4,7 @@
 
 #include "clock.h"
 #include "hud.h"
+#include "looks.h"
 
 /* The scene starts so many lines down, and goes on above and below as far as the room has
  * something there. At the top of a room those lines are black. The original has bits of other rows
@@ -31,6 +32,8 @@ static void draw_scene(const Game *g, const Rom *rom, Tiles tiles, const uint8_t
     }
 }
 
+static bool fades(const Game *g) { return g->mode == MODE_FADES || g->mode == MODE_BRIGHTENS; }
+
 void render_life_bar(const Game *g, const Rom *rom, Tiles tiles, const uint8_t colors[32], Picture *out) {
     enum { PARTS = 0xC693, FULL = 0x61, LEFT = 0x10, STEP = 0x10, EMPTY = 4 };
     for (int i = 0; i < g->health_most / STEP; i++) {
@@ -41,6 +44,25 @@ void render_life_bar(const Game *g, const Rom *rom, Tiles tiles, const uint8_t c
         const bool full = left >= STEP;
         picture_sprite(out, tiles, colors, full ? FULL : rom_byte(rom, FIXED_BANK, at), full ? 0 : rom_byte(rom, FIXED_BANK, at + 1), LEFT, STEP * (i + 1) + 1);
     }
+}
+
+/* The looks are made for a place's full colors, so while those fade, the enemies are drawn in full
+ * and their dots darkened after. */
+static void draw_enemy(const Game *g, const Rom *rom, Tiles tiles, const uint8_t colors[32], const Actor *a, Picture *out) {
+    enum { NOTHING = 0xFF };
+    static Picture alone;
+    const Place place = { g->kind, g->area, g->section & 0x7F, g->night };
+    if (!g->enemy_look || !fades(g)) {
+        look_figure(out, rom, tiles, colors, place, (Look)g->enemy_look, a->figure, a->right, a->blink, a->x, a->y);
+        return;
+    }
+    uint8_t full[32];
+    world_colors(rom, place.kind, place.area, place.section, place.night, full);
+    picture_clear(&alone, NOTHING);
+    look_figure(&alone, rom, tiles, full, place, (Look)g->enemy_look, a->figure, a->right, a->blink, a->x, a->y);
+    for (int y = 0; y < VIEW_H; y++)
+        for (int x = 0; x < VIEW_W; x++)
+            if (alone.dot[y][x] != NOTHING) out->dot[y][x] = clock_darker(g, alone.dot[y][x]);
 }
 
 /* What sinks into a swamp is behind it: some lines show only Simon. */
@@ -55,7 +77,7 @@ static void draw_actors(const Game *g, const Rom *rom, Tiles tiles, const uint8_
     if (lines) memcpy(scene, out->dot[bog], (size_t)lines * VIEW_W);
     for (int i = ACTORS - 1; i >= 0; i--) {
         const Actor *a = &g->actors[i];
-        if (a->type && !a->away) picture_figure(out, rom, tiles, colors, a->figure, a->right, a->blink, a->x, a->y);
+        if (a->type && !a->away) draw_enemy(g, rom, tiles, colors, a, out);
     }
     for (int i = 1; i >= 0; i--) {
         const WhipMove *w = &g->whip_move;
@@ -82,7 +104,7 @@ void render_game(const Game *g, const Rom *rom, Picture *out) {
     world_colors(rom, g->kind, g->area, g->section & 0x7F, g->night, colors);
     if (g->flash_shows)
         for (int i = 1; i < 16; i += 4) colors[i] = FLASH_COLOR;
-    if (g->mode == MODE_FADES || g->mode == MODE_BRIGHTENS) clock_fade(g, colors);
+    if (fades(g)) clock_fade(g, colors);
     /* When play stops while he runs, the original's scene stays one step behind. */
     const bool stops = g->mode != MODE_PLAY;
     const int view_x = stops ? g->last_view_x : g->view_x, view_y = stops ? g->last_view_y : g->view_y;
@@ -93,7 +115,7 @@ void render_game(const Game *g, const Rom *rom, Picture *out) {
     }
     draw_actors(g, rom, tiles, colors, out);
     picture_figure(out, rom, tiles, colors, g->simon.figure, g->simon.right, g->simon.blink, g->simon.x, g->simon.y);
-    if (g->mode == MODE_FADES || g->mode == MODE_BRIGHTENS) return;
+    if (fades(g)) return;
     if (change_on(g, CHANGE_HUD)) {
         const HudState hud = { g->health, g->health_most, g->hearts, g->weapon, g->weapon == WEAPON_LAURELS ? g->laurels : g->garlic, g->clock };
         hud_draw(rom, &hud, out->dot[0], VIEW_W);

@@ -49,9 +49,10 @@ holds the original's code, so don't share it.
 | Whip | Z or J | the left button (X on an Xbox controller) |
 | Pause | Enter | Start |
 
-F1 switches between the new game's changes and the original's way, F5 starts over, F11 fills the
+F1 switches between the new game's changes and the original's way, F2 goes through the enemies' three
+looks (it starts with the original's), F5 starts over, F11 fills the
 screen and Escape quits. Options: a ROM file, `--original` (starts with all changes off),
-`--fullscreen`, and for tests `--mute`, `--hidden`, `--steps N` and `--shot FILE.bmp`.
+`--fullscreen`, `--look N` (the enemies' look, 0 to 2), and for tests `--mute`, `--hidden`, `--steps N` and `--shot FILE.bmp`.
 
 ## Checking it against the original
 

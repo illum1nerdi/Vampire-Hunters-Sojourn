@@ -2,6 +2,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
+#include "game/looks.h"
 #include "game/render.h"
 #include "platform/askrom.h"
 #include "platform/colors.h"
@@ -19,6 +20,7 @@ static Picture picture;
 typedef struct {
     const char *rom_path, *shot;
     bool full, hidden, original;
+    int look;  /* of the enemies */
     int steps; /* 0: until he quits */
 } Options;
 
@@ -29,6 +31,7 @@ static bool read_options(int argc, char **argv, Options *o) {
         if (SDL_strcmp(what, "--fullscreen") == 0) o->full = true;
         else if (SDL_strcmp(what, "--hidden") == 0) o->hidden = true;
         else if (SDL_strcmp(what, "--original") == 0) o->original = true;
+        else if (SDL_strcmp(what, "--look") == 0 && value) o->look = SDL_atoi(value) % LOOK_COUNT, i++;
         else if (SDL_strcmp(what, "--steps") == 0 && value) o->steps = SDL_atoi(value), i++;
         else if (SDL_strcmp(what, "--shot") == 0 && value) o->shot = value, i++;
         else if (what[0] != '-' && !o->rom_path) o->rom_path = what;
@@ -73,7 +76,15 @@ static void draw(SDL_Renderer *renderer, SDL_Texture *texture, const char *shot)
     SDL_RenderPresent(renderer);
 }
 
+/* The window's title tells the enemies' look until there is a menu. */
+static const char *look_title(int look) {
+    static char title[64];
+    SDL_snprintf(title, sizeof title, TITLE " - enemies: %s", look_name[look]);
+    return title;
+}
+
 static void set_changes(bool on) {
+    if (!on) game.enemy_look = LOOK_ORIGINAL;
     for (int i = 0; i < GROUP_COUNT; i++) change_set_group(&game, (ChangeGroup)i, on);
 }
 
@@ -81,7 +92,7 @@ int main(int argc, char **argv) {
     Options options = { 0 };
     const char *error = NULL;
     if (!read_options(argc, argv, &options))
-        return complain(NULL, true, "usage: VampireHuntersSojourn [ROM] [--original] [--fullscreen] [--mute] [--hidden] [--steps N] [--shot FILE.bmp]");
+        return complain(NULL, true, "usage: VampireHuntersSojourn [ROM] [--original] [--fullscreen] [--look N] [--mute] [--hidden] [--steps N] [--shot FILE.bmp]");
     SDL_SetAppMetadata(TITLE, NULL, NULL);
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return complain(NULL, options.hidden, SDL_GetError());
 
@@ -102,6 +113,7 @@ int main(int argc, char **argv) {
     }
     bool modern = !options.original;
     set_changes(modern);
+    game.enemy_look = (uint8_t)options.look;
     game_start(&game, &rom);
 
     /* The original steps once per picture of its console. */
@@ -117,7 +129,14 @@ int main(int argc, char **argv) {
             if (event.type != SDL_EVENT_KEY_DOWN || event.key.repeat) continue;
             const SDL_Scancode key = event.key.scancode;
             if (key == SDL_SCANCODE_ESCAPE) quit = true;
-            if (key == SDL_SCANCODE_F1) set_changes(modern = !modern);
+            if (key == SDL_SCANCODE_F1) {
+                set_changes(modern = !modern);
+                SDL_SetWindowTitle(window, TITLE);
+            }
+            if (key == SDL_SCANCODE_F2) {
+                game.enemy_look = (uint8_t)((game.enemy_look + 1) % LOOK_COUNT);
+                SDL_SetWindowTitle(window, look_title(game.enemy_look));
+            }
             if (key == SDL_SCANCODE_F5) game_start(&game, &rom);
             if (key == SDL_SCANCODE_F11 || (key == SDL_SCANCODE_RETURN && event.key.mod & SDL_KMOD_ALT))
                 SDL_SetWindowFullscreen(window, !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));

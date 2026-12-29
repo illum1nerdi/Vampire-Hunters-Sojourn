@@ -108,6 +108,7 @@ typedef struct Game {
     Actor actors[ACTORS];
     uint16_t who;       /* the room's list of them in the ROM */
     uint16_t last_view_x, last_view_y; /* where the view was before the last step */
+    uint8_t enemy_look; /* Look: how the enemies are shaded, 0 as in the original */
     int8_t moved_x, moved_y; /* how the view moved, as they see it */
     bool who_at_once;   /* all in the view come, not only those at its edge */
     uint8_t safe;       /* steps until he can be hurt again */

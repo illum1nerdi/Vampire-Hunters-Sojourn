@@ -176,8 +176,10 @@ static void back_to_life(Game *g) {
 
 void game_start(Game *g, const Rom *rom) {
     const uint64_t changes = g->changes;
+    const uint8_t enemy_look = g->enemy_look;
     memset(g, 0, sizeof *g);
     g->changes = changes;
+    g->enemy_look = enemy_look;
     g->health = g->health_most = START_HEALTH;
     g->hearts = START_HEARTS;
     g->lives = START_LIVES;
