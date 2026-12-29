@@ -27,14 +27,14 @@ target_include_directories(files PUBLIC src)
 target_link_libraries(files PUBLIC SDL3::SDL3)
 
 # The new game's rules and drawing: plain C with no platform code.
-add_library(game STATIC src/game/game.c src/game/simon.c src/game/actor.c src/game/enemies.c src/game/clock.c src/game/box.c src/game/goods.c src/game/motion.c src/game/world.c src/game/picture.c src/game/render.c src/game/hud.c src/game/looks.c src/game/changes.c)
+add_library(game STATIC src/game/game.c src/game/simon.c src/game/actor.c src/game/enemies.c src/game/clock.c src/game/box.c src/game/goods.c src/game/motion.c src/game/world.c src/game/picture.c src/game/render.c src/game/hud.c src/game/looks.c src/game/changes.c src/game/sound.c src/game/chip.c)
 target_link_libraries(game PUBLIC files)
 if(UNIX)
     target_link_libraries(game PUBLIC m)
 endif()
 
 # The game in its window.
-add_executable(VampireHuntersSojourn src/main.c src/platform/input.c src/platform/askrom.c)
+add_executable(VampireHuntersSojourn src/main.c src/platform/input.c src/platform/askrom.c src/platform/speaker.c)
 target_link_libraries(VampireHuntersSojourn PRIVATE game)
 if(WIN32)
     set_target_properties(VampireHuntersSojourn PROPERTIES WIN32_EXECUTABLE ON)
@@ -60,4 +60,10 @@ target_link_libraries(looks_check PRIVATE game)
 option(REFERENCE "Build the original as a reference; needs Python and your own ROM" ON)
 if(REFERENCE)
     add_subdirectory(reference)
+    # Listens in on the original's sound code, which needs a linker that can put a function in another's place.
+    if(NOT MSVC AND NOT APPLE)
+        add_executable(sound_check tests/sound_check.c)
+        target_link_libraries(sound_check PRIVATE game nes)
+        target_link_options(sound_check PRIVATE -Wl,--wrap=apu_write)
+    endif()
 endif()
