@@ -18,26 +18,26 @@ static const char *const SUBJECTS[] = {
 enum { SUBJECT_COUNT = sizeof SUBJECTS / sizeof *SUBJECTS };
 
 /* Where a note is from: a town by its area, or a mansion. */
-enum { JOVA, VEROS, ALJIBA, ALBA, ONDOL, DOINA, HOUSE = 11, LAST_HOUSE = 13, LARUBA = 6, BERKELEY, ROVER, BRAHM, BODLEY };
-static const char *const TOWNS[] = { "JOVA", "VEROS", "ALJIBA", "ALBA", "ONDOL", "DOINA" };
+enum { JOVA, VEROS, ALJIBA, ALDRA, ONDOL, DOINA, HOUSE = 11, LAST_HOUSE = 13, LARUBA = 6, BERKELEY, ROVER, BRAHM, BODLEY };
+static const char *const TOWNS[] = { "JOVA", "VEROS", "ALJIBA", "ALDRA", "ONDOL", "DOINA" };
 static const char *const MANSIONS[] = { "LARUBA", "BERKELEY", "ROVER", "BRAHM", "BODLEY" };
 
 /* A saved game knows a note and a subject by their places here, so new ones go to the end.
  * People come before books. */
 typedef struct { uint8_t text, subject, kind, area, who; bool lie; } Note;
 static const Note NOTES[] = {
-    { 0x5D, CLIFF, KIND_TOWN, ALBA, ACTOR_WOMAN, true },
+    { 0x5D, CLIFF, KIND_TOWN, ALDRA, ACTOR_WOMAN, true },
     { 0x38, WHITE, KIND_TOWN, JOVA, ACTOR_ELDER, false },
     { 0x44, FERRY, KIND_TOWN, JOVA, ACTOR_WALKER, true },
     { 0x60, GARLIC, KIND_TOWN, ALJIBA, ACTOR_WALKER, false },
-    { 0x66, BAG, KIND_TOWN, ALBA, ACTOR_WOMAN, false },
+    { 0x66, BAG, KIND_TOWN, ALDRA, ACTOR_WOMAN, false },
     { 0x5B, MARSH, KIND_TOWN, ALJIBA, ACTOR_ELDER, false },
     { 0x4C, TRADER, KIND_TOWN, JOVA, ACTOR_ELDER, false },
     { 0x3F, WHIP, KIND_TOWN, ONDOL, ACTOR_ELDER, false },
     { 0x6A, CROSS, KIND_TOWN, DOINA, ACTOR_ELDER, false },
-    { 0x4D, FLAME, KIND_TOWN, JOVA, ACTOR_WALKER, false },
+    { 0x4D, FLAME, KIND_TOWN, JOVA, ACTOR_WALKER, true },
     { 0x40, RIB, KIND_TOWN, VEROS, ACTOR_WALKER, false },
-    { 0x45, DIAMOND, KIND_TOWN, ONDOL, ACTOR_WALKER, false },
+    { 0x45, DIAMOND, KIND_TOWN, ONDOL, ACTOR_WALKER, true },
     { 0x41, WALL, KIND_TOWN, JOVA, ACTOR_ELDER, false },
     { 0x3E, RIDDLE, KIND_TOWN, JOVA, ACTOR_ELDER, false },
     { 0x4E, RIDDLE, KIND_TOWN, JOVA, ACTOR_FOLLOWER, false },
@@ -45,7 +45,7 @@ static const Note NOTES[] = {
     { 0x50, RIDDLE, KIND_TOWN, VEROS, ACTOR_ELDER, false },
     { 0x67, RIDDLE, KIND_TOWN, ALJIBA, ACTOR_WALKER, false },
     { 0x69, RIDDLE, KIND_TOWN, ALJIBA, ACTOR_ELDER, false },
-    { 0x68, RIDDLE, KIND_TOWN, ALBA, ACTOR_WOMAN, false },
+    { 0x68, RIDDLE, KIND_TOWN, ALDRA, ACTOR_WOMAN, false },
     { 0x58, CURSE, KIND_TOWN, ALJIBA, ACTOR_WOMAN, false },
     { 0x39, FRIENDS, KIND_TOWN, VEROS, ACTOR_ELDER, false },
     { 0x3D, FRIENDS, KIND_TOWN, JOVA, ACTOR_ELDER, false },

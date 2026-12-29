@@ -25,7 +25,7 @@ static const Section SECTIONS[] = {
     { 0, 0, 0, MAP_WORLD, 0, 0, 4, 2, "JOVA", "o |o  ||  || o|o| o|  ||  || |o|" },
     { 0, 1, 0, MAP_WORLD, 16, 1, 4, 1, "VEROS", "o ||  ||  || o||" },
     { 0, 2, 0, MAP_WORLD, 34, -1, 4, 2, "ALJIBA", "| ||  ||  || o|oo ||  ||  || |o|" },
-    { 0, 3, 0, MAP_WORLD, -12, -2, 4, 3, "ALBA", "o ||  ||  || ||o| |o  ||  || |oo| o|  ||  || oo|" },
+    { 0, 3, 0, MAP_WORLD, -12, -2, 4, 3, "ALDRA", "o ||  ||  || ||o| |o  ||  || |oo| o|  ||  || oo|" },
     { 0, 4, 0, MAP_WORLD, -22, -4, 4, 3, "ONDOL", "o ||  ||  || ||o| |o  ||  || |oo| o|  ||  || oo|" },
     { 0, 5, 0, MAP_WORLD, 66, -2, 4, 1, "DOINA", "o ||  ||  || o||" },
     { 0, 6, 0, MAP_WORLD, 78, -1, 4, 1, "YOMI", "o ||  ||  || o||" },

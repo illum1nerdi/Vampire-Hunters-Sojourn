@@ -1,6 +1,6 @@
 /* Checks the CRT's signal and the options file. Needs no ROM and no window.
  *
- * usage: signal_check FILE     (a file it may write the options to) */
+ * usage: signal_check FILE     (a new one, where it writes options and deletes them again) */
 #include <SDL3/SDL.h>
 #include <stdio.h>
 
@@ -37,6 +37,7 @@ static bool keeps(Settings s) {
 int main(int argc, char **argv) {
     static Picture picture;
     if (argc != 2) return fprintf(stderr, "usage: signal_check FILE\n"), 2;
+    if (SDL_GetPathInfo(argv[1], NULL)) return fprintf(stderr, "%s is there already. This check would overwrite and delete it, so give it a new name.\n", argv[1]), 2;
     /* Red beside blue: flat but for the edge in the middle. */
     for (int y = 0; y < VIEW_H; y++)
         for (int x = 0; x < VIEW_W; x++) picture.dot[y][x] = x < VIEW_W / 2 ? 0x16 : 0x12;
