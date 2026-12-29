@@ -27,7 +27,7 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
   original, each with its own switch.
   `src/game/looks.c` shades the enemies in two more looks, True colors and Darker, worked out from your
   ROM while the game runs. `src/game/people.c` does the same for Simon, the people and most of his weapons.
-- `tests/`: checks that play the new game beside the original, and checks of the HUD, the enemies' looks, Simon's and the people's shading, and the sound.
+- `tests/`: checks that play the new game beside the original, and checks of the HUD, the enemies' looks, the CRT's signal, Simon's and the people's shading, and the sound.
 
 ## Building
 
@@ -64,9 +64,26 @@ holds the original's code, so don't share it.
 | Password: choose a sign, type it, take it back | arrows, jump, whip | the same |
 
 F1 switches between the new game's changes and the original's way, F2 goes through the enemies' three
-looks (it starts with the original's), F5 goes back to the title, F11 fills the
+looks (it starts with the original's), F10 switches the CRT television on and off, F9 goes through its
+signals, F5 goes back to the title, F11 fills the
 screen and Escape quits. Options: a ROM file, `--original` (starts with all changes off),
-`--fullscreen`, `--look N` (the enemies' look, 0 to 2), and for tests `--mute`, `--hidden`, `--steps N` and `--shot FILE.bmp`.
+`--fullscreen`, `--look N` (the enemies' look, 0 to 2), `--no-crt` (starts with plain pixels),
+`--signal RF` (or `RCA`, `SVHS`, `RGB`), `--options FILE` (keeps the options there), and for tests `--mute`, `--hidden`, `--steps N` and `--shot FILE.bmp`.
+
+## The picture
+
+The picture goes through a simulated CRT television, wired with an RCA (composite) cable.
+`src/platform/signal.c` makes the signal and takes it apart again, for each cable in its own way: RF adds
+snow, a faint second picture and lines that waver; SVHS (S-Video) carries the brightness apart from the
+colors; RGB loses nothing. `src/platform/tube.c` adds the glass. Without the television the dots are square
+and a whole number of the screen's. The choice of F9 and F10 is kept in `options.txt` in the game's
+folder; runs with `--hidden` neither read nor change it, unless `--options` names a file. The television is
+no part of the original's way, so F1 and `--original` leave it as it is. To check the signal and
+the options, with a file they may be written to:
+
+```sh
+build/signal_check.exe build/options-test.txt
+```
 
 ## Checking it against the original
 

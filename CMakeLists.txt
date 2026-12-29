@@ -34,7 +34,7 @@ if(UNIX)
 endif()
 
 # The game in its window.
-add_executable(VampireHuntersSojourn src/main.c src/platform/input.c src/platform/askrom.c src/platform/speaker.c)
+add_executable(VampireHuntersSojourn src/main.c src/platform/input.c src/platform/askrom.c src/platform/speaker.c src/platform/tube.c src/platform/signal.c src/platform/settings.c)
 target_link_libraries(VampireHuntersSojourn PRIVATE game)
 if(WIN32)
     set_target_properties(VampireHuntersSojourn PROPERTIES WIN32_EXECUTABLE ON)
@@ -57,6 +57,8 @@ add_executable(looks_check tests/looks_check.c)
 target_link_libraries(looks_check PRIVATE game)
 add_executable(people_check tests/people_check.c)
 target_link_libraries(people_check PRIVATE game)
+add_executable(signal_check tests/signal_check.c src/platform/signal.c src/platform/settings.c)
+target_link_libraries(signal_check PRIVATE game)
 
 # The original game, translated from the ROM, to compare the new one with. No code is shared with it.
 option(REFERENCE "Build the original as a reference; needs Python and your own ROM" ON)

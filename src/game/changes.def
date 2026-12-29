@@ -2,7 +2,9 @@
  *
  *   CHANGE(ID, "name", GROUP, "what it does")
  *
- * GROUP is the player's option that it belongs to: GRAPHICS, MUSIC or GAMEPLAY. The rules ask
+ * GROUP is the player's option that it belongs to: GRAPHICS, MUSIC or GAMEPLAY, or ITSELF for one
+ * that is an option of its own. The rules ask
  * change_on(game, CHANGE_ID). With all of them off it must play like the original. */
 CHANGE(HUD, "hud", GRAPHICS, "A gold medallion with the sub weapon, a level life bar and the hearts, at the top left. The original shows only health, as an upright bar.")
 CHANGE(PEOPLE, "people", GRAPHICS, "Simon, the people and his weapons have shadows in steps of their own colors. The original colors each part evenly.")
+CHANGE(CRT, "crt", ITSELF, "The picture of a CRT television (F10).")

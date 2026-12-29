@@ -13,8 +13,8 @@ typedef enum {
 } Change;
 
 /* The player's three options, each for many switches: Modern Graphics, Modern Music and
- * Modern Gameplay. */
-typedef enum { GROUP_GRAPHICS, GROUP_MUSIC, GROUP_GAMEPLAY, GROUP_COUNT } ChangeGroup;
+ * Modern Gameplay. GROUP_COUNT counts those; ITSELF is for a change that none of them sets. */
+typedef enum { GROUP_GRAPHICS, GROUP_MUSIC, GROUP_GAMEPLAY, GROUP_COUNT, GROUP_ITSELF } ChangeGroup;
 
 typedef struct {
     const char *name, *help;
