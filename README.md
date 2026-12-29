@@ -11,11 +11,14 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
 
 - `reference/`: the original game, translated from your ROM to C when you build it, and running on
   SDL3. It shows how the original behaves. See [reference/README.md](reference/README.md).
-- `src/`: the new game. So far Simon walks, jumps, climbs stairs and whips through the first town and
-  the roads on both sides of it, by day and by night. The enemies of those roads are there, hurt him,
-  can be slain and leave hearts, and he reaches new levels. The people of the towns talk, the doors of
-  their houses open by day, and merchants sell what they do in the original. The first mansion is open,
-  with its enemies, moving blocks, spikes and hidden books, and the orb with Dracula's rib. On the original's
+- `src/`: the new game. Simon walks, jumps, climbs stairs and whips through the towns,
+  roads and mansions, by day and by night. Their enemies are there, hurt him,
+  can be slain and leave hearts, and he reaches new levels. The two masters of mansions guard what they
+  do in the original. The ferry crosses the lake, the hermit comes for garlic, and he who kneels long enough with the
+  right crystal finds the hidden ways and the whirlwind. Dracula's castle can be entered, but Dracula and the endings
+  are still missing. The people of the towns talk, the doors of
+  their houses open by day, and merchants sell what they do in the original. The mansions
+  have their moving blocks, spikes and hidden books, and the orbs with Dracula's parts. On the original's
   pause screen he chooses a weapon and a relic. He throws every weapon there is, uses laurels and garlic,
   and breaks blocks with holy water or the nail. The game starts with the original's title. When his lives
   are gone he can go on where he was or see his password, and the title takes passwords, also those
@@ -79,7 +82,10 @@ to choose and lets him throw them; `--weapon N` and `--relic N` say which he sta
 `--title` starts at the title, with new games and with right and wrong passwords, and `--last-life` leads
 to the end of the game. `--trade` lets him stay near people to talk and
 buy, and `--who AE:04` puts someone else in place of the first one there: a type and a number from the
-original's lists, here the merchant with the dagger. The steps have to be the same. These differences between the
+original's lists, here the merchant with the dagger. `--special kneel`, with `--relic`, waits for the hidden
+ways and the whirlwind, `--special ferry` goes with the ferryman, and `--special fight` whips and throws a lot:
+with `--at 1.6.2 --who 42:10` he meets the first master with little health left. `--put X,Y` says where he
+starts. The steps have to be the same. These differences between the
 pictures are known:
 
 - The original shows bits of other rows, or their colors, in the top 13 and lowest 11 lines, where a
@@ -93,6 +99,13 @@ pictures are known:
   The check counts those pictures as different.
 - The swamp's flash starts and stops one picture earlier in the original. The check leaves those
   pictures out, and the first two or three of each text box.
+
+Two differences between the steps are known too:
+
+- The check can't put him in 0.5.0, 2.7.0 or 3.3.0 at first: the original's view then isn't where it is when he
+  walks in. Start beside them.
+- Beyond the right end of 3.2.1 the original reads its floor from memory that holds something else. A hopping enemy
+  there, out of sight, can land where here it falls.
 
 It also compares which music and effects play. The check lists each that is
 off for six steps or more, but those don't make a walk fail: while the original loads a place, its music starts at

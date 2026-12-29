@@ -3,6 +3,9 @@
 #include <string.h>
 
 #include "clock.h"
+#include "enemies.h"
+#include "places.h"
+#include "places.h"
 #include "simon.h"
 #include "weapons.h"
 
@@ -20,6 +23,9 @@ static void load_columns(Game *g, bool all) {
     const int from = at < LEFT ? 0 : at - LEFT;
     int to = at + RIGHT;
     if (all) {
+        /* After a death in the same room, what was there further right still is. */
+        if (g->loaded_room == g->room.screens && g->loaded_from <= to && g->loaded_to > to) to = g->loaded_to < from + LOADED ? g->loaded_to : from + LOADED - 1;
+        g->loaded_room = g->room.screens;
         g->loaded_from = (int16_t)from;
         g->loaded_to = (int16_t)to; /* beyond the room is whatever comes next in the ROM */
         return;
@@ -164,17 +170,29 @@ static void start_loading(Game *g) {
 
 /* Puts him and the view at the side where he comes in. */
 static void come_in(Game *g) {
-    enum { SCREENS_MOST = 4, AT_LEFT = 0x10, AT_RIGHT = 0xE9 };
+    enum { SCREENS_MOST = 4, AT_LEFT = 0x10, AT_RIGHT = 0xE9, FLOOR = 0xBD };
     const bool from_right = g->section & FROM_RIGHT;
     const unsigned down = (uint8_t)(g->view_y / SCREEN_HEIGHT + g->drop);
     g->view_x = (uint16_t)(from_right ? (g->room.width - 1) * SCREEN_WIDTH : 0);
     g->view_y = (uint16_t)(g->view_y % SCREEN_HEIGHT + (down < SCREENS_MOST ? down : 0) * SCREEN_HEIGHT);
     g->simon.x = from_right ? AT_RIGHT : AT_LEFT;
     g->simon.right = !from_right;
+    places_take_whirlwind(g);
+    if (g->way_here) g->view_y -= g->view_y % SCREEN_HEIGHT;
+    if (g->way_here || (!from_right && g->kind == KIND_CASTLE)) {
+        g->simon.y = FLOOR;
+        g->simon.state = SIMON_STANDS;
+        g->simon.speed_y = 0;
+    }
     start_loading(g);
 }
 
 static void to_next_section(Game *g, const Rom *rom) {
+    if (places_take_ferry(g)) {
+        load_room(g, rom);
+        come_in(g);
+        return;
+    }
     /* One place that the original sends elsewhere. */
     if (g->kind == KIND_WOODS && g->area == 6 && g->section == 1) g->area = 7;
     if (find_section(g, rom)) come_in(g);
@@ -192,6 +210,7 @@ static void to_next_area(Game *g, const Rom *rom) {
     first_section(g, rom);
     if (g->section & FROM_RIGHT && g->drop_turns) read_drop(g, rom);
     load_room(g, rom);
+    actor_remove(&g->actors[ACTORS - 1]); /* the whirlwind lets go of him */
     come_in(g);
 }
 
@@ -366,6 +385,7 @@ static void play(Game *g, const Rom *rom) {
         g->near_someone--;
     }
     if (clock_step(g)) return;
+    places_step(g);
     const int x = g->last_view_x = g->view_x, y = g->last_view_y = g->view_y;
     const bool was_dying = g->dying;
     simon_step(g, rom);
@@ -384,7 +404,7 @@ static void play(Game *g, const Rom *rom) {
 static bool pauses(Game *g, const Rom *rom) {
     switch (g->mode) {
     case MODE_PLAY:
-        if (g->dying || g->dark || !(g->pressed & (BUTTON_START | BUTTON_SELECT))) return false;
+        if (g->dying || g->dark || g->simon.state == SIMON_CARRIED || !(g->pressed & (BUTTON_START | BUTTON_SELECT))) return false;
         game_sound(g, SOUND_PAUSE);
         if (g->pressed & BUTTON_START) {
             g->mode = MODE_STATUS;
@@ -435,6 +455,7 @@ void game_step(Game *g, const Rom *rom, uint8_t buttons) {
         game_music(g, rom);
         g->near_someone = 0;
         g->view_locked = g->kind == KIND_TOWN && game_inside(g) && !g->section;
+        places_enter(g);
         g->mode = MODE_PLAY;
         g->dark = DARK_STEPS + 1;
         break;

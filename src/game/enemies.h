@@ -27,6 +27,20 @@ Actor *actor_free(Game *game); /* a place for a new one, or NULL */
 bool actor_blocked(const Game *game, const Rom *rom, const Actor *actor, int dx, int dy);
 bool actor_over_edge(const Game *game, const Rom *rom, const Actor *actor, int dx, int dy);
 
-/* An angle has 64 parts of the circle, from the right and downwards. */
+/* An angle has 64 parts of the circle, from the right and downwards. There are six speeds. */
+void actor_fly(Actor *actor, const Rom *rom, uint8_t angle, int speed);
 void actor_shoot(Game *game, const Rom *rom, const Actor *from, ActorType type, uint8_t angle);
 void actor_shoot_at_simon(Game *game, const Rom *rom, const Actor *from, ActorType type);
+
+/* In places.c. */
+void hermit(Game *game, const Rom *rom, Actor *actor);
+void whirlwind(Game *game, const Rom *rom, Actor *actor);
+void ferryman(Game *game, const Rom *rom, Actor *actor);
+void ferry(Game *game, Actor *actor);
+
+/* In bosses.c. */
+void boss_death(Game *game, const Rom *rom, Actor *actor);
+void boss_scythe(Game *game, const Rom *rom, Actor *actor);
+void boss_carmilla(Game *game, const Rom *rom, Actor *actor);
+void boss_tear(Actor *actor, const Rom *rom);
+void boss_prize(Game *game, const Rom *rom, Actor *actor);

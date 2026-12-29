@@ -39,8 +39,11 @@ static void show_books(Game *g, const Actor *bottle, int col, int row) {
     }
 }
 
-/* Blocks are two tiles wide and high. */
+/* Blocks are two tiles wide and high. On the bridge to Dracula's castle they break only for one
+ * who has all his parts and the cross. */
 static void break_block(Game *g, int x, int y, const Actor *bottle) {
+    enum { BRIDGE = 3, ALL_PARTS = 0x7F };
+    if (g->kind == KIND_LATER_WOODS && g->area == BRIDGE && (g->relics != ALL_PARTS || !(g->things & HAS_SILVER_CROSS))) return;
     const int col = (g->view_x + x) / 8 & ~1, row = (g->view_y + y - SCENE_TOP) / 8 & ~1;
     game_sound(g, SOUND_BREAKS);
     world_break(&g->room, col, row);

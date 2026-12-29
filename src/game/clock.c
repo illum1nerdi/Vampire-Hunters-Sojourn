@@ -7,7 +7,7 @@ enum { FADE_STEPS = 16, DARK_STEPS = 60, BRIGHTEST = 3 };
 
 bool clock_step(Game *g) {
     enum { DAYS_MOST = 99 };
-    if (g->kind == KIND_CASTLE || g->dying || game_inside(g)) return false;
+    if (g->kind == KIND_CASTLE || g->simon.state == SIMON_CARRIED || g->dying || game_inside(g)) return false;
     if (++g->minute_wait < MINUTE) return false;
     g->minute_wait = 0;
     if (++g->minute < 60) return false;

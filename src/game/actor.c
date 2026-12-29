@@ -37,6 +37,8 @@ void actor_remove(Actor *a) { *a = (Actor){ .motion = { a->motion.row, 0, a->mot
 
 bool actor_open(const Game *g, const Rom *rom, const Actor *a, int dx, int dy) {
     const int page = !(a->away & AWAY_X) ? 0 : a->x < 0x80 ? SCREEN_WIDTH : -SCREEN_WIDTH;
+    /* The ferry leaves the lake where it begins. */
+    if (a->type == ACTOR_FERRYMAN && page < 0 && g->view_x + a->x + page + dx < 0x10) return true;
     const TileClass tile = game_tile_wide(g, rom, a->x + page + dx, a->y + dy);
     return tile == TILE_AIR || tile == TILE_SWAMP;
 }
@@ -91,16 +93,21 @@ static int half_byte(const Rom *rom, int bank, unsigned table, unsigned index) {
     return index & 1 ? both & 15 : both >> 4;
 }
 
+void actor_fly(Actor *a, const Rom *rom, uint8_t angle, int speed) {
+    enum { QUARTER = 0x10, CIRCLE = 0x3F };
+    a->speed_x = (int16_t)part_of_speed(rom, angle, speed);
+    a->speed_y = (int16_t)part_of_speed(rom, (angle - QUARTER) & CIRCLE, speed);
+}
+
 void actor_shoot(Game *g, const Rom *rom, const Actor *from, ActorType type, uint8_t angle) {
-    enum { SPEEDS = 0x8E8A, HIGHER = 8, QUARTER = 0x10, CIRCLE = 0x3F };
+    enum { SPEEDS = 0x8E8A, HIGHER = 8 };
     Actor *shot = actor_free(g);
     if (!shot) return;
     const int speed = half_byte(rom, BANK, rom_word(rom, BANK, SPEEDS + g->kind * 2u), g->area);
     shot->type = (uint8_t)type;
     shot->x = from->x;
     shot->y = (uint8_t)(from->y - HIGHER);
-    shot->speed_x = (int16_t)part_of_speed(rom, angle, speed);
-    shot->speed_y = (int16_t)part_of_speed(rom, (angle - QUARTER) & CIRCLE, speed);
+    actor_fly(shot, rom, angle, speed);
 }
 
 void actor_shoot_at_simon(Game *g, const Rom *rom, const Actor *from, ActorType type) {
@@ -214,8 +221,19 @@ void actor_move(Actor *a) {
 
 /* ---- the room's list ---- */
 
+bool actors_carry_him(const Game *g) {
+    for (int i = 0; i < ACTORS; i++)
+        if (g->actors[i].type && g->actors[i].carries) return true;
+    return false;
+}
+
+/* What he travels with stays. */
 void actors_clear(Game *g) {
-    for (int i = 0; i < ACTORS; i++) actor_remove(&g->actors[i]);
+    const bool on_ferry = actors_carry_him(g);
+    for (int i = 0; i < ACTORS; i++) {
+        const uint8_t type = g->actors[i].type;
+        if (type != ACTOR_WHIRLWIND && !(on_ferry && (type == ACTOR_FERRYMAN || type == ACTOR_FERRY))) actor_remove(&g->actors[i]);
+    }
     for (int i = 0; i < THROWN; i++) actor_remove(&g->thrown[i]);
 }
 
@@ -244,6 +262,12 @@ static uint8_t health_at_night(const Game *g, uint8_t type, uint8_t health) {
 
 enum { PERSON = 0x80 };
 
+static bool has_ferry(const Game *g) {
+    for (int i = 0; i < ACTORS; i++)
+        if (g->actors[i].type == ACTOR_FERRYMAN && g->actors[i].step) return true;
+    return false;
+}
+
 static void arrive(Game *g, uint8_t place, uint8_t type, uint8_t what, uint8_t x, uint8_t y) {
     Actor *a = NULL;
     for (int i = ACTORS - 1; i >= 0; i--) {
@@ -252,6 +276,7 @@ static void arrive(Game *g, uint8_t place, uint8_t type, uint8_t what, uint8_t x
         else if (one->place == place) return; /* it is here already */
     }
     if (!a) return;
+    if (type == (PERSON | ACTOR_FERRYMAN) && has_ferry(g)) return;
     /* In a town the people are out by day and the others at night. Signs stay. */
     if (g->kind == KIND_TOWN && type != (PERSON | ACTOR_SIGN) && !(type & PERSON) != g->night) return;
     actor_remove(a);
@@ -334,26 +359,35 @@ static void take_hearts(Game *g, const Rom *rom, int hearts) {
 
 /* The box waits for the whip's button. */
 static void meet(Game *g, const Rom *rom, const Actor *a) {
-    enum { STEPS = 2 };
+    enum { STEPS = 2, FERRY = 0x0B, LAST_AREA = 7 };
+    if (g->ferry_goes && actors_carry_him(g)) return;
     g->near_someone = STEPS;
     switch (a->type) {
     case ACTOR_MERCHANT: box_open(&g->box, BOX_SHOP, goods_text(rom, a->says), a->says); break;
-    case ACTOR_GIVER: box_open(&g->box, BOX_GIFT, 0, a->says); break;
+    case ACTOR_GIVER: case ACTOR_HERMIT: box_open(&g->box, BOX_GIFT, 0, a->says); break;
     case ACTOR_PRIEST: box_open(&g->box, BOX_HEAL, a->says, 0); break;
+    case ACTOR_FERRYMAN: /* with the heart he goes to the mansion */
+        g->ferry_turns = g->relic == RELIC_HEART && g->area == LAST_AREA && g->section & 1;
+        box_open(&g->box, BOX_FERRY, FERRY + g->ferry_turns, 0);
+        break;
     default: box_open(&g->box, BOX_TALK, a->says, 0); break;
     }
 }
 
 static void touch(Game *g, const Rom *rom, Actor *a) {
-    enum { SMALL_HEART = 0x8B, HALF_HEART, BIG_HEART, SAFE = 0x40, FIRST_PART = 8, DAMAGES = 0x8BB7, LEVELS = 0x8BF1 };
+    enum { SMALL_HEART = 0x8B, HALF_HEART, BIG_HEART, SAFE = 0x40, FIRST_PART = 8, CROSS = 0x26, DAMAGES = 0x8BB7, LEVELS = 0x8BF1 };
     if (a->state & STATE_NO_TOUCH) return;
     if (a->state & STATE_TALKS) {
         meet(g, rom, a);
         return;
     }
-    if (a->state & STATE_ITEM && (a->type == ACTOR_FIND || a->type == ACTOR_BOOK || a->type == ACTOR_ORB)) {
+    if (a->state & STATE_ITEM && (a->type == ACTOR_FIND || a->type == ACTOR_BOOK || a->type == ACTOR_ORB || a->type == ACTOR_PRIZE)) {
         if (a->type == ACTOR_FIND) g->weapons |= HAS_FLAME;
         if (a->type == ACTOR_ORB) g->relics |= (uint8_t)(1 << ((a->health & 15) - FIRST_PART));
+        if (a->type == ACTOR_PRIZE) {
+            if (a->health == CROSS) g->things |= HAS_SILVER_CROSS;
+            else g->weapons |= HAS_GOLDEN_KNIFE;
+        }
         game_sound(g, SOUND_FOUND);
         box_open(&g->box, BOX_TALK, a->health, 0);
         g->box.at_once = true;
@@ -398,6 +432,12 @@ static void touch_simon(Game *g, const Rom *rom) {
 }
 
 static void slay(Game *g, Actor *a, bool by_whip) {
+    if (a->type == ACTOR_DEATH || a->type == ACTOR_CARMILLA) {
+        actor_remove(a);
+        a->type = ACTOR_PRIZE;
+        game_sound(g, SOUND_MASTER);
+        return;
+    }
     game_sound(g, SOUND_SLAIN);
     if (by_whip && a->state & STATE_SHOT) {
         actor_remove(a);
@@ -465,6 +505,7 @@ static void weapons_hit(Game *g, const Rom *rom) {
                 return;
             }
             if (a->state & STATE_ITEM) continue;
+            if (a->type == ACTOR_DEATH && one->type != WEAPON_GOLDEN_KNIFE) continue;
             if (one->type == WEAPON_GOLDEN_KNIFE && !one->count) one->count++;
             if (!a->health) continue;
             const bool dead = a->health <= force;

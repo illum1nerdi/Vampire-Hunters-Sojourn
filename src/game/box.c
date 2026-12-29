@@ -2,17 +2,19 @@
 
 #include "goods.h"
 #include "game.h"
+#include "places.h"
 
 enum { BOX_ROWS = 12, STATUS_ROWS = 18, ROWS_CLOSING = 18, SIGNS_MOST = 255 };
 
 /* What a box does, one part after the other. */
-typedef enum { STARTS, OPENS, RESTS, BEGINS, WRITES, STAYS, SHUTS, CLOSES, ENDS, ASKS, OFFERS, CHOOSES, BLINKS, HEALS, GIVES, FILLS, USES } Part;
+typedef enum { STARTS, OPENS, RESTS, BEGINS, WRITES, STAYS, SHUTS, CLOSES, ENDS, ASKS, OFFERS, CHOOSES, BLINKS, HEALS, GIVES, FILLS, USES, AGREES } Part;
 static const uint8_t COURSE[][12] = {
     [BOX_NIGHT] = { STARTS, OPENS, RESTS, BEGINS, WRITES, STAYS, SHUTS, CLOSES, ENDS },
     [BOX_TALK] = { STARTS, OPENS, RESTS, BEGINS, WRITES, ASKS, CLOSES, RESTS, ENDS },
     [BOX_SHOP] = { STARTS, OPENS, RESTS, BEGINS, WRITES, OFFERS, CHOOSES, BLINKS, SHUTS, CLOSES, RESTS, ENDS },
     [BOX_HEAL] = { STARTS, OPENS, BEGINS, WRITES, HEALS, SHUTS, CLOSES, ENDS },
     [BOX_GIFT] = { GIVES, STARTS, OPENS, RESTS, BEGINS, WRITES, RESTS, ASKS, CLOSES, RESTS, ENDS },
+    [BOX_FERRY] = { STARTS, OPENS, BEGINS, WRITES, AGREES, ASKS, CLOSES, ENDS },
     [BOX_STATUS] = { STARTS, FILLS, RESTS, USES, CLOSES, RESTS, ENDS },
 };
 
@@ -180,6 +182,10 @@ void box_step(Game *g, const Rom *rom) {
         game_sound(g, SOUND_HEALS);
         if (++g->health < g->health_most) break;
         g->health = g->health_most;
+        b->at++;
+        break;
+    case AGREES:
+        places_ferry_goes(g);
         b->at++;
         break;
     case SHUTS: b->at++; break;

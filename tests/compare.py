@@ -23,6 +23,7 @@ STEP = HEAD + WIDTH * HEIGHT
 FRONT, FRONT_AT = '<BBBHBBB16s', 360
 FRONT_NAMES = 'part at chosen x place sign wait typed'.split()
 COMES, TITLE, MENU, ENTER, STARTS, OVER, SHOWS_PASSWORD = range(1, 8)  # the parts of the title and the like
+PUT_AFTER = 150  # pictures after START until --put
 FRONT_LEAD = 120  # pictures until the title takes buttons
 PLAYS, LEVEL, TALK = 0, 10, 11
 MODES = {8: 1, 10: 2, 2: 3, 0: 4, 1: 4, 3: PLAYS, 4: 6, 5: 7, 6: 8, 7: 9, 9: 12, 11: 12, 12: 13}
@@ -274,6 +275,29 @@ def trades(rng, steps):
     return out[:steps]
 
 
+def special(rng, steps, what):
+    """Kneels until a hidden way or the whirlwind comes, goes to the ferry and stays on it for long, or fights."""
+    right, left, down, up, whip, jump = 1, 2, 4, 8, 64, 128
+    if what == 'fight':
+        out = []
+        while len(out) < steps:
+            way = rng.choice([right, left])
+            out += [way | rng.choice([0, jump])] * rng.randint(1, 25) + [0] * rng.randint(0, 6)
+            out += ([jump] * rng.randint(4, 14) if rng.random() < 0.5 else []) + [whip | rng.choice([0, 0, down, up])] + [0] * rng.randint(4, 24)
+        return out[:steps]
+    if what == 'kneel':
+        out = [0] * 120 + [rng.choice([right, left, 0])] * rng.randint(0, 25) + [down] * rng.randint(290, 420)
+        return (out + rng.choice([[0] * 900, []]) + walk(rng, steps))[:steps]
+    way, out = rng.choice([right, right, left]), []
+    while len(out) < steps * 2 // 3:
+        out += [way] * rng.randint(4, 40) + [whip] + [0] * rng.randint(1, 8) + [whip, 0] * rng.randint(0, 2)
+        if rng.random() < 0.4:
+            out += [0] * 250 + [whip] + [0] * rng.randint(20, 60)
+        if rng.random() < 0.4:
+            out += [way | jump] * rng.randint(5, 30) + [0] * rng.randint(30, 300)
+    return (out + walk(rng, steps))[:steps]
+
+
 def names_of(buttons):
     found = [n for i, n in enumerate(['RIGHT', 'LEFT', 'DOWN', 'UP', 'START', 'SELECT', 'B', 'A']) if buttons >> i & 1]
     return '+'.join(found) or '-'
@@ -339,6 +363,9 @@ def run(args, place, buttons, whip, shield, time, level, name, who=None, title=F
             pokes = [(a, b, at, health if at == 0x80 else v) for a, b, at, v in pokes] + [(START + 30, START + 30, 0x31, lives)]
         if title:
             pokes = []
+        put = [int(v) for v in args.put.split(',')] if args.put else (0, 0)
+        if args.put:
+            pokes += [(START + PUT_AFTER, START + PUT_AFTER, 0x348, put[0]), (START + PUT_AFTER, START + PUT_AFTER, 0x324, put[1])]
         command = [os.path.abspath(args.play), args.rom, '--input', input_path, '--frames', str(START + 40 + len(buttons)), '--log', log_path, '--patch', patch_path]
         for a, b, at, v in pokes:
             command += ['--poke', str(a), str(b), f'{at:X}', f'{v:X}']
@@ -353,7 +380,7 @@ def run(args, place, buttons, whip, shield, time, level, name, who=None, title=F
     feed = bytearray()
     for f, after in zip(stepped, stepped[1:] + [frames]):
         jump = f == START + 30 and not title
-        feed += bytes([ram(f)[0xF7], ram(f)[0x1D], ram(f - 1)[0x2E], 3 if title and f == first else int(jump) * (1 + (house or mansion)), kind, area, section, whip, shield, night, hour, minute, level, experience & 255, experience >> 8, hearts, relics, things, health, ram(after - 1)[0xA9], weapons, laurels, garlic, weapon, lives])
+        feed += bytes([ram(f)[0xF7], ram(f)[0x1D], ram(f - 1)[0x2E], 3 if title and f == first else int(jump) * (1 + (house or mansion)), kind, area, section, whip, shield, night, hour, minute, level, experience & 255, experience >> 8, hearts, relics, things, health, ram(after - 1)[0xA9], weapons, laurels, garlic, weapon, lives, *(put if f == START + PUT_AFTER else (0, 0))])
     done = subprocess.run([os.path.abspath(args.sim), args.rom] + (' '.join(someone(args.prg, place, who)).split() if who else []), input=bytes(feed), stdout=subprocess.PIPE, check=True).stdout
     thrown, fronts, front_pictures, front_wrong, cards, wrong_cards = set(), set(), 0, 0, 0, 0
     seen, types, pictures, order, wrong_pictures, known, worst, most, steps = set(), set(), 0, 0, 0, 0, None, 0, 0
@@ -500,6 +527,8 @@ def main():
     parser.add_argument('--title', action='store_true', help='from the title, with passwords')
     parser.add_argument('--last-life', action='store_true', help='with little health and one life, to see the end of the game')
     parser.add_argument('--trade', action='store_true', help='talk and buy rather than walk about')
+    parser.add_argument('--put', help='X,Y: where in the view he starts, once he is there')
+    parser.add_argument('--special', choices=('kneel', 'ferry', 'fight'), help='kneel for long, speak to the ferryman and go with him, or whip and throw a lot')
     parser.add_argument('--all', action='store_true', help='list each picture that differs')
     args = parser.parse_args()
     if args.pictures:
@@ -519,6 +548,8 @@ def main():
         time = [(0, 12, 0), (1, 20, 0), (0, 17, 20), (1, 5, 20)][i % 4]
         rng = random.Random(args.seed + i)
         buttons = trades(rng, args.steps) if args.trade else walk(rng, args.steps, place[0] == '0')
+        if args.special:
+            buttons = special(rng, args.steps, args.special)
         if args.pauses:
             buttons = with_pauses(rng, buttons)
         if args.title:

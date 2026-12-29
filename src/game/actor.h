@@ -10,22 +10,34 @@ typedef enum {
     ACTOR_NONE,
     ACTOR_RAVEN = 0x01, ACTOR_LEECH, ACTOR_SKELETON, ACTOR_FISHMAN,
     ACTOR_KNIGHT, ACTOR_LIZARD, ACTOR_DROP,
-    ACTOR_BONE = 0x0C, ACTOR_BONE_THROWER, ACTOR_GARGOYLE = 0x0F,
+    ACTOR_HEAD, ACTOR_WAVE_HEAD, ACTOR_WISP,
+    ACTOR_BONE = 0x0C, ACTOR_BONE_THROWER, ACTOR_EYEBALL, ACTOR_GARGOYLE,
+    ACTOR_FLY, ACTOR_DIVER,
     ACTOR_WOLF = 0x12, ACTOR_WEREWOLF,
-    ACTOR_GHOUL = 0x15,
-    ACTOR_ZOMBIE = 0x17,
-    ACTOR_SPIDER = 0x1F,
+    ACTOR_GHOUL = 0x15, ACTOR_DASHER,
+    ACTOR_ZOMBIE = 0x17, ACTOR_SPITTER,
+    ACTOR_RIDDEN, ACTOR_TRAIL,       /* under a rider, and behind an eyeball */
+    ACTOR_HARPY, ACTOR_WHIRLWIND, ACTOR_FIRE_WALKER,
+    ACTOR_HERMIT,                    /* comes for garlic; one of the people */
+    ACTOR_SPIDER = 0x1F, ACTOR_FLOATER,
     ACTOR_BLOCK = 0x21, ACTOR_LEDGE, /* they move, and he can stand on them */
     ACTOR_ORB = 0x25,               /* with a part of Dracula in it */
     ACTOR_FIND = 0x26, ACTOR_BOOK,   /* hidden, both */
     /* People. In the lists they have bit 7 set as well. */
     ACTOR_SIGN = 0x24, /* or a place that tells something */
     ACTOR_FOLLOWER = 0x28, ACTOR_WOMAN, ACTOR_WALKER, ACTOR_YOUTH, ACTOR_SITTER, ACTOR_PRIEST, ACTOR_MERCHANT, ACTOR_GIVER,
-    ACTOR_FIREBALL = 0x30,
+    ACTOR_FIREBALL = 0x30, ACTOR_FIREBALL_TOO, ACTOR_FLAME, ACTOR_BUBBLE,
     ACTOR_THIN_BLOCK = 0x34,
     ACTOR_ELDER = 0x35,
     ACTOR_SLAIN = 0x36, ACTOR_LEFT, /* the flame of one that is dead, and the hearts in it */
-    ACTOR_BOG = 0x43                /* hides what is low in a swamp */
+    ACTOR_HOVERER = 0x38, ACTOR_SWINGER, ACTOR_STROLLER, ACTOR_SWOOPER,
+    ACTOR_FERRYMAN, ACTOR_FERRY,
+    ACTOR_LEAPER, ACTOR_STATUE, ACTOR_JUMPER, ACTOR_HOPPER,
+    ACTOR_DEATH, /* a mansion's master */
+    ACTOR_BOG,   /* hides what is low in a swamp */
+    ACTOR_CARMILLA, ACTOR_SCYTHE, ACTOR_TEAR, /* the other master, and what the two throw */
+    ACTOR_PRIZE = 0x49, /* what a master leaves */
+    ACTOR_RIDER
 } ActorType;
 
 /* Bits of state. A new one has none of the first eight but STATE_NEW. */
@@ -39,7 +51,7 @@ enum {
 };
 
 /* Bits of away: why one is not seen. Its place is a byte, so these say which way it ran over. */
-enum { AWAY_X = 1, AWAY_Y = 2, AWAY_BOX = 4, AWAY_SECRET = 8, AWAY_HIDDEN = 0x20, AWAY_LOW = 0x40, AWAY_SIDE = 0x80 };
+enum { AWAY_X = 1, AWAY_Y = 2, AWAY_BOX = 4, AWAY_SECRET = 8, AWAY_WAITS = 0x10, AWAY_HIDDEN = 0x20, AWAY_LOW = 0x40, AWAY_SIDE = 0x80 };
 
 typedef struct {
     uint8_t type;  /* ActorType */
@@ -52,7 +64,7 @@ typedef struct {
     uint8_t figure, blink;
     uint8_t health;
     uint8_t hurt;                /* steps until it moves again after a hit */
-    uint8_t step, count, count2; /* each type has its own use for them */
+    uint8_t step, count, count2, count3, count4; /* each type has its own use for them */
     uint8_t says;                /* a person's text, or the number of what they sell or give */
     uint8_t shoot;               /* until the next shot */
     bool carries;                /* a block with him on it */
@@ -63,6 +75,7 @@ struct Game;
 
 /* A new section: nobody is there, and those in the view come at once. */
 void actors_enter(struct Game *game, const Rom *rom);
+bool actors_carry_him(const struct Game *game);
 void actors_clear(struct Game *game);
 
 /* Night or day begins. */

@@ -49,7 +49,7 @@ static bool in_wilds(const Game *g) { return g->kind >= KIND_WOODS || game_insid
 
 /* ---- blocks that move ---- */
 
-static bool is_block(const Actor *a) { return a->type == ACTOR_BLOCK || a->type == ACTOR_LEDGE || a->type == ACTOR_THIN_BLOCK; }
+static bool is_block(const Actor *a) { return a->type == ACTOR_BLOCK || a->type == ACTOR_LEDGE || a->type == ACTOR_THIN_BLOCK || a->type == ACTOR_FERRY; }
 
 static Actor *carrier(Game *g) {
     for (int i = 0; i < ACTORS; i++)
@@ -63,9 +63,9 @@ static void leave_block(Game *g) {
 }
 
 static bool above_block(const Game *g, const Actor *a) {
-    enum { WIDE = 0x0E, LEDGE_WIDE = 0x16 };
-    const int page = !(a->away & AWAY_X) ? 0 : a->x < 0x80 ? SCREEN_WIDTH : -SCREEN_WIDTH, dx = a->x + page - g->simon.x;
-    return (dx < 0 ? -dx : dx) < (a->type == ACTOR_LEDGE ? LEDGE_WIDE : WIDE);
+    enum { WIDE = 0x0E, LEDGE_WIDE = 0x16, FERRY_WIDE = 0x1C, FERRY_AHEAD = 0x0C };
+    const int page = !(a->away & AWAY_X) ? 0 : a->x < 0x80 ? SCREEN_WIDTH : -SCREEN_WIDTH, ahead = a->type != ACTOR_FERRY ? 0 : a->right ? FERRY_AHEAD : -FERRY_AHEAD, dx = a->x + page + ahead - g->simon.x;
+    return (dx < 0 ? -dx : dx) < (a->type == ACTOR_LEDGE ? LEDGE_WIDE : a->type == ACTOR_FERRY ? FERRY_WIDE : WIDE);
 }
 
 /* One comes from the side. */
@@ -156,7 +156,7 @@ static void out_of_sight(Game *g, uint8_t wait) {
 /* True if he fell into a pit. */
 static bool fall_out(Game *g, const Rom *rom) {
     enum { DEEP = 0xD0, WAIT = 0x88 };
-    if (!g->over_pit || true_state(&g->simon) == SIMON_KNEELS || g->simon.y < DEEP) return false;
+    if (!(g->over_pit || g->way_shut) || true_state(&g->simon) == SIMON_KNEELS || g->simon.y < DEEP) return false;
     actors_splash(g, rom, g->simon.x, g->simon.y);
     out_of_sight(g, WAIT);
     game_sound(g, SOUND_STOP);
@@ -244,6 +244,7 @@ static void feel_ground(Game *g, const Rom *rom) {
     if (wading) return;
     const int feet = state == SIMON_KNEELS ? FEET_KNEELING : FEET;
     if (holds(tile_by(g, rom, -HALF_WIDTH, feet)) || holds(tile_by(g, rom, HALF_WIDTH, feet))) {
+        g->ferry_goes = false;
         g->back = (Checkpoint){ g->view_x, g->view_y, s->x, s->y, g->kind, g->area, g->section };
         return;
     }
@@ -283,7 +284,7 @@ static void move_up_and_down(Game *g) {
         s->y = CEILING + 1;
         s->speed_y = 0;
     }
-    if (s->y >= UNDER_FLOOR) g->view_locked = false;
+    if (s->y >= UNDER_FLOOR && !g->way_shut) g->view_locked = false;
     if (settle) {
         s->y = (uint8_t)(s->y - settle);
         move_view_down(g, settle * STEP);

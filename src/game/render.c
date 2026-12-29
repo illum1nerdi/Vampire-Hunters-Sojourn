@@ -65,12 +65,12 @@ static void draw_enemy(const Game *g, const Rom *rom, Tiles tiles, const uint8_t
             if (alone.dot[y][x] != NOTHING) out->dot[y][x] = clock_darker(g, alone.dot[y][x]);
 }
 
-/* What sinks into a swamp is behind it: some lines show only Simon. */
+/* What sinks into a swamp is behind it: some lines show only Simon. Not while all stand still. */
 static void draw_actors(const Game *g, const Rom *rom, Tiles tiles, const uint8_t colors[32], Picture *out) {
     enum { BOG_LINES = 16 };
     const int none = VIEW_H;
     int bog = none;
-    for (int i = 0; i < ACTORS; i++)
+    for (int i = 0; i < ACTORS && (g->mode == MODE_PLAY || g->mode == MODE_SHAKES); i++)
         if (g->actors[i].type == ACTOR_BOG && g->actors[i].state & STATE_NO_TOUCH && !(g->actors[i].away & (AWAY_Y | AWAY_LOW))) bog = g->actors[i].y + 1;
     static uint8_t scene[BOG_LINES][VIEW_W];
     const int lines = bog >= none ? 0 : none - bog < BOG_LINES ? none - bog : BOG_LINES;

@@ -15,7 +15,8 @@ typedef enum {
     SIMON_STANDS, SIMON_WALKS, SIMON_JUMPS, SIMON_KNEELS, SIMON_WHIPS, SIMON_FALLS,
     SIMON_HURT, /* something threw him back */
     SIMON_TO_STAIRS = 7, /* he walks to where they begin */
-    SIMON_MOUNTS, SIMON_ON_STAIRS, SIMON_CLIMBS
+    SIMON_MOUNTS, SIMON_ON_STAIRS, SIMON_CLIMBS,
+    SIMON_CARRIED /* by the whirlwind */
 } SimonState;
 
 typedef enum {
@@ -108,6 +109,7 @@ typedef struct Game {
     uint16_t view_x, view_y;
     uint8_t view_x_part, view_y_part;
     int16_t loaded_from, loaded_to; /* the columns of the room that the original has in memory */
+    uint16_t loaded_room;
 
     Simon simon;
     WhipMove whip_move;
@@ -115,6 +117,9 @@ typedef struct Game {
     bool place_on_ground;      /* after a death */
     Checkpoint back;
     struct { uint16_t view_x, view_y; uint8_t x, y, area; } door; /* the one by which he came in */
+    bool ferry_goes, ferry_turns; /* he spoke to the ferryman, and with the heart */
+    bool way_here, way_shut;   /* a way that shows only for the crystal, and he is above it */
+    uint8_t kneel_left;        /* steps that he still has to kneel */
     bool view_locked;          /* the view stays level until he falls through the floor */
 
     /* The time of day. The day starts at 6, the night at 18. */

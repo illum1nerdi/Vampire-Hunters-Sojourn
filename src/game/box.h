@@ -14,6 +14,7 @@ typedef enum {
     BOX_SHOP,  /* asks if he buys it */
     BOX_HEAL,  /* and then all his health comes back */
     BOX_GIFT,  /* he gets something, and the text is about that */
+    BOX_FERRY, /* the ferryman takes him along */
     BOX_STATUS /* what he has, and what of it he uses */
 } BoxKind;
 
