@@ -9,6 +9,7 @@
  *   --sound FILE      writes the sound: 32-bit floats, 48000 a second
  *   --missed FILE     adds the code that was not translated, for seeds/
  *   --poke A B AT V   holds the byte of RAM at hexadecimal AT at hexadecimal V from picture A to B
+ *   --patch FILE      changes the ROM first: lines of "BANK ADDRESS VALUE", all hexadecimal
  *   --interpret       runs from the ROM instead of the translated code
  *   --against         runs both ways side by side, and stops where they differ
  */
@@ -60,6 +61,15 @@ static uint8_t read_buttons(const char *text) {
     return buttons;
 }
 
+static bool patch_rom(Rom *rom, const char *path) {
+    FILE *file = fopen(path, "r");
+    unsigned bank, at, value;
+    if (!file) return false;
+    while (fscanf(file, "%x %x %x", &bank, &at, &value) == 3) rom->prg[(bank & 7) * 0x4000 + (at & 0x3FFF)] = (uint8_t)value;
+    fclose(file);
+    return true;
+}
+
 static bool same(const Nes *a, const Nes *b) {
     return a->cpu.cycles == b->cpu.cycles && a->cpu.pc == b->cpu.pc && a->cpu.a == b->cpu.a && a->cpu.x == b->cpu.x && a->cpu.y == b->cpu.y
         && a->cpu.s == b->cpu.s && (a->cpu.n & 0x80) == (b->cpu.n & 0x80) && !a->cpu.z == !b->cpu.z && a->cpu.c == b->cpu.c && a->cpu.v == b->cpu.v
@@ -96,6 +106,9 @@ int main(int argc, char **argv) {
             poke[pokes].from = atoi(value), poke[pokes].to = atoi(argv[i + 2]);
             poke[pokes].at = strtoul(argv[i + 3], NULL, 16) & 0x7FF, poke[pokes++].value = strtoul(argv[i + 4], NULL, 16);
             i += 4;
+        } else if (strcmp(what, "--patch") == 0) {
+            if (!patch_rom(&rom, value)) return fprintf(stderr, "no file %s\n", value), 2;
+            i++;
         } else if (strcmp(what, "--input") == 0) {
             FILE *file = fopen(value, "r");
             char buttons[64];

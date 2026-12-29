@@ -12,4 +12,7 @@ void whip_step(Game *game, const Rom *rom);
 void simon_to_ground(Game *game, const Rom *rom);
 
 /* Health lost; it ends at 0. */
+/* Something threw him back. */
+void simon_knock(Game *game, bool to_left);
+
 void simon_hurt(Game *game, int by);

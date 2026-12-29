@@ -3,42 +3,24 @@
 #include <string.h>
 
 /* The pictures of his moves are in the ROM; so is how long each one shows. */
-enum { BANK_SIMON = 3, MOTIONS = 0xDDA2, POSES = 0xD3CF, CLIMB_FIGURES = 0x8B76, WHIPS = 0xDCD9, WHIP_FIGURES = 0xDCE3 };
+enum { BANK_SIMON = 3, POSES = 0xD3CF, CLIMB_FIGURES = 0x8B76, WHIPS = 0xDCD9, WHIP_FIGURES = 0xDCE3 };
 
 /* Rows of the table of motions. */
-enum { MOTION_WALK = 0, MOTION_DIES = 0x36 };
+enum { MOTION_WALK = 0, MOTION_HURT = 0x1F, MOTION_DIES = 0x36 };
 enum { POSE_STANDS, POSE_LOW }; /* low: he kneels, jumps or falls */
-enum { FROZEN = 0x80 };         /* a motion that waits for something else */
 
 enum { STEP = 0x100, WALK = 0x100, JUMP = -0x400, GRAVITY = 0x38, FALL_MOST = 0x300, FALL_FAST = 0x200, CLIMB = 0x80 };
-enum { FEET = 0x10, FEET_KNEELING = 0x0C, HALF_WIDTH = 6, TOP = 13 };
+enum { FEET = 0x10, FEET_KNEELING = 0x0C, HALF_WIDTH = 6, TOP = SCENE_TOP };
 
 /* While he dies. */
 enum { ALIVE, DYING, SINKS, LIES, GONE };
 
 /* ---- pictures ---- */
 
-static void set_motion(Simon *s, uint8_t motion) {
-    s->motion = motion;
-    s->motion_at = 0;
-    s->motion_wait = 0;
-}
+static void set_motion(Simon *s, uint8_t row) { s->motion = motion_of(row); }
 
 static void set_pose(Game *g, const Rom *rom, int pose) {
     set_motion(&g->simon, rom_byte(rom, FIXED_BANK, rom_place(rom, POSES) + (unsigned)pose * 2 + g->shield));
-}
-
-static void run_motion(Simon *s, const Rom *rom) {
-    const unsigned row = rom_place(rom, MOTIONS) + s->motion * 3u;
-    if (s->motion_wait & FROZEN) return;
-    if (s->motion_wait) {
-        s->motion_wait--;
-        return;
-    }
-    if (s->motion_at > rom_byte(rom, FIXED_BANK, row)) s->motion_at = 0;
-    s->figure = (uint8_t)(rom_byte(rom, FIXED_BANK, row + 1) + s->motion_at);
-    s->motion_wait = rom_byte(rom, FIXED_BANK, row + 2);
-    s->motion_at++;
 }
 
 /* ---- where he is ---- */
@@ -55,13 +37,25 @@ static TileClass tile_by(const Game *g, const Rom *rom, int x, int y) { return g
 
 /* The state that counts: raising the whip hides it. */
 static uint8_t true_state(const Simon *s) { return s->state == SIMON_WHIPS ? s->before : s->state; }
-static bool in_air(uint8_t state) { return state == SIMON_JUMPS || state == SIMON_FALLS; }
+static bool in_air(uint8_t state) { return state == SIMON_JUMPS || state == SIMON_FALLS || state == SIMON_HURT; }
 
 static bool in_wilds(const Game *g) { return g->kind >= KIND_WOODS; }
 
 /* ---- health ---- */
 
 void simon_hurt(Game *g, int by) { g->health = (uint8_t)(g->health > by ? g->health - by : 0); }
+
+void simon_knock(Game *g, bool to_left) {
+    enum { UP = -0x280, HURT_FOR = 0x20 };
+    Simon *s = &g->simon;
+    s->right = to_left;
+    s->speed_x = to_left ? -WALK : WALK;
+    s->speed_y = UP;
+    set_motion(s, MOTION_HURT);
+    memset(&g->whip_move, 0, sizeof g->whip_move);
+    s->state = SIMON_HURT;
+    s->hurt_for = HURT_FOR;
+}
 
 static void wade(Game *g, const Rom *rom) {
     enum { SLOWER = 0x40, FLASH = 4 };
@@ -80,9 +74,10 @@ static void out_of_sight(Game *g, uint8_t wait) {
 }
 
 /* True if he fell into a pit. */
-static bool fall_out(Game *g) {
+static bool fall_out(Game *g, const Rom *rom) {
     enum { DEEP = 0xD0, WAIT = 0x88 };
     if (!on_last_row(g) || true_state(&g->simon) == SIMON_KNEELS || g->simon.y < DEEP) return false;
+    actors_splash(g, rom, g->simon.x, g->simon.y);
     out_of_sight(g, WAIT);
     return true;
 }
@@ -124,7 +119,7 @@ static void die(Game *g, const Rom *rom) {
         }
         return;
     }
-    run_motion(s, rom);
+    motion_run(&s->motion, rom, &s->figure);
 }
 
 /* ---- the ground ---- */
@@ -212,7 +207,7 @@ static bool wall(const Game *g, const Rom *rom, int side) {
     enum { PLACES = 4, FALLING = 0, USUAL = 1, KNEELING = 2, BESIDE = 8 };
     const Simon *s = &g->simon;
     if (s->state >= SIMON_TO_STAIRS) return false;
-    int i = s->state == SIMON_KNEELS ? KNEELING : in_air(s->state) && s->speed_y >= 0 ? FALLING : USUAL;
+    int i = s->state == SIMON_KNEELS ? KNEELING : in_air(s->state) && s->state != SIMON_HURT && s->speed_y >= 0 ? FALLING : USUAL;
     for (; i < PLACES; i++)
         if (!tile_open(tile_by(g, rom, side * BESIDE, height[i]))) return true;
     return false;
@@ -315,7 +310,7 @@ static void raise_whip(Game *g) {
     Simon *s = &g->simon;
     if (s->state != SIMON_WHIPS) s->before = s->state;
     s->state = SIMON_WHIPS;
-    s->motion_wait = FROZEN;
+    s->motion.wait = MOTION_FROZEN;
     g->whip_move.out = true;
 }
 
@@ -401,6 +396,15 @@ static void act(Game *g, const Rom *rom) {
         if (g->pressed & BUTTON_WHIP) raise_whip(g);
         else flying(g, rom);
         break;
+    case SIMON_HURT:
+        s->jumping = true;
+        if (--s->hurt_for) {
+            flying(g, rom);
+            break;
+        }
+        s->jumping = false;
+        s->state = SIMON_JUMPS;
+        break;
     case SIMON_TO_STAIRS:
         if (s->steps) {
             s->steps--;
@@ -418,6 +422,8 @@ static void act(Game *g, const Rom *rom) {
 }
 
 void simon_step(Game *g, const Rom *rom) {
+    enum { MOTION_SHIELD = 0x2B, MOTION_SHIELD_LOW = 0x2C };
+    const Simon *s = &g->simon;
     if (g->flash && !--g->flash) g->flash_shows = false;
     if (g->flash && g->clock % 4 == 0) g->flash_shows = g->clock & 8;
     if (g->dying) {
@@ -428,13 +434,14 @@ void simon_step(Game *g, const Rom *rom) {
         g->dying = DYING;
         return;
     }
-    if (fall_out(g)) return;
+    g->shield_up = s->state < SIMON_TO_STAIRS && (s->motion.row == MOTION_SHIELD || s->motion.row == MOTION_SHIELD_LOW);
+    if (fall_out(g, rom)) return;
     wade(g, rom);
     feel_ground(g, rom);
     move_up_and_down(g);
     move_sideways(g, rom);
     act(g, rom);
-    run_motion(&g->simon, rom);
+    motion_run(&g->simon.motion, rom, &g->simon.figure);
 }
 
 /* ---- the whip ---- */

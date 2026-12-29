@@ -1,25 +1,28 @@
 #include "render.h"
 
+#include <string.h>
+
+#include "clock.h"
 #include "hud.h"
 
 /* The scene starts so many lines down, and goes on above and below as far as the room has
  * something there. At the top of a room those lines are black. The original has bits of other rows
  * and colors in them, where a television of its time showed nothing. */
-enum { TOP = 13 };
+enum { TOP = SCENE_TOP };
 
-static void draw_scene(const Game *g, const Rom *rom, Tiles tiles, const uint8_t colors[32], Picture *out) {
+static void draw_scene(const Game *g, const Rom *rom, Tiles tiles, const uint8_t colors[32], int view_x, int view_y, Picture *out) {
     static const Flip none;
     picture_clear(out, colors[0]);
-    const int left = g->view_x & 7, top = (g->view_y - TOP) & 7, first_row = (g->view_y - TOP - top) / 8;
+    const int left = view_x & 7, top = (view_y - TOP) & 7, first_row = (view_y - TOP - top) / 8;
     for (int i = 0; i <= VIEW_H / 8; i++) {
         const int row = first_row + i;
         if (row < 0) {
-            for (int y = 0; y < TOP - g->view_y; y++)
+            for (int y = 0; y < TOP - view_y; y++)
                 for (int x = 0; x < VIEW_W; x++) out->dot[y][x] = BLACK;
             continue;
         }
         for (int j = 0; j <= VIEW_W / 8; j++) {
-            const int col = g->view_x / 8 + j;
+            const int col = view_x / 8 + j;
             int palette;
             if (col >= g->room.width * SCREEN_COLS) break;
             const uint8_t tile = world_tile(rom, &g->room, col, row, &palette);
@@ -40,23 +43,57 @@ void render_life_bar(const Game *g, const Rom *rom, Tiles tiles, const uint8_t c
     }
 }
 
+/* What sinks into a swamp is behind it: some lines show only Simon. */
+static void draw_actors(const Game *g, const Rom *rom, Tiles tiles, const uint8_t colors[32], Picture *out) {
+    enum { BOG_LINES = 16 };
+    const int none = VIEW_H;
+    int bog = none;
+    for (int i = 0; i < ACTORS; i++)
+        if (g->actors[i].type == ACTOR_BOG && g->actors[i].state & STATE_NO_TOUCH && !(g->actors[i].away & (AWAY_Y | AWAY_LOW))) bog = g->actors[i].y + 1;
+    static uint8_t scene[BOG_LINES][VIEW_W];
+    const int lines = bog >= none ? 0 : none - bog < BOG_LINES ? none - bog : BOG_LINES;
+    if (lines) memcpy(scene, out->dot[bog], (size_t)lines * VIEW_W);
+    for (int i = ACTORS - 1; i >= 0; i--) {
+        const Actor *a = &g->actors[i];
+        if (a->type && !a->away) picture_figure(out, rom, tiles, colors, a->figure, a->right, a->blink, a->x, a->y);
+    }
+    for (int i = 1; i >= 0; i--) {
+        const WhipMove *w = &g->whip_move;
+        if (w->out && !w->part[i].aside) picture_figure(out, rom, tiles, colors, w->part[i].figure, w->right, w->blink, w->part[i].x, w->part[i].y);
+    }
+    if (lines) memcpy(out->dot[bog], scene, (size_t)lines * VIEW_W);
+}
+
+static bool seen(const Game *g) {
+    switch (g->mode) {
+    case MODE_PLAY: case MODE_TEXT: case MODE_FADES: case MODE_BRIGHTENS: case MODE_LEVEL: return !g->dark;
+    default: return false;
+    }
+}
+
 void render_game(const Game *g, const Rom *rom, Picture *out) {
     enum { FLASH_COLOR = 0x15 };
-    if (g->mode != MODE_PLAY || g->dark) {
+    if (!seen(g)) {
         picture_clear(out, BLACK);
         return;
     }
     uint8_t colors[32];
     const Tiles tiles = world_tiles(rom, g->kind, g->area);
-    world_colors(rom, g->kind, g->area, g->section & 0x7F, false, colors);
+    world_colors(rom, g->kind, g->area, g->section & 0x7F, g->night, colors);
     if (g->flash_shows)
         for (int i = 1; i < 16; i += 4) colors[i] = FLASH_COLOR;
-    draw_scene(g, rom, tiles, colors, out);
-    for (int i = 1; i >= 0; i--) {
-        const WhipMove *w = &g->whip_move;
-        if (w->out && !w->part[i].aside) picture_figure(out, rom, tiles, colors, w->part[i].figure, w->right, w->blink, w->part[i].x, w->part[i].y);
+    if (g->mode == MODE_FADES || g->mode == MODE_BRIGHTENS) clock_fade(g, colors);
+    /* When play stops while he runs, the original's scene stays one step behind. */
+    const bool stops = g->mode != MODE_PLAY;
+    const int view_x = stops ? g->last_view_x : g->view_x, view_y = stops ? g->last_view_y : g->view_y;
+    draw_scene(g, rom, tiles, colors, view_x, view_y, out);
+    if (g->mode == MODE_TEXT) {
+        box_draw(&g->box, rom, tiles, colors, view_x, view_y, out);
+        return;
     }
+    draw_actors(g, rom, tiles, colors, out);
     picture_figure(out, rom, tiles, colors, g->simon.figure, g->simon.right, g->simon.blink, g->simon.x, g->simon.y);
+    if (g->mode == MODE_FADES || g->mode == MODE_BRIGHTENS) return;
     if (change_on(g, CHANGE_HUD)) {
         const HudState hud = { g->health, g->health_most, g->hearts, g->weapon, g->weapon == WEAPON_LAURELS ? g->laurels : g->garlic, g->clock };
         hud_draw(rom, &hud, out->dot[0], VIEW_W);

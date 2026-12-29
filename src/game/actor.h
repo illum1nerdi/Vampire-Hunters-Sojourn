@@ -1,0 +1,68 @@
+/* Everyone but Simon: enemies, what they throw and what they leave. */
+#pragma once
+#include "motion.h"
+#include "rom.h"
+
+enum { ACTORS = 12 };
+
+/* The original's numbers. The rooms' lists in the ROM have these. */
+typedef enum {
+    ACTOR_NONE,
+    ACTOR_RAVEN = 0x01, ACTOR_LEECH, ACTOR_SKELETON, ACTOR_FISHMAN,
+    ACTOR_LIZARD = 0x06, ACTOR_DROP,
+    ACTOR_WOLF = 0x12, ACTOR_WEREWOLF,
+    ACTOR_GHOUL = 0x15,
+    ACTOR_ZOMBIE = 0x17,
+    ACTOR_FIREBALL = 0x30,
+    ACTOR_SLAIN = 0x36, ACTOR_LEFT, /* the flame of one that is dead, and the hearts in it */
+    ACTOR_BOG = 0x43                /* hides what is low in a swamp */
+} ActorType;
+
+/* Bits of state. A new one has none of the first eight but STATE_NEW. */
+enum {
+    STATE_WALKS = 1,
+    STATE_SHOT = 2,   /* is gone as soon as it leaves the view */
+    STATE_ITEM = 4,
+    STATE_NEW = 8,    /* the view's move of this step doesn't count yet */
+    STATE_TALKS = 0x40,
+    STATE_NO_TOUCH = 0x80
+};
+
+/* Bits of away: why one is not seen. Its place is a byte, so these say which way it ran over. */
+enum { AWAY_X = 1, AWAY_Y = 2, AWAY_BOX = 4, AWAY_LOW = 0x40, AWAY_SIDE = 0x80 };
+
+typedef struct {
+    uint8_t type;  /* ActorType */
+    uint8_t place; /* its number in the room's list, from 1; 0 for shots */
+    uint8_t state, away;
+    uint8_t x, y, x_part, y_part; /* in the view, as Simon's */
+    int16_t speed_x, speed_y;
+    bool right;
+    Motion motion;
+    uint8_t figure, blink;
+    uint8_t health;
+    uint8_t hurt;                /* steps until it moves again after a hit */
+    uint8_t step, count, count2; /* each type has its own use for them */
+    uint8_t shoot;               /* until the next shot */
+} Actor;
+
+struct Game;
+
+/* A new section: nobody is there, and those in the view come at once. */
+void actors_enter(struct Game *game, const Rom *rom);
+void actors_clear(struct Game *game);
+
+/* Night or day begins. */
+void actors_turn(struct Game *game);
+
+/* Lets in those whose places the view has reached. */
+void actors_arrive(struct Game *game, const Rom *rom);
+
+/* Moves them. The view moved by so many dots in this step. */
+void actors_step(struct Game *game, const Rom *rom, int view_dx, int view_dy);
+
+/* Who touches Simon, and whom the whip hits. */
+void actors_touch(struct Game *game, const Rom *rom);
+
+/* Three drops fly up at a place. */
+void actors_splash(struct Game *game, const Rom *rom, uint8_t x, uint8_t y);

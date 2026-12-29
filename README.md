@@ -12,8 +12,9 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
 - `reference/`: the original game, translated from your ROM to C when you build it, and running on
   SDL3. It shows how the original behaves. See [reference/README.md](reference/README.md).
 - `src/`: the new game. So far Simon walks, jumps, climbs stairs and whips through the first town and
-  the roads on both sides of it. There are no people, enemies, items, night or sound yet, and the doors
-  of the houses don't open. `src/game/changes.def` lists every way in which it differs from the
+  the roads on both sides of it, by day and by night. The enemies of those roads are there, hurt him,
+  can be slain and leave hearts, and he reaches new levels. There are no people, sub weapons, items or
+  sound yet, and the doors of the houses don't open. `src/game/changes.def` lists every way in which it differs from the
   original, each with its own switch.
 - `tests/`: checks that play the new game beside the original.
 
@@ -56,16 +57,20 @@ screen and Escape quits. Options: a ROM file, `--original` (starts with all chan
 python tests/compare.py build/play.exe build/sim.exe "game-data/your ROM.zip" --walks 11 --steps 2000
 ```
 
-It presses the same random buttons in both and compares Simon, his whip, the view and the picture at
-every step, with all changes off. The steps have to be the same. These differences between the
+It presses the same random buttons in both and compares Simon, his whip, the enemies, the time, the
+view and the picture at every step, with all changes off. The original's random numbers are fed to the
+new game. Enemies that the new game doesn't have yet are kept away from the original
+(`src/game/enemies.c` says which it has). The steps have to be the same. These differences between the
 pictures are known:
 
 - The original shows bits of other rows, or their colors, in the top 13 and lowest 11 lines, where a
   television of its time showed nothing. The check leaves those lines out. Now and then such colors
   reach up to five lines higher; the check counts those pictures as different.
-- The original leaves out sprites when there are more than eight on a line. The new game never does.
-- The swamp's flash starts and stops one picture earlier in the original.
-- The splash of a fall into a pit isn't drawn yet.
+- The original leaves out sprites when there are more than eight on a line, and changes in each picture
+  which of two that overlap is in front. The new game shows all, always in the same order. The check
+  finds these places dot by dot, and says how many pictures had them.
+- The swamp's flash starts and stops one picture earlier in the original. The check leaves those
+  pictures out, and the first two of the text when the night falls.
 
 ## Legal
 

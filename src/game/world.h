@@ -2,8 +2,8 @@
 #pragma once
 #include "rom.h"
 
-/* A screen is 32 by 28 tiles of 8 by 8 dots. */
-enum { SCREEN_ROWS = 28, SCREEN_COLS = 32, SCREEN_WIDTH = 256, SCREEN_HEIGHT = 224 };
+/* A screen is 32 by 28 tiles of 8 by 8 dots. The scene starts some lines down in the picture. */
+enum { SCREEN_ROWS = 28, SCREEN_COLS = 32, SCREEN_WIDTH = 256, SCREEN_HEIGHT = 224, SCENE_TOP = 13 };
 
 enum { KIND_TOWN, KIND_MANSION, KIND_WOODS, KIND_MARSH, KIND_LATER_WOODS, KIND_CASTLE };
 

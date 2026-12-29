@@ -5,7 +5,7 @@
 
 #include "game.h"
 
-enum { BLACK = 0x0F, GOLD = 0x27, BRASS = 0x17, PINK = 0x26, RED = 0x16, WINE = 0x06, WHITE = 0x30 };
+enum { GOLD = 0x27, BRASS = 0x17, PINK = 0x26, RED = 0x16, WINE = 0x06, WHITE = 0x30 };
 enum { RING_AT = 4, RING = 26, ICON_AT = 9, ICON = 16 };
 enum { BAR_X = 30, BAR_Y = 13, BAR_H = 8, HEARTS_X = 31, HEARTS_Y = 25, NUMBER_X = 41 };
 enum { DIGIT_TILES = 111 * 32, BLINK = 16 };

@@ -1,5 +1,7 @@
 /* The rules: plain C, whole numbers, no platform code. One step is one picture of the NES. */
 #pragma once
+#include "actor.h"
+#include "box.h"
 #include "changes.h"
 #include "rom.h"
 #include "world.h"
@@ -9,6 +11,7 @@ enum { BUTTON_RIGHT = 1, BUTTON_LEFT = 2, BUTTON_DOWN = 4, BUTTON_UP = 8, BUTTON
 /* The original's numbers, as are those of the weapons and whips. */
 typedef enum {
     SIMON_STANDS, SIMON_WALKS, SIMON_JUMPS, SIMON_KNEELS, SIMON_WHIPS, SIMON_FALLS,
+    SIMON_HURT, /* something threw him back */
     SIMON_TO_STAIRS = 7, /* he walks to where they begin */
     SIMON_MOUNTS, SIMON_ON_STAIRS, SIMON_CLIMBS
 } SimonState;
@@ -30,7 +33,7 @@ typedef struct {
     uint8_t before; /* the state in which he raised the whip */
     bool right;     /* where he looks */
     bool jumping;   /* until he falls fast; the view doesn't follow him then */
-    uint8_t motion, motion_at, motion_wait; /* which row of pictures, the next one, and until when */
+    Motion motion;
     uint8_t figure;
     uint8_t blink;
     /* Stairs. */
@@ -39,6 +42,7 @@ typedef struct {
     bool goes_up;        /* he came to their lower end */
     bool rise_right;     /* they go up to the right */
     uint8_t climb_at;    /* which picture of climbing */
+    uint8_t hurt_for;    /* steps in which he can't do anything */
 } Simon;
 
 /* The whip while it is out: its handle, and the rest once it is long. */
@@ -56,11 +60,16 @@ typedef enum {
     MODE_AREA,    /* the way led to another area */
     MODE_LOAD,    /* the picture is dark while the original puts the room together */
     MODE_WAIT,    /* before the first room, and after a death */
-    MODE_DEAD
+    MODE_DEAD,
+    MODE_TEXT,    /* night falls or the day breaks: the text about it */
+    MODE_FADES, MODE_TURNS, MODE_BRIGHTENS,
+    MODE_LEVEL    /* he reached a new level */
 } Mode;
 
 /* Where he comes back after a death: the last ground he stood on. */
 typedef struct { uint16_t view_x, view_y; uint8_t x, y, kind, area, section; } Checkpoint;
+
+enum { FADED = 0xFF };
 
 typedef struct Game {
     uint64_t changes; /* a bit for each Change that is on */
@@ -71,6 +80,7 @@ typedef struct Game {
     uint8_t mode_wait;
     uint8_t dark; /* steps until the picture shows */
     bool paused;
+    uint8_t random; /* the original's number at this step; the only chance in the rules */
 
     /* Where he is. A section seen from the right has bit 7 set, as in the original. */
     uint8_t kind, area, section;
@@ -88,6 +98,23 @@ typedef struct Game {
     uint8_t dying, dying_wait; /* 0: alive */
     bool place_on_ground;      /* after a death */
     Checkpoint back;
+
+    /* The time of day. The day starts at 6, the night at 18. */
+    uint8_t day, hour, minute, minute_wait;
+    bool night;
+    Box box;
+    uint8_t fade, fade_next; /* how bright the colors are, 0 to 3 */
+
+    Actor actors[ACTORS];
+    uint16_t who;       /* the room's list of them in the ROM */
+    uint16_t last_view_x, last_view_y; /* where the view was before the last step */
+    int8_t moved_x, moved_y; /* how the view moved, as they see it */
+    bool who_at_once;   /* all in the view come, not only those at its edge */
+    uint8_t safe;       /* steps until he can be hurt again */
+    bool shield_up;     /* it is before him */
+    uint8_t level;      /* 0 to 6 */
+    uint16_t experience;
+    uint8_t level_step, level_wait;
 
     uint8_t flash;            /* steps until the scene has its own colors again; in a swamp it flashes */
     bool flash_shows;
@@ -112,6 +139,12 @@ void game_enter(Game *game, int kind, int area, int section);
 
 /* The tile at a place in the view, off from it by some dots. */
 TileClass game_tile(const Game *game, const Rom *rom, int x, int y);
+
+/* The same for a place beside the view as well. */
+TileClass game_tile_wide(const Game *game, const Rom *rom, int x, int y);
+
+/* Play stops while he blinks and all his health comes back. */
+void game_level_up(Game *game);
 
 /* Whether he can be in it: air, or a swamp. */
 static inline bool tile_open(TileClass tile) { return tile == TILE_AIR || tile == TILE_SWAMP; }

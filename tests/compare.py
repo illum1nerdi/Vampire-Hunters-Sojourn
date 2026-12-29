@@ -3,8 +3,8 @@
 usage: compare.py PLAY SIM ROM [--walks N] [--seed S] [--steps N] [--at KIND.AREA.SECTION] [--pictures FOLDER]
 
 PLAY and SIM are build/play and build/sim. Each walk presses buttons at random, in a way that gets
-somewhere. The original's people and enemies are kept away and its clock stands still, as the new
-game doesn't have those yet. Prints the first difference of each walk's steps, how many of its
+somewhere. People and enemies the new game doesn't have yet are kept away from the original.
+Prints the first difference of each walk's steps, how many of its
 pictures are the same, and with --pictures saves the most different one of each walk.
 """
 import argparse, os, random, struct, subprocess, sys, tempfile
@@ -12,11 +12,18 @@ import argparse, os, random, struct, subprocess, sys, tempfile
 RAM, FRAME = 2048, 2048 + 256 + 2048 + 32 + 61440
 PICTURE = FRAME - 61440
 WIDTH, HEIGHT = 256, 240
-STATE = '<BBBBBBHBHBBBBBhhBBBBBBBBBBBB'
+STATE = '<BBBBBBHBHBBBBBhhBBBBBBBBBBBBBHBHBBBBBBBB'
 NAMES = ('mode dark dying kind area section view_x view_x_part view_y view_y_part x x_part y y_part speed_x speed_y state figure right '
-         'whip whip_x whip_y whip_end whip_end_x whip_end_y health lives flash').split()
-STEP = 40 + WIDTH * HEIGHT
-MODES = {8: 1, 10: 2, 2: 3, 0: 4, 1: 4, 3: 0}
+         'whip whip_x whip_y whip_end whip_end_x whip_end_y health lives flash '
+         'health_most hearts level experience night day hour minute minute_wait safe blink box').split()
+ACTORS, ACTORS_AT, HEAD = 12, 64, 320
+ACTOR = '<BBBBBBBBhhBBBBBB'
+ACTOR_NAMES = 'type place state away x x_part y y_part speed_x speed_y right figure blink health hurt step'.split()
+STEP = HEAD + WIDTH * HEIGHT
+PLAYS, LEVEL = 0, 10
+MODES = {8: 1, 10: 2, 2: 3, 0: 4, 1: 4, 3: PLAYS, 4: 6, 5: 7, 6: 8, 7: 9}
+SHOWS = (0, 6, 7, 9, 10)  # in these modes the scene can be seen
+LISTS = 0x8192  # bank 1: who lives where, by kind, area and section
 # The original has bits of other rows, or their colors, at the very top and bottom, outside of
 # these lines.
 FIRST_LINE, END_LINE = 13, 229
@@ -31,18 +38,56 @@ def f_colors(frame):
     return frame * FRAME + PICTURE - 32
 
 
-def crowded(sprites):
-    """Whether the console leaves some out, as there are more than eight of them on a line."""
-    lines = [0] * 256
+def explained(sprites, dots):
+    """The dots that differ for a known reason. The console leaves some sprites out where more than
+    eight are on a line, and the original changes in each picture which of two is in front. The new
+    game shows all, always in the same order."""
+    on = [[] for _ in range(HEIGHT)]
     for i in range(0, 256, 4):
-        if sprites[i] < 0xEF:
-            for y in range(sprites[i], min(sprites[i] + 16, 256)):
-                lines[y] += 1
-    return max(lines) > 8
+        for y in range(sprites[i] + 1, min(sprites[i] + 17, HEIGHT)):
+            on[y].append(sprites[i + 3])
+    return {d for d in dots if len(on[d // WIDTH]) > 8 or sum(x <= d % WIDTH < x + 8 for x in on[d // WIDTH]) > 1}
 
 
 def signed(v):
     return v - 65536 if v & 0x8000 else v
+
+
+def decimal(v):
+    return (v >> 4) * 10 + (v & 15)
+
+
+def original_actor(r, i):
+    i += 6
+    return dict(type=r[0x3B4 + i], place=r[0x432 + i], state=r[0x3D8 + i], away=r[0x3C6 + i] & (0xC7 if r[0x2C] == 3 and not r[0x3F] else 0xC3), x=r[0x348 + i], x_part=r[0x35A + i],
+                y=r[0x324 + i], y_part=r[0x336 + i], speed_x=signed(r[0x390 + i] << 8 | r[0x3A2 + i]), speed_y=signed(r[0x36C + i] << 8 | r[0x37E + i]),
+                right=int(r[0x420 + i] != 0), figure=r[0x300 + i], blink=r[0x312 + i], health=r[0x4C2 + i], hurt=r[0x4F8 + i], step=r[0x444 + i])
+
+
+def unknown_ones(prg, known):
+    """Changes to the ROM that put all others where nobody ever comes."""
+    byte = lambda a: prg[0x4000 + (a & 0x3FFF)]
+    word = lambda a: byte(a) | byte(a + 1) << 8
+
+    def table(at):
+        """The addresses in a table that ends where the first of them points."""
+        found, end = [], 0xFFFF
+        while at < end and 0x8000 <= word(at) < 0xC000:
+            found.append(word(at))
+            if word(at) > at:
+                end = min(end, word(at))
+            at += 2
+        return found
+
+    lines = set()
+    for areas in table(LISTS)[:6]:
+        for sections in table(areas):
+            for who in table(sections):
+                while byte(who) != 0xFF and who < 0xBFFC:
+                    if byte(who + 2) not in known:
+                        lines.add(f'1 {who + 1:X} FE')
+                    who += 4
+    return sorted(lines)
 
 
 def original_state(r):
@@ -51,7 +96,9 @@ def original_state(r):
     s = dict(kind=r[0x30], area=r[0x50], section=r[0x51], view_x=word(0x54, 0x53), view_x_part=r[0x52], view_y=r[0x57] * 224 + r[0x56],
              view_y_part=r[0x55], x=r[0x348], x_part=r[0x35A], y=r[0x324], y_part=r[0x336], speed_x=signed(word(0x6D, 0x6C)),
              speed_y=signed(word(0x36C, 0x37E)), state=r[0x3D8], figure=r[0x300], right=int(r[0x420] != 0), whip=r[0x301], whip_x=r[0x349],
-             whip_y=r[0x325], whip_end=r[0x302], whip_end_x=r[0x34A], whip_end_y=r[0x326], health=r[0x80], lives=r[0x31])
+             whip_y=r[0x325], whip_end=r[0x302], whip_end_x=r[0x34A], whip_end_y=r[0x326], health=r[0x80], lives=r[0x31], health_most=r[0x81],
+             hearts=decimal(r[0x49]) * 100 + decimal(r[0x48]), level=r[0x8B], experience=decimal(r[0x47]) * 100 + decimal(r[0x46]),
+             night=r[0x82], day=r[0x83], hour=decimal(r[0x86]), minute=decimal(r[0x85]), minute_wait=r[0x84], safe=r[0x4F8], blink=r[0x312])
     return s
 
 
@@ -100,7 +147,7 @@ def save_picture(path, pictures):
     out.save(path)
 
 
-def run(args, place, buttons, whip, shield, name):
+def run(args, place, buttons, whip, shield, time, level, name):
     with tempfile.TemporaryDirectory() as folder:
         input_path, log_path = os.path.join(folder, 'input.txt'), os.path.join(folder, 'log')
         lines, last = ['60 START', '70 -', '200 START', '210 -'], None
@@ -110,14 +157,18 @@ def run(args, place, buttons, whip, shield, name):
                 last = b
         with open(input_path, 'w') as f:
             f.write('\n'.join(lines) + '\n')
-        # An empty list of who is there, and a clock that stands still. These addresses hold FF.
-        nobody = 0xCAB6 if 'europe' in args.rom.lower() else 0xCB03
-        pokes = [(300, 99999, 0x3D, nobody & 255), (300, 99999, 0x3E, nobody >> 8), (300, 99999, 0x84, 0),
-                 (300, 99999, 0x434, whip), (300, 99999, 0x4F, shield)]
-        if place != '0.0.0':
-            kind, area, section = (int(p) for p in place.split('.'))
-            pokes += [(START + 30, START + 30, at, v) for at, v in ((0x30, kind), (0x50, area), (0x51, section), (0x2C, 8))]
-        command = [os.path.abspath(args.play), args.rom, '--input', input_path, '--frames', str(START + 40 + len(buttons)), '--log', log_path]
+        patch_path = os.path.join(folder, 'patch.txt')
+        with open(patch_path, 'w') as f:
+            f.write('\n'.join(args.patch) + '\n')
+        kind, area, section = (int(p) for p in place.split('.'))
+        night, hour, minute = time
+        experience = 99 + 50 * level  # two more points and he reaches the next level
+        bcd = lambda v: v // 10 * 16 + v % 10
+        pokes = [(300, 99999, 0x434, whip), (300, 99999, 0x4F, shield)]
+        pokes += [(START + 30, START + 30, at, v) for at, v in ((0x30, kind), (0x50, area), (0x51, section), (0x2C, 8), (0x82, night),
+                                                                (0x86, bcd(hour)), (0x85, bcd(minute)), (0x8B, level),
+                                                                (0x47, bcd(experience // 100)), (0x46, bcd(experience % 100)))]
+        command = [os.path.abspath(args.play), args.rom, '--input', input_path, '--frames', str(START + 40 + len(buttons)), '--log', log_path, '--patch', patch_path]
         for a, b, at, v in pokes:
             command += ['--poke', str(a), str(b), f'{at:X}', f'{v:X}']
         subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
@@ -130,20 +181,24 @@ def run(args, place, buttons, whip, shield, name):
     stepped = [f for f in range(first, frames) if ram(f)[0x1D] != ram(f - 1)[0x1D]]
     feed = bytearray()
     for f in stepped:
-        jump = place != '0.0.0' and f == START + 30
-        feed += bytes([ram(f)[0xF7], ram(f)[0x1D], int(jump)]) + (bytes(int(p) for p in place.split('.')) if jump else bytes(3)) + bytes([whip, shield])
+        jump = f == START + 30
+        feed += bytes([ram(f)[0xF7], ram(f)[0x1D], ram(f - 1)[0x2E], int(jump), kind, area, section, whip, shield, night, hour, minute, level, experience & 255, experience >> 8, 0])
     done = subprocess.run([os.path.abspath(args.sim), args.rom], input=bytes(feed), stdout=subprocess.PIPE, check=True).stdout
-    seen, pictures, wrong_pictures, known, worst, most, steps = set(), 0, 0, 0, None, 0, 0
+    seen, types, pictures, order, wrong_pictures, known, worst, most, steps = set(), set(), 0, 0, 0, 0, None, 0, 0
+    new, in_mode = {'mode': None}, 0
     for i, f in enumerate(stepped[:-1]):
         r = ram(stepped[i + 1] - 1)  # when the step is done
         if r[0x18] == 7 or r[0x2C] == 9:
             break  # the game is over, or he went into a house, which the new game can't do yet
         steps += 1
+        last_mode = new['mode']
         new = dict(zip(NAMES, struct.unpack_from(STATE, done, i * STEP)))
+        in_mode = in_mode + 1 if new['mode'] == last_mode else 0
         old = original_state(r)
-        seen.add((new['state'], new['kind'], new['area'], new['section']))
-        skip = {'mode', 'dark', 'dying', 'flash'}
-        if r[0x18] == 5 and MODES[r[0x2C]] != new['mode']:
+        seen.add((new['mode'], new['state'], new['kind'], new['area'], new['section']))
+        skip = {'mode', 'dark', 'dying', 'flash', 'box'}
+        mode = LEVEL if r[0x2C] == 3 and r[0x3F] else MODES.get(r[0x2C])
+        if r[0x18] == 5 and mode != new['mode']:
             print(f'{name}: DIFFERENT at picture {f}, step {i}: the original is in part {r[0x2C]}, the new game in {new["mode"]}')
             return False, seen
         if new['dying']:
@@ -152,41 +207,61 @@ def run(args, place, buttons, whip, shield, name):
         for part in ('whip', 'whip_end'):
             if not old[part] and not new[part]:
                 skip |= {part + '_x', part + '_y'}
-        wrong = [k for k in NAMES if k not in skip and new[k] != old[k]]
+        for j in range(ACTORS):
+            a, b = original_actor(r, j), dict(zip(ACTOR_NAMES, struct.unpack_from(ACTOR, done, i * STEP + ACTORS_AT + j * 18)))
+            b['away'] &= 0xC7 if r[0x2C] == 3 and not r[0x3F] else 0xC3  # the text hides them all
+            if not a['type'] and not b['type']:
+                continue
+            types.add(b['type'])
+            old |= {f'{k}#{j}': v for k, v in a.items()}
+            new |= {f'{k}#{j}': v for k, v in b.items()}
+        wrong = [k for k in new if k not in skip and new[k] != old.get(k)]
         if wrong:
             print(f'{name}: DIFFERENT at picture {f}, step {i}, {old["kind"]}.{old["area"]}.{old["section"]}, state {old["state"]}: '
-                  + ', '.join(f'{k} {old[k]} is {new[k]}' for k in wrong))
+                  + ', '.join(f'{k} {old.get(k)} is {new[k]}' for k in wrong)
+                  + '; types ' + ', '.join(f'#{k[5:]} {v:02X}' for k, v in new.items() if k.startswith('type#') and v))
             if args.all:
                 for j in range(max(i - 12, 0), i + 1):
                     r, n = ram(stepped[j + 1] - 1), dict(zip(NAMES, struct.unpack_from(STATE, done, j * STEP)))
                     o = original_state(r)
                     print(f'  step {j}: buttons {names_of(r[0xF7])}, part {r[0x2C]}; ' + ', '.join(f'{k} {o[k]}' + ('' if o[k] == n[k] else f' ({n[k]})') for k in o))
+                    for k in range(ACTORS):
+                        if r[0x3BA + k]:
+                            print(f'    #{k} ' + ', '.join(f'{x} {y}' for x, y in original_actor(r, k).items()))
             return False, seen
-        # What a step did is seen two pictures later in the original.
-        if i + 2 < len(stepped) and new['mode'] == 0 and not new['dark'] and stepped[i + 2] == f + 2 and ram(f + 2)[0x2C] == 3 and not ram(f + 2)[0x21]:
-            a = log[(f + 2) * FRAME + PICTURE:(f + 3) * FRAME]
-            b = done[i * STEP + 40:(i + 1) * STEP]
+        # What a step did is seen two pictures later in the original, but the scene's tiles and
+        # colors already one picture later. While play stops for the night, only those change.
+        late = 1 if new['mode'] in (6, 7, 9) else 2
+        if i + late < len(stepped) and new['mode'] in SHOWS and not new['dark'] and stepped[i + late] == f + late and MODES.get(ram(f + late)[0x2C]) in SHOWS and not ram(f + late)[0x21]:
+            a = log[(f + late) * FRAME + PICTURE:(f + late + 1) * FRAME]
+            b = done[i * STEP + HEAD:(i + 1) * STEP]
             # The original's colors come a picture before the rest, so the swamp starts and stops
-            # flashing a picture earlier. And falling into a pit makes a splash there.
-            early = (log[f_colors(f + 2) + 1:f_colors(f + 2) + 16:4] == bytes([0x15] * 4)) != bool(new['flash'])
-            # The new game has no limit of eight sprites on a line.
-            if early or new['dying'] or crowded(log[f_colors(f + 2) - 2048 - 256:f_colors(f + 2) - 2048]):
+            # flashing a picture earlier. The text comes over the last step of play, and its first two steps also hide the sprites.
+            early = late == 2 and ram(f + late)[0x2C] == 4 or late == 1 and in_mode < 2 or (log[f_colors(f + late) + 1:f_colors(f + late) + 16:4] == bytes([0x15] * 4)) != bool(new['flash'])
+            if early:
                 known += 1
                 continue
             pictures += 1
             a, b = (bytes(FIRST_LINE * WIDTH) + p[FIRST_LINE * WIDTH:END_LINE * WIDTH] + bytes((HEIGHT - END_LINE) * WIDTH) for p in (a, b))
-            if a != b:
+            dots = [d for d in range(len(a)) if a[d] != b[d]] if a != b else []
+            if dots:
+                sprites = log[f_colors(f + late) - 2048 - 256:f_colors(f + late) - 2048]
+                fine = explained(sprites, dots)
+                dots = [d for d in dots if d not in fine]
+                order += not dots
+            if dots:
                 wrong_pictures += 1
-                dots = [d for d in range(len(a)) if a[d] != b[d]]
                 if args.all:
-                    print(f'  picture {f + 2}, step {i}, {old["kind"]}.{old["area"]}.{old["section"]}, state {old["state"]}: {len(dots)} dots, lines {dots[0] // WIDTH} to {dots[-1] // WIDTH}')
+                    print(f'  picture {f + late}, step {i}, mode {new["mode"]}, box {new["box"]} {r[0x7A]}, {old["kind"]}.{old["area"]}.{old["section"]}, state {old["state"]}: {len(dots)} dots, lines {dots[0] // WIDTH} to {dots[-1] // WIDTH}')
+                if args.all and len(dots) > 90:
+                    print('    sprites', [tuple(sprites[q:q + 4]) for q in range(0, 256, 4) if sprites[q] < 0xEF], 'blinks', [new.get(f'blink#{q}') for q in range(12)], 'clock', r[0x1D])
                 if len(dots) > most:
                     most = len(dots)
-                    worst = f'picture {f + 2}, step {i}, {old["kind"]}.{old["area"]}.{old["section"]}: {len(dots)} dots, lines {dots[0] // WIDTH} to {dots[-1] // WIDTH}'
+                    worst = f'picture {f + late}, step {i}, {old["kind"]}.{old["area"]}.{old["section"]}: {len(dots)} dots, lines {dots[0] // WIDTH} to {dots[-1] // WIDTH}'
                     worst_pictures = [a, b, bytes(0x0F if p == q else 0x16 for p, q in zip(a, b))]
     if worst and args.pictures:
         save_picture(os.path.join(args.pictures, name.replace(' ', '-') + '.png'), worst_pictures)
-    print(f'{name}: {steps} steps the same, {pictures - wrong_pictures} of {pictures} pictures, {known} left out' + (f'; most different: {worst}' if worst else ''))
+    print(f'{name}: {steps} steps the same, {pictures - wrong_pictures} of {pictures} pictures ({order} but for sprites the console leaves out or puts behind others), {known} left out; enemies {" ".join(f"{t:02X}" for t in sorted(types - {0}))}' + (f'; most different: {worst}' if worst else ''))
     return True, seen
 
 
@@ -203,15 +278,21 @@ def main():
     args = parser.parse_args()
     if args.pictures:
         os.makedirs(args.pictures, exist_ok=True)
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'reference', 'tools'))
+    import rom
+    known = {int(t) for t in subprocess.run([os.path.abspath(args.sim), '--known'], stdout=subprocess.PIPE, check=True).stdout.split()}
+    args.patch = unknown_ones(rom.load(args.rom).prg, known)
     good, seen = 0, set()
     for i in range(args.walks):
         place = (args.at or PLACES)[i % len(args.at or PLACES)]
         # Each whip in turn, and every other time the shield, which he carries before him.
         whip, shield = i % 5, i % 2
-        ok, what = run(args, place, walk(random.Random(args.seed + i), args.steps), whip, shield, f'walk {args.seed + i} from {place}')
+        # By day, by night, and shortly before each ends and begins.
+        time = [(0, 12, 0), (1, 20, 0), (0, 17, 20), (1, 5, 20)][i % 4]
+        ok, what = run(args, place, walk(random.Random(args.seed + i), args.steps), whip, shield, time, i % 7, f'walk {args.seed + i} from {place}')
         good += ok
         seen |= what
-    print(f'{good} of {args.walks} walks the same; states seen {sorted({s[0] for s in seen})}, sections {len({s[1:] for s in seen})}')
+    print(f'{good} of {args.walks} walks the same; modes seen {sorted({s[0] for s in seen})}, states {sorted({s[1] for s in seen})}, sections {len({s[2:] for s in seen})}')
     sys.exit(good != args.walks)
 
 

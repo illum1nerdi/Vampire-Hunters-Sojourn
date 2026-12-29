@@ -2,17 +2,28 @@
 
 #include <string.h>
 
+#include "clock.h"
 #include "simon.h"
 
-enum { LOAD_STEPS = 32, DARK_STEPS = 3, WAIT_STEPS = 61, START_HEALTH = 48, START_HEARTS = 50, START_LIVES = 3 };
+enum { LOAD_STEPS = 32, DARK_STEPS = 3, WAIT_STEPS = 61, START_HEALTH = 48, START_HEARTS = 50, START_LIVES = 3, START_HOUR = 12 };
 enum { FROM_RIGHT = 0x80, LEFT_OF_FIRST = 0xFF };
 
-TileClass game_tile(const Game *g, const Rom *rom, int x, int y) {
-    enum { TOP = 13 }; /* the view starts so many lines down in the picture */
+/* The original keeps two screens' width of the room in memory, and 30 rows. What is left of the room
+ * is what is two screens further right, what is right of it is whatever comes next in the ROM, and
+ * what is far below the view is what was there 30 rows higher. */
+enum { LOADED = 512, LOADED_ROWS = 30 };
+
+TileClass game_tile_wide(const Game *g, const Rom *rom, int x, int y) {
     y = (uint8_t)y;
-    if (y < TOP) return TILE_AIR;
-    return world_class(rom, &g->room, (g->view_x + (uint8_t)x) / 8 % (g->room.width * SCREEN_COLS), (g->view_y + y - TOP) / 8);
+    x += g->view_x;
+    if (y < SCENE_TOP) return TILE_AIR;
+    if (x < 0) x += LOADED;
+    int row = (g->view_y + y - SCENE_TOP) / 8;
+    if (row > (g->view_y + SCREEN_HEIGHT) / 8 && row >= LOADED_ROWS) row -= LOADED_ROWS;
+    return world_class(rom, &g->room, x / 8, row);
 }
+
+TileClass game_tile(const Game *g, const Rom *rom, int x, int y) { return game_tile_wide(g, rom, (uint8_t)x, y); }
 
 static int section_number(const Game *g) { return g->section & 0x7F; }
 
@@ -138,6 +149,7 @@ static void to_next_area(Game *g, const Rom *rom) {
 }
 
 static void back_to_life(Game *g) {
+    enum { SAFE_AGAIN = 120 };
     const Checkpoint *back = &g->back;
     g->view_x = back->view_x;
     g->view_y = back->view_y;
@@ -156,6 +168,8 @@ static void back_to_life(Game *g) {
     g->simon.jumping = false;
     g->place_on_ground = true;
     g->health = g->health_most;
+    actors_clear(g);
+    g->safe = SAFE_AGAIN;
     g->mode = MODE_WAIT;
     g->mode_wait = WAIT_STEPS;
 }
@@ -167,6 +181,8 @@ void game_start(Game *g, const Rom *rom) {
     g->health = g->health_most = START_HEALTH;
     g->hearts = START_HEARTS;
     g->lives = START_LIVES;
+    g->hour = START_HOUR;
+    g->fade = 3;
     g->simon.x = 0x80;
     g->simon.y = 0xBD;
     load_room(g, rom);
@@ -180,6 +196,45 @@ void game_enter(Game *g, int kind, int area, int section) {
     g->mode = MODE_SECTION;
 }
 
+void game_level_up(Game *g) {
+    enum { BLINKS = 60 };
+    g->mode = MODE_LEVEL;
+    g->level_step = 0;
+    g->level_wait = BLINKS;
+}
+
+static void level_step(Game *g) {
+    enum { STARTS, BLINKS, HEALS, ENDS };
+    switch (g->level_step) {
+    case STARTS: g->level_step = BLINKS; break;
+    case BLINKS:
+        g->simon.blink = g->clock & 3;
+        if (--g->level_wait) break;
+        g->simon.blink = 0;
+        g->level_step = HEALS;
+        break;
+    case HEALS:
+        if (g->clock & 3 || ++g->health < g->health_most) break;
+        g->health = g->health_most;
+        g->level_step = ENDS;
+        break;
+    case ENDS: g->mode = MODE_PLAY; break;
+    }
+}
+
+static void play(Game *g, const Rom *rom) {
+    if (clock_step(g)) return;
+    const int x = g->last_view_x = g->view_x, y = g->last_view_y = g->view_y;
+    const bool was_dying = g->dying;
+    simon_step(g, rom);
+    whip_step(g, rom);
+    /* In the very step in which he dies, the original moves them as in the step before. */
+    if (was_dying || !g->dying) g->moved_x = (int8_t)(x - g->view_x), g->moved_y = (int8_t)(y - g->view_y);
+    if (g->moved_x || g->moved_y || g->who_at_once) actors_arrive(g, rom);
+    actors_step(g, rom, g->moved_x, g->moved_y);
+    actors_touch(g, rom);
+}
+
 void game_step(Game *g, const Rom *rom, uint8_t buttons) {
     g->pressed = buttons & (uint8_t)~g->held;
     g->held = buttons;
@@ -189,15 +244,17 @@ void game_step(Game *g, const Rom *rom, uint8_t buttons) {
     if (g->dark) g->dark--;
     switch (g->mode) {
     case MODE_PLAY:
-        simon_step(g, rom);
-        whip_step(g, rom);
+        play(g, rom);
         break;
+    case MODE_TEXT: case MODE_FADES: case MODE_TURNS: case MODE_BRIGHTENS: clock_change_step(g, rom); break;
+    case MODE_LEVEL: level_step(g); break;
     case MODE_SECTION: to_next_section(g, rom); break;
     case MODE_AREA: to_next_area(g, rom); break;
     case MODE_LOAD:
         if (--g->mode_wait) break;
         if (g->place_on_ground) simon_to_ground(g, rom);
         g->place_on_ground = false;
+        actors_enter(g, rom);
         g->mode = MODE_PLAY;
         g->dark = DARK_STEPS + 1;
         break;

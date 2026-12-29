@@ -123,6 +123,7 @@ int main(int argc, char **argv) {
                 SDL_SetWindowFullscreen(window, !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));
         }
         if (input_lost() && game.mode == MODE_PLAY) game.paused = true;
+        game.random = (uint8_t)SDL_rand(256);
         game_step(&game, &rom, input_take());
         if (options.steps && steps >= options.steps) quit = true;
         draw(renderer, texture, quit ? options.shot : NULL);
