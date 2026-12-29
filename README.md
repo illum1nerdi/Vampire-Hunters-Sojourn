@@ -19,8 +19,8 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
 
 ## Building
 
-You need Git, CMake 3.20 or later, Ninja, Python 3 and a C compiler. So far it is built and tested on
-Windows with GCC from [MSYS2](https://www.msys2.org/). In its MINGW64 shell:
+You need Git, CMake 3.20 or later, Ninja, Python 3 and a C compiler. It is built and tested on Windows
+with GCC from [MSYS2](https://www.msys2.org/), and on Ubuntu 22.04. In the MINGW64 shell of MSYS2:
 
 ```sh
 pacman -S git mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-python mingw-w64-x86_64-sdl3
@@ -28,8 +28,13 @@ cmake -S . -B build -G Ninja
 cmake --build build
 ```
 
-If SDL3 3.4 or later isn't installed, CMake downloads and builds it. The new game is then
-`build/VampireHuntersSojourn.exe`, and the original `build/SimonsQuestReference.exe`. The second one
+On Linux only the two `cmake` lines are needed, and the programs have no `.exe`. If SDL3 3.4 or later
+isn't installed, CMake downloads and builds it. That stops with the name of any package SDL3 misses;
+the game doesn't need XTEST, so `-DSDL_X11_XTEST=OFF` does instead of that one. In WSL, take the Windows
+folders out of `PATH` first, or CMake may find the SDL3 of MSYS2. With an NVIDIA card in WSL the program
+can crash as it closes: that is in the driver, and `LIBGL_ALWAYS_SOFTWARE=1` avoids it.
+
+The new game is then `build/VampireHuntersSojourn.exe`, and the original `build/SimonsQuestReference.exe`. The second one
 holds the original's code, so don't share it.
 
 ## Playing
