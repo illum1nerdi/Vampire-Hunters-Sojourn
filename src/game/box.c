@@ -49,9 +49,10 @@ static void place(Box *b, int view_x, int view_y) {
 static void choose(Game *g, const Rom *rom) {
     enum { BLINK_FOR = 48 };
     Box *b = &g->box;
-    b->cursor = true;
-    if (g->pressed & (BUTTON_RIGHT | BUTTON_LEFT)) b->yes = !b->yes;
-    else if (g->pressed & BUTTON_WHIP && (!b->yes || goods_buy(g, rom, b->goods))) {
+    const bool turns = g->pressed & (BUTTON_RIGHT | BUTTON_LEFT);
+    if (turns) b->yes = !b->yes;
+    if (turns || !(g->pressed & BUTTON_WHIP)) b->cursor = true;
+    else if (!b->yes || goods_buy(g, rom, b->goods)) {
         b->wait = BLINK_FOR;
         b->at++;
     }
