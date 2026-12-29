@@ -77,7 +77,7 @@ holds the original's code, so don't share it.
 | Password: choose a sign, type it, take it back | arrows, jump, whip | the same |
 
 F1 switches between the new game's changes and the original's way, F2 goes through the enemies' three
-looks (the game starts with the original's), F10 switches the CRT television on and off, F9 goes through its
+looks (the game starts with Darker), F10 switches the CRT television on and off, F9 goes through its
 signals, F5 goes back to the title, F11 fills the
 screen and Escape quits. Options: a ROM file, `--original` (starts with all changes off),
 `--fullscreen`, `--look N` (the enemies' look, 0 to 2), `--no-crt` (starts with plain pixels),
