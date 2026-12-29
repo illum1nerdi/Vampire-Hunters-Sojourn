@@ -4,12 +4,12 @@
 #pragma once
 #include "screen.h"
 
-enum { TALE_PAGES = 4, TALE_LINES = 4, TALE_WIDE = 15 };
+enum { TALE_PAGES = 4, TALE_LINES = 5, TALE_WIDE = 15 };
 
 /* Over the original's opening, on the second page of the title. */
 void tale_open(Screen *screen);
 
-/* A line of an ending's text; which is 0 to 2, the last for the fewest days. */
+/* A line of an ending's text, or "" after a page's last; which is 0 to 2, the last for the fewest days. */
 const char *tale_line(int which, int page, int line);
 /* The tile of a letter there. */
 uint8_t tale_sign(char letter);

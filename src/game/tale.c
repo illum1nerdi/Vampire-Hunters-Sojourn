@@ -21,20 +21,21 @@ void tale_open(Screen *s) {
 
 const char *tale_line(int which, int page, int line) {
     static const char *const LINES[3][TALE_PAGES][TALE_LINES] = {
-        { { "THE BATTLE IS", "OVER. BUT SIMON", "CAME TOO LATE.", "" },
-          { "THE CURSE HAD", "GROWN TOO", "STRONG, AND IT", "TOOK HIS LIFE." },
-          { "REMEMBER HIS", "NAME WELL. IT", "WAS SIMON", "BELMONT." },
-          { "FOR IN THE DARK", "BELOW, DRACULA", "IS STIRRING", "AGAIN." } },
-        { { "THE BATTLE IS", "OVER. DRACULA", "WILL NOT RISE", "AGAIN." },
-          { "BUT SIMON'S", "WOUNDS WERE TOO", "DEEP. HERE HE", "KNELT AND DIED." },
-          { "TRANSYLVANIA", "WILL NOT FORGET", "HIM. ITS PEOPLE", "WILL PRAY" },
-          { "THAT ONE AS", "BRAVE WILL COME", "WHEN EVIL DOES.", "" } },
-        { { "THE BATTLE IS", "OVER. DRACULA'S", "LEGEND IS AT AN", "END." },
-          { "SIMON'S WOUND", "HAS HEALED, AND", "THE CURSE IS", "GONE FOREVER." },
+        { { "THE BATTLE IS", "OVER, BUT SIMON", "DID NOT SURVIVE", "THE CURSE" },
+          { "AND DIED OF HIS", "WOUND." },
+          { "THE NIGHT GROWS", "DARK AND COLD." },
+          { "DRACULA STIRS", "YET AGAIN..." } },
+        { { "DRACULA IS", "DEFEATED, BUT", "SIMON'S WOUND", "WAS TOO DEEP" },
+          { "AND HE COULD", "NOT CARRY ON..." },
+          { "TRANSYLVANIA", "WILL NEVER", "FORGET HIM." },
+          { "PEOPLE PRAY ONE", "AS BRAVE AS HE", "WILL ARISE WHEN", "EVIL RETURNS." } },
+        { { "THE BATTLE IS", "OVER AND", "DRACULA HAS", "BEEN BANISHED", "ONCE AGAIN." },
+          { "DRACULA'S CURSE", "IS GONE AND", "SIMON'S WOUND", "HAS FINALLY", "HEALED." },
           { "WHERE HIS BLOOD", "AND SWEAT FELL", "ON THE SOIL OF", "TRANSYLVANIA," },
-          { "FLOWERS OF JOY", "WILL BLOOM WHEN", "SPRING COMES.", "" } },
+          { "FLOWERS OF JOY", "WILL BLOOM WHEN", "SPRING COMES." } },
     };
-    return LINES[which][page][line];
+    const char *text = LINES[which][page][line];
+    return text ? text : "";
 }
 
 uint8_t tale_sign(char c) {

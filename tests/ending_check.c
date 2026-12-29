@@ -35,7 +35,11 @@ static bool shows(int which, int page) {
     for (int line = 0; line < TALE_LINES; line++) {
         const char *text = tale_line(which, page, line);
         for (int i = 0, n = (int)strlen(text); i < TALE_WIDE; i++)
-            if (game.front.screen.page[0][TEXT_AT + line * ROW + i] != tale_sign(i < n ? text[i] : ' ')) return false;
+            {
+            enum { FIRST_LETTER = 0xC6 };
+            const uint8_t is = game.front.screen.page[0][TEXT_AT + line * ROW + i];
+            if (i < n && text[i] != ' ' ? is != tale_sign(text[i]) : is >= FIRST_LETTER) return false;
+        }
     }
     return true;
 }
@@ -47,7 +51,7 @@ static void ends(int day, bool new) {
     game.day = (uint8_t)day;
     game.whipped_aside = new; /* it must not hide the new game's hand */
     front_won(&game);
-    int page = 0, steps = 0;
+    int page = 0, steps = 0, ash = 0;
     bool rose = false;
     for (; steps < 30000 && (game.front.part == FRONT_WON || game.front.part == FRONT_ENDS); steps++) {
         game_step(&game, &rom, 0);
@@ -63,7 +67,9 @@ static void ends(int day, bool new) {
             rose = true;
             check(!new || !e->figure[HAND].hidden, "the hand is hidden", day);
         }
-        check(!new || !which || e->figure[SIMON].figure, "Simon is gone", day);
+        check(!new || !which || e->figure[SIMON].figure || (which == 1 && page > 1), "Simon is gone too soon", day);
+        check(!new || which != 1 || page < 3 || !e->figure[SIMON].figure, "Simon isn't ash", day);
+        if (new && e->ash != ash) save("ash", ash = e->ash);
         check(which || !e->figure[SIMON].figure, "Simon is there", day);
     }
     check(game.front.part == FRONT_COMES || game.front.part == FRONT_TITLE, "it doesn't end", day);
