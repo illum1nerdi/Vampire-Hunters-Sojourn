@@ -62,6 +62,7 @@ static void draw_look(const Game *g, const Rom *rom, Tiles tiles, const uint8_t 
 static void draw_figure(const Game *g, const Rom *rom, Tiles tiles, const uint8_t colors[32], Shown s, Look look, Picture *out) {
     enum { NOTHING = 0xFF };
     static Picture alone;
+    alone.open = out->open;
     if (!fades(g) || (!look && !change_on(g, CHANGE_PEOPLE))) {
         draw_look(g, rom, tiles, colors, s, look, out);
         return;
@@ -79,7 +80,7 @@ static void draw_figure(const Game *g, const Rom *rom, Tiles tiles, const uint8_
 static bool turns_in_sight(const Game *g) { return g->mode == MODE_CUT || (g->mode == MODE_TEXT && g->box.modern); }
 
 /* What sinks into a swamp is behind it: some lines show only Simon. The original forgets that while all stand still. */
-static void draw_actors(const Game *g, const Rom *rom, Tiles tiles, const uint8_t colors[32], Picture *out) {
+static void draw_actors(const Game *g, const Rom *rom, Tiles tiles, const uint8_t colors[32], int from, Picture *out) {
     enum { BOG_LINES = 16 };
     const int none = VIEW_H;
     int bog = none;
@@ -90,15 +91,16 @@ static void draw_actors(const Game *g, const Rom *rom, Tiles tiles, const uint8_
     if (lines) memcpy(scene, out->dot[bog], (size_t)lines * VIEW_W);
     for (int i = ACTORS - 1; i >= 0; i--) {
         const Actor *a = &g->actors[i];
-        if (a->type && !a->away) draw_figure(g, rom, tiles, colors, (Shown){ a->figure, a->blink, a->right, a->x, a->y }, (Look)g->enemy_look, out);
+        const uint8_t hidden = out->open ? a->away & (uint8_t)~(AWAY_X | AWAY_SIDE) : a->away;
+        if (a->type && !hidden) draw_figure(g, rom, tiles, colors, (Shown){ a->figure, a->blink, a->right, actor_x(a) - from, a->y }, (Look)g->enemy_look, out);
     }
     for (int i = THROWN - 1; i >= 0; i--) {
         const Actor *a = &g->thrown[i];
-        if (a->type && !a->away) draw_figure(g, rom, tiles, colors, (Shown){ a->figure, a->blink, a->right, a->x, a->y }, LOOK_ORIGINAL, out);
+        if (a->type && !a->away) draw_figure(g, rom, tiles, colors, (Shown){ a->figure, a->blink, a->right, a->x - from, a->y }, LOOK_ORIGINAL, out);
     }
     for (int i = 1; i >= 0; i--) {
         const WhipMove *w = &g->whip_move;
-        if (w->out && !w->part[i].aside) draw_figure(g, rom, tiles, colors, (Shown){ w->part[i].figure, w->blink, w->right, w->part[i].x, w->part[i].y }, LOOK_ORIGINAL, out);
+        if (w->out && !w->part[i].aside) draw_figure(g, rom, tiles, colors, (Shown){ w->part[i].figure, w->blink, w->right, w->part[i].x - from, w->part[i].y }, LOOK_ORIGINAL, out);
     }
     if (lines) memcpy(out->dot[bog], scene, (size_t)lines * VIEW_W);
 }
@@ -110,51 +112,133 @@ static bool seen(const Game *g) {
     }
 }
 
-void render_game(const Game *g, const Rom *rom, Picture *out) {
-    enum { FLASH_COLOR = 0x15 };
-    if (g->front.part && g->front.part != FRONT_WON) {
-        front_draw(g, rom, out);
-        return;
-    }
-    if (g->mode == MODE_WAIT) {
-        front_draw_lives(g, rom, out);
-        return;
-    }
-    if (!seen(g)) {
-        picture_clear(out, BLACK);
-        return;
-    }
+/* What has no scene. False if there is one. */
+static bool draw_page(const Game *g, const Rom *rom, Picture *out) {
+    if (g->front.part && g->front.part != FRONT_WON) front_draw(g, rom, out);
+    else if (g->mode == MODE_WAIT) front_draw_lives(g, rom, out);
+    else if (!seen(g)) picture_clear(out, BLACK);
+    else return false;
+    return true;
+}
+
+typedef struct {
+    Tiles tiles;
     uint8_t colors[32];
-    const Tiles tiles = world_tiles(rom, g->kind, g->area);
-    world_colors(rom, g->kind, g->area, g->section & 0x7F, g->night, colors);
+    int x, y;
+    bool only_text; /* the original hides all but the text */
+} View;
+
+static View view_of(const Game *g, const Rom *rom) {
+    enum { FLASH_COLOR = 0x15 };
+    View v = { .tiles = world_tiles(rom, g->kind, g->area), .only_text = g->mode == MODE_TEXT && !g->box.modern };
+    world_colors(rom, g->kind, g->area, g->section & 0x7F, g->night, v.colors);
     if (g->flash_shows)
-        for (int i = 1; i < 16; i += 4) colors[i] = FLASH_COLOR;
-    if (fades(g)) clock_fade(g, colors);
+        for (int i = 1; i < 16; i += 4) v.colors[i] = FLASH_COLOR;
+    if (fades(g)) clock_fade(g, v.colors);
     /* When play stops while he runs, the original's scene stays one step behind. */
     const bool stops = g->mode != MODE_PLAY && g->mode != MODE_SHAKES && !turns_in_sight(g);
-    const int view_x = stops ? g->last_view_x : g->view_x, view_y = stops ? g->last_view_y : g->view_y;
-    draw_scene(g, rom, tiles, colors, view_x + (g->mode == MODE_SHAKES && g->mode_wait < SHAKES_FOR ? g->clock % 2 * 2 : 0), view_y, out);
-    const bool only_text = g->mode == MODE_TEXT && !g->box.modern;
-    if (only_text || ((g->mode == MODE_TALK || g->mode == MODE_STATUS) && g->box.hides)) {
-        box_draw(g, rom, tiles, colors, view_x, view_y, out);
-        if (only_text) return;
-    } else {
-        draw_actors(g, rom, tiles, colors, out);
-        draw_figure(g, rom, tiles, colors, (Shown){ g->simon.figure, g->simon.blink, g->simon.right, g->simon.x, g->simon.y }, LOOK_ORIGINAL, out);
-    }
-    if (change_on(g, CHANGE_BOX) && g->mode == MODE_PLAY && g->near_someone && !g->box.at_once) dialog_draw_hint(g, rom, tiles, out);
-    if (g->mode == MODE_PLAY && g->clue_shows) dialog_draw_clue(rom, tiles, out);
-    if (g->mode == MODE_TALK && g->box.modern) dialog_draw(g, rom, tiles, view_x & 7, (view_y - TOP) & 7, out);
-    if (g->mode == MODE_TEXT) box_draw(g, rom, tiles, colors, view_x, view_y, out);
-    if (g->mode == MODE_MENU) {
-        menu_draw(g, rom, out);
-        return;
-    }
-    if (fades(g)) return;
-    if (g->front.part == FRONT_WON) return; /* Dracula is slain */
+    v.x = stops ? g->last_view_x : g->view_x, v.y = stops ? g->last_view_y : g->view_y;
+    return v;
+}
+
+static bool box_hides(const Game *g, const View *v) { return v->only_text || ((g->mode == MODE_TALK || g->mode == MODE_STATUS) && g->box.hides); }
+
+/* The scene and all in it, from so many dots beside the view on. */
+static void draw_world(const Game *g, const Rom *rom, const View *v, int from, Picture *out) {
+    draw_scene(g, rom, v->tiles, v->colors, v->x + from + (g->mode == MODE_SHAKES && g->mode_wait < SHAKES_FOR ? g->clock % 2 * 2 : 0), v->y, out);
+    if (box_hides(g, v)) return;
+    draw_actors(g, rom, v->tiles, v->colors, from, out);
+    draw_figure(g, rom, v->tiles, v->colors, (Shown){ g->simon.figure, g->simon.blink, g->simon.right, g->simon.x - from, g->simon.y }, LOOK_ORIGINAL, out);
+}
+
+/* What stands at a place in the original's view. */
+static void draw_over_view(const Game *g, const Rom *rom, const View *v, Picture *out) {
+    if (box_hides(g, v)) box_draw(g, rom, v->tiles, v->colors, v->x, v->y, out);
+    if (change_on(g, CHANGE_BOX) && g->mode == MODE_PLAY && g->near_someone && !g->box.at_once) dialog_draw_hint(g, rom, v->tiles, out);
+}
+
+/* What stands in the picture's middle; the scene's place under its left edge is x. */
+static void draw_over_middle(const Game *g, const Rom *rom, const View *v, int x, Picture *out) {
+    if (g->mode == MODE_PLAY && g->clue_shows) dialog_draw_clue(rom, v->tiles, out);
+    if (g->mode == MODE_TALK && g->box.modern) dialog_draw(g, rom, v->tiles, x & 7, (v->y - TOP) & 7, out);
+    if (g->mode == MODE_TEXT && !v->only_text) box_draw(g, rom, v->tiles, v->colors, x, v->y, out);
+    if (g->mode == MODE_MENU) menu_draw(g, rom, out);
+}
+
+/* What stands in the upper corners. Not with the menus, and not when Dracula is slain. */
+static bool has_corners(const Game *g, const View *v) { return !v->only_text && g->mode != MODE_MENU && !fades(g) && g->front.part != FRONT_WON; }
+
+static void draw_right_corner(const Game *g, const Rom *rom, Picture *out) {
     if (change_on(g, CHANGE_SKY)) hud_draw_sky(rom, &(Sky){ g->day, g->hour, g->minute, g->night }, out->dot[0], VIEW_W);
+}
+
+static void draw_left_corner(const Game *g, const Rom *rom, const View *v, Picture *out) {
     if (change_on(g, CHANGE_HUD)) {
         const HudState hud = { g->health, g->health_most, g->hearts, g->weapon, g->weapon == WEAPON_LAURELS ? g->laurels : g->garlic, g->clock };
         hud_draw(rom, &hud, out->dot[0], VIEW_W);
-    } else if (g->mode != MODE_SHAKES) render_life_bar(g, rom, tiles, colors, out); /* the original forgets it then */
+    } else if (g->mode != MODE_SHAKES) render_life_bar(g, rom, v->tiles, v->colors, out); /* the original forgets it then */
+}
+
+void render_game(const Game *g, const Rom *rom, Picture *out) {
+    if (draw_page(g, rom, out)) return;
+    const View v = view_of(g, rom);
+    draw_world(g, rom, &v, 0, out);
+    draw_over_view(g, rom, &v, out);
+    draw_over_middle(g, rom, &v, v.x, out);
+    if (!has_corners(g, &v)) return;
+    draw_right_corner(g, rom, out);
+    draw_left_corner(g, rom, &v, out);
+}
+
+/* The wide picture is drawn in pieces of the NES's size. */
+void render_wide(const Game *g, const Rom *rom, WidePicture *out) {
+    enum { RIGHT = WIDE_W - VIEW_W };
+    static Picture piece;
+    if (!change_on(g, CHANGE_WIDE)) {
+        piece.open = false;
+        render_game(g, rom, &piece);
+        wide_center(out, VIEW_W, &piece);
+        return;
+    }
+    piece.open = false;
+    if (draw_page(g, rom, &piece)) {
+        wide_center(out, WIDE_W, &piece);
+        return;
+    }
+    piece.open = true;
+    const View v = view_of(g, rom);
+    const Sight sight = game_sight(g, v.x);
+    const bool narrow = sight.to - sight.from == VIEW_W;
+    const int view_at = narrow ? WIDE_SIDE : -sight.from; /* the view's left edge in the picture */
+    if (narrow) {
+        draw_world(g, rom, &v, 0, &piece);
+        wide_center(out, WIDE_W, &piece);
+    } else {
+        out->w = WIDE_W;
+        draw_world(g, rom, &v, sight.from, &piece);
+        wide_put(out, 0, &piece);
+        draw_world(g, rom, &v, sight.to - VIEW_W, &piece);
+        wide_put(out, RIGHT, &piece);
+    }
+    wide_take(out, view_at, &piece);
+    draw_over_view(g, rom, &v, &piece);
+    wide_put(out, view_at, &piece);
+    static Picture middle;
+    middle.open = true;
+    wide_take(out, WIDE_SIDE, &middle);
+    draw_over_middle(g, rom, &v, v.x - view_at + WIDE_SIDE, &middle);
+    if (g->mode == MODE_MENU) {
+        static Picture left, right;
+        wide_take(out, 0, &left), wide_take(out, RIGHT, &right);
+        menu_darken(&left), menu_darken(&right);
+        wide_put(out, 0, &left), wide_put(out, RIGHT, &right);
+    }
+    wide_put(out, WIDE_SIDE, &middle);
+    if (!has_corners(g, &v)) return;
+    wide_take(out, RIGHT, &piece);
+    draw_right_corner(g, rom, &piece);
+    wide_put(out, RIGHT, &piece);
+    wide_take(out, 0, &piece);
+    draw_left_corner(g, rom, &v, &piece);
+    wide_put(out, 0, &piece);
 }

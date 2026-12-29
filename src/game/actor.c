@@ -12,7 +12,10 @@ enum { BANK = 1 };
 
 /* ---- helpers for each type's rules ---- */
 
-void actor_face(const Game *g, Actor *a) { a->right = (a->x < g->simon.x) == !(a->away & AWAY_X); }
+void actor_face(const Game *g, Actor *a) {
+    if (change_on(g, CHANGE_WIDE)) a->right = actor_x(a) < g->simon.x;
+    else a->right = (a->x < g->simon.x) == !(a->away & AWAY_X);
+}
 
 void actor_go(Actor *a, int speed) { a->speed_x = (int16_t)(a->right ? speed : -speed); }
 
@@ -38,7 +41,7 @@ void actor_remove(Actor *a) { *a = (Actor){ .motion = { a->motion.row, 0, a->mot
 
 bool actor_open(const Game *g, const Actor *a, int dx, int dy) {
     enum { SHORE = 0x10, NEAR = -0x80 };
-    const int page = !(a->away & AWAY_X) ? 0 : a->x < 0x80 ? SCREEN_WIDTH : -SCREEN_WIDTH, x = a->x + page + dx;
+    const int x = actor_x(a) + dx;
     /* The ferry leaves the lake where it begins. */
     if (a->type == ACTOR_FERRYMAN && x < 0 && x >= NEAR && g->view_x + x < SHORE) return true;
     const TileClass tile = game_tile_wide(g, x, a->y + dy);
@@ -159,10 +162,29 @@ static void see_y(Actor *a, uint8_t high) {
     if (!(a->away & AWAY_Y)) set_away(a, AWAY_LOW, a->y >= LOW || a->y < high);
 }
 
-/* After x changed; over: it ran over the byte's end. False if the actor is gone. */
-static bool settle_x(Actor *a, bool over) {
+/* More is seen than the original's view. His own weapons keep the original's reach. */
+static bool sees_more(const Game *g, const Actor *a) {
+    const Sight sight = game_sight(g, g->view_x);
+    return sight.to - sight.from > SCREEN_WIDTH && !(a >= g->thrown && a < g->thrown + THROWN);
+}
+
+/* In a wide picture a shot flies on to its edge, but beyond the original's view it hits nobody. */
+enum { SHOT_RIGHT = 0xFC, SHOT_LEFT = 0x0C, BESIDE_SIGHT = 8 };
+static void settle_shot(const Game *g, Actor *a, bool over) {
     if (over) a->away ^= AWAY_X;
-    else if (a->away & AWAY_X && a->x >= GONE_RIGHT && a->x < GONE_LEFT) {
+    const Sight sight = game_sight(g, g->view_x);
+    const int x = actor_x(a);
+    if (x < sight.from - BESIDE_SIGHT || x >= sight.to + BESIDE_SIGHT) actor_remove(a);
+    else set_away(a, AWAY_SIDE, x < SHOT_LEFT || x >= SHOT_RIGHT);
+}
+
+/* After x changed; over: it ran over the byte's end. False if the actor is gone. In a wide picture one is
+ * kept for as far as its place can be told. */
+static bool settle_x(const Game *g, Actor *a, bool over) {
+    enum { FAR_RIGHT = 0x7E, FAR_LEFT = 0x82 };
+    const bool more = sees_more(g, a);
+    if (over) a->away ^= AWAY_X;
+    else if (a->away & AWAY_X && a->x >= (more ? FAR_RIGHT : GONE_RIGHT) && a->x < (more ? FAR_LEFT : GONE_LEFT)) {
         actor_remove(a);
         return false;
     }
@@ -180,7 +202,7 @@ static bool settle_y(Actor *a, bool over, uint8_t high) {
 }
 
 /* The view moved, so everyone moves the other way in it. */
-void actor_follow_view(Actor *a, int dx, int dy) {
+void actor_follow_view(const Game *g, Actor *a, int dx, int dy) {
     enum { HIGH = 0x10 };
     if (a->state & STATE_NEW) {
         a->state &= (uint8_t)~STATE_NEW;
@@ -190,7 +212,8 @@ void actor_follow_view(Actor *a, int dx, int dy) {
         const int x = a->x + dx;
         const bool over = x < 0 || x > 0xFF;
         a->x = (uint8_t)x;
-        if (!(a->state & STATE_SHOT)) settle_x(a, over);
+        if (!(a->state & STATE_SHOT)) settle_x(g, a, over);
+        else if (sees_more(g, a)) settle_shot(g, a, over);
         else if (over) actor_remove(a);
     }
     if (dy) {
@@ -202,8 +225,8 @@ void actor_follow_view(Actor *a, int dx, int dy) {
     }
 }
 
-void actor_move(Actor *a) {
-    enum { HIGH = 8, SHOT_RIGHT = 0xFC, SHOT_LEFT = 0x0C };
+void actor_move(const Game *g, Actor *a) {
+    enum { HIGH = 8 };
     const bool shot = a->state & STATE_SHOT;
     const int y = a->y * 256 + a->y_part + a->speed_y;
     a->y = (uint8_t)(y >> 8);
@@ -217,7 +240,8 @@ void actor_move(Actor *a) {
     const int x = a->x * 256 + a->x_part + a->speed_x;
     a->x = (uint8_t)(x >> 8);
     a->x_part = (uint8_t)x;
-    if (!shot) settle_x(a, x < 0 || x > 0xFFFF);
+    if (!shot) settle_x(g, a, x < 0 || x > 0xFFFF);
+    else if (sees_more(g, a)) settle_shot(g, a, x < 0 || x > 0xFFFF);
     else if (a->x >= SHOT_RIGHT || a->x < SHOT_LEFT) actor_remove(a);
 }
 
@@ -275,7 +299,7 @@ static bool has_ferry(const Game *g) {
     return false;
 }
 
-static void arrive(Game *g, uint8_t place, uint8_t type, uint8_t what, uint8_t x, uint8_t y) {
+static void arrive(Game *g, uint8_t place, uint8_t type, uint8_t what, int x, uint8_t y) {
     Actor *a = NULL;
     for (int i = ACTORS - 1; i >= 0; i--) {
         Actor *one = &g->actors[i];
@@ -291,15 +315,38 @@ static void arrive(Game *g, uint8_t place, uint8_t type, uint8_t what, uint8_t x
     a->place = place;
     if (type & PERSON) a->says = what;
     else a->health = health_at_night(g, type, what);
-    a->x = x;
+    a->x = (uint8_t)x;
+    if (x < 0 || x > 0xFF) a->away = AWAY_X;
     a->y = y;
     a->state = STATE_NEW;
+}
+
+/* In a wide picture they come at its edges, just out of sight. */
+static void arrive_wide(Game *g, const Rom *rom) {
+    enum { ENTRY = 4, END = 0xFF, EDGE = 4, MOST = 64 };
+    const Sight sight = game_sight(g, g->view_x);
+    const int from = sight.from - BESIDE_SIGHT, to = sight.to + BESIDE_SIGHT;
+    for (int i = 0; i < MOST; i++) {
+        const unsigned at = g->who + (unsigned)i * ENTRY;
+        const uint8_t col = rom_byte(rom, BANK, at), type = rom_byte(rom, BANK, at + 2);
+        if (col == END) break;
+        const int x = col * 16 - g->view_x, y = rom_byte(rom, BANK, at + 1) * 16 - g->view_y;
+        if (!enemy_known(type) || x < from || x > to || y < 0 || y > 0xFF) continue;
+        const bool edge = x < from + EDGE || x > to - EDGE || y < EDGE || y > 0xFF - EDGE;
+        if (edge || g->who_at_once) arrive(g, (uint8_t)(i + 1), type, rom_byte(rom, BANK, at + 3), x, (uint8_t)y);
+    }
+    g->who_at_once = false;
 }
 
 /* Each entry has x and y in blocks of 16 dots, the type and its health. They are in the order
  * of x. Without at_once, only those at the view's edge come. */
 void actors_arrive(Game *g, const Rom *rom) {
     enum { ENTRY = 4, END = 0xFF, NOWHERE = 0xFE, EDGE = 4, MOST = 64 };
+    const Sight sight = game_sight(g, g->view_x);
+    if (sight.to - sight.from > SCREEN_WIDTH) {
+        arrive_wide(g, rom);
+        return;
+    }
     bool started = false;
     for (int i = 0; i < MOST; i++) {
         const unsigned at = g->who + (unsigned)i * ENTRY;
@@ -313,7 +360,7 @@ void actors_arrive(Game *g, const Rom *rom) {
         if (x > 0xFF) break;
         if (x < 0 || y < 0 || y > 0xFF) continue;
         const bool edge = x < EDGE || x > 0xFF - EDGE || y < EDGE || y > 0xFF - EDGE;
-        if (edge || g->who_at_once) arrive(g, (uint8_t)(i + 1), type, rom_byte(rom, BANK, at + 3), (uint8_t)x, (uint8_t)y);
+        if (edge || g->who_at_once) arrive(g, (uint8_t)(i + 1), type, rom_byte(rom, BANK, at + 3), x, (uint8_t)y);
     }
     g->who_at_once = false;
 }
@@ -322,7 +369,7 @@ void actors_arrive(Game *g, const Rom *rom) {
  * if the ground there is the same. If not, it isn't there. */
 static void keep_off(const Game *g, Actor *a) {
     enum { ASIDE = 64, ABOVE = 48, EDGE = 8, FROM = -8, TO = 32, ROW = 8 };
-    if (abs(a->x - g->simon.x) >= ASIDE || abs(a->y - g->simon.y) >= ABOVE) return;
+    if (a->away & AWAY_X || abs(a->x - g->simon.x) >= ASIDE || abs(a->y - g->simon.y) >= ABOVE) return;
     for (int i = 0; i < 2; i++) {
         const int x = g->simon.x + ((a->x < g->simon.x) == !i ? -ASIDE : ASIDE);
         bool same = x >= EDGE && x < SCREEN_WIDTH - EDGE;
@@ -575,7 +622,7 @@ void actors_step(Game *g, const Rom *rom, int view_dx, int view_dy) {
     for (g->acting = 0; g->acting < ACTORS; g->acting++) {
         Actor *a = &g->actors[g->acting];
         if (!a->type || a->type & 0x80) continue;
-        actor_follow_view(a, view_dx, view_dy);
+        actor_follow_view(g, a, view_dx, view_dy);
         if (!a->type || a->away & (AWAY_Y | AWAY_LOW)) continue;
         if (a->hurt) {
             a->hurt--;

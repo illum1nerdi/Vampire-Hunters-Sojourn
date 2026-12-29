@@ -110,12 +110,12 @@ bool people_figure(Picture *out, const Rom *rom, Tiles tiles, uint8_t figure, bo
     }
     /* Sprite by sprite, because each one wraps around at the picture's edge by itself. */
     for (int i = parts - 1; i >= 0; i--) {
-        const FigurePart at = figure_part_at(part[i], right, x, y);
+        const FigurePart at = figure_part_at(out, part[i], right, x, y);
         const uint8_t *from = shaded + ((int8_t)part[i].y - top + 1) * WIDE + (int8_t)part[i].x - left + 1;
         for (int row = 0; row < 16 && at.y + 1 + row < VIEW_H; row++)
             for (int col = 0; col < 8 && at.x + col < VIEW_W; col++) {
                 const int c = right ? 7 - col : col;
-                if (picture_sprite_dot(tiles, part[i], c, row)) out->dot[at.y + 1 + row][at.x + col] = from[row * WIDE + c];
+                if (at.x + col >= 0 && picture_sprite_dot(tiles, part[i], c, row)) out->dot[at.y + 1 + row][at.x + col] = from[row * WIDE + c];
             }
     }
     return true;

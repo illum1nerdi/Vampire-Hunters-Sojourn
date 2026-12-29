@@ -12,18 +12,27 @@ enum { GLOW_DOTS = 2 /* of the picture across one of its own */, GLOW_H = 60, ME
 /* NES pixels are 8/7 as wide as they are tall on a television. */
 static const float DOT = 8.0f / 7.0f;
 
-#define SHAPE (VIEW_W * DOT / VIEW_H)
+/* 372 dots are a hair short of 16:9; so little can't be seen, but black slivers beside them can. */
+#define SHAPE (s->w > VIEW_W ? 16.0f / 9 : (float)s->w * DOT / VIEW_H)
 
-bool tube_open(Tube *s, SDL_Renderer *renderer) {
-    *s = (Tube){ .renderer = renderer };
-    s->plain = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, VIEW_W, VIEW_H);
-    s->signal = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, VIEW_W * SIGNAL_DOTS, VIEW_H);
-    s->glow = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, VIEW_W / GLOW_DOTS, GLOW_H);
+/* As wide as the picture; made again when that changes. */
+static bool make_textures(Tube *s, int w) {
+    SDL_Renderer *renderer = s->renderer;
+    tube_close(s);
+    *s = (Tube){ .renderer = renderer, .w = w };
+    s->plain = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, w, VIEW_H);
+    s->signal = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, w * SIGNAL_DOTS, VIEW_H);
+    s->glow = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, w / GLOW_DOTS, GLOW_H);
     if (!s->plain || !s->signal || !s->glow) return false;
-    SDL_SetTextureScaleMode(s->plain, SDL_SCALEMODE_NEAREST);
+    SDL_SetTextureScaleMode(s->plain, w > VIEW_W ? SDL_SCALEMODE_PIXELART : SDL_SCALEMODE_NEAREST);
     SDL_SetTextureScaleMode(s->signal, SDL_SCALEMODE_LINEAR);
     SDL_SetTextureScaleMode(s->glow, SDL_SCALEMODE_LINEAR);
     return true;
+}
+
+bool tube_open(Tube *s, SDL_Renderer *renderer) {
+    *s = (Tube){ .renderer = renderer };
+    return make_textures(s, VIEW_W);
 }
 
 void tube_close(Tube *s) {
@@ -105,7 +114,7 @@ static void draw_bent(Tube *s, SDL_Texture *texture, SDL_FRect area, SDL_BlendMo
     SDL_RenderGeometry(s->renderer, texture, vertices, SDL_arraysize(vertices), indices, n);
 }
 
-static void draw_crt(Tube *s, const Picture *picture, SignalQuality quality, unsigned tick, float brightness) {
+static void draw_crt(Tube *s, const WidePicture *picture, SignalQuality quality, unsigned tick, float brightness) {
     SDL_Renderer *r = s->renderer;
     void *data;
     int pitch, room_w = 0, room_h = 0;
@@ -128,26 +137,32 @@ static void draw_crt(Tube *s, const Picture *picture, SignalQuality quality, uns
     if (make_glass(s, w, h)) SDL_RenderTexture(r, s->glass, NULL, &area);
 }
 
-/* Square dots, each a whole number of the window's. */
-static void draw_plain(Tube *s, const Picture *picture, float brightness) {
+/* Square dots, each a whole number of the window's. A wide picture fills the window instead, so its dots have the
+ * television's shape. */
+static void draw_plain(Tube *s, const WidePicture *picture, float brightness) {
     void *data;
     int pitch, room_w = 0, room_h = 0;
     if (SDL_LockTexture(s->plain, NULL, &data, &pitch)) {
         for (int y = 0; y < VIEW_H; y++) {
             uint32_t *row = (uint32_t *)((uint8_t *)data + y * pitch);
-            for (int x = 0; x < VIEW_W; x++) row[x] = 0xFF000000u | nes_color[picture->dot[y][x] & 63];
+            for (int x = 0; x < s->w; x++) row[x] = 0xFF000000u | nes_color[picture->dot[y][x] & 63];
         }
         SDL_UnlockTexture(s->plain);
     }
     SDL_GetRenderOutputSize(s->renderer, &room_w, &room_h);
-    const float most = SDL_min((float)room_w / VIEW_W, (float)room_h / VIEW_H), scale = most < 1 ? most : SDL_floorf(most);
-    const float w = VIEW_W * scale, h = VIEW_H * scale;
+    const float most = SDL_min((float)room_w / (float)s->w, (float)room_h / VIEW_H), scale = most < 1 ? most : SDL_floorf(most);
+    float w = (float)s->w * scale, h = VIEW_H * scale;
+    if (s->w > VIEW_W) {
+        h = SDL_min((float)room_h, (float)room_w / SHAPE);
+        w = h * SHAPE;
+    }
     const SDL_FRect area = { SDL_floorf(((float)room_w - w) / 2), SDL_floorf(((float)room_h - h) / 2), w, h };
     SDL_SetTextureColorModFloat(s->plain, brightness, brightness, brightness);
     SDL_RenderTexture(s->renderer, s->plain, NULL, &area);
 }
 
-void tube_draw(Tube *s, const Picture *picture, bool crt, SignalQuality quality, unsigned tick, float brightness) {
+void tube_draw(Tube *s, const WidePicture *picture, bool crt, SignalQuality quality, unsigned tick, float brightness) {
+    if (s->w != picture->w) make_textures(s, picture->w);
     SDL_SetRenderDrawColor(s->renderer, 0, 0, 0, 255);
     SDL_RenderClear(s->renderer);
     if (crt) draw_crt(s, picture, quality, tick, brightness);

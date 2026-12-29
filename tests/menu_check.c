@@ -171,7 +171,7 @@ static void things(void) {
 }
 
 static void options(void) {
-    static const uint8_t COUNT[OPTION_COUNT] = { 2, 4, 2, 2, 3, 2, 2, 3, 4, 1 };
+    static const uint8_t COUNT[OPTION_COUNT] = { 2, 4, 2, 2, 2, 3, 2, 2, 3, 4, 1 };
     begin(KIND_TOWN, 0, 0);
     open_page(PAGE_OPTIONS);
     for (int o = 0; o < OPTION_COUNT; o++) {

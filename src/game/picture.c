@@ -4,6 +4,20 @@
 
 void picture_clear(Picture *p, uint8_t color) { memset(p->dot, color, sizeof p->dot); }
 
+void wide_take(const WidePicture *w, int left, Picture *out) {
+    for (int y = 0; y < VIEW_H; y++) memcpy(out->dot[y], w->dot[y] + left, VIEW_W);
+}
+
+void wide_put(WidePicture *w, int left, const Picture *piece) {
+    for (int y = 0; y < VIEW_H; y++) memcpy(w->dot[y] + left, piece->dot[y], VIEW_W);
+}
+
+void wide_center(WidePicture *out, int w, const Picture *piece) {
+    out->w = w;
+    if (w > VIEW_W) memset(out->dot, BLACK, sizeof out->dot);
+    wide_put(out, (w - VIEW_W) / 2, piece);
+}
+
 void picture_tile(Picture *p, const uint8_t tile[16], const uint8_t colors[4], Flip flip, int x, int y) {
     for (int row = 0; row < 8; row++) {
         const int from = flip.flip_y ? 7 - row : row, py = y + row;
@@ -60,19 +74,19 @@ int picture_sprite_dot(Tiles tiles, FigurePart part, int x, int y) {
     return (tile[0] >> bit & 1) | (tile[8] >> bit & 1) << 1;
 }
 
-FigurePart figure_part_at(FigurePart part, bool right, int x, int y) {
+FigurePart figure_part_at(const Picture *p, FigurePart part, bool right, int x, int y) {
     if (right) {
         part.flags ^= 0x40;
         part.x = (uint8_t)-(part.x + 8);
     }
     /* The console shows sprites a line lower than it is told. */
-    return (FigurePart){ part.number, part.flags, (uint8_t)(x + part.x), (uint8_t)(y + part.y) };
+    return (FigurePart){ part.number, part.flags, (int16_t)(p->open ? x + (int8_t)part.x : (uint8_t)(x + part.x)), (uint8_t)(y + part.y) };
 }
 
 void picture_figure(Picture *p, const Rom *rom, Tiles tiles, const uint8_t colors[32], uint8_t figure, bool right, int blink, int x, int y) {
     FigurePart part[FIGURE_MOST];
     for (int i = figure_parts(rom, figure, blink, part) - 1; i >= 0; i--) { /* the first is in front */
-        const FigurePart q = figure_part_at(part[i], right, x, y);
+        const FigurePart q = figure_part_at(p, part[i], right, x, y);
         picture_sprite(p, tiles, colors, q.number, q.flags, q.x, q.y + 1);
     }
 }

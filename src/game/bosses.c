@@ -23,7 +23,7 @@ void boss_carmilla(Game *g, const Rom *rom, Actor *a) {
     case RISES:
         if (a->count) {
             a->count--;
-            actor_move(a);
+            actor_move(g, a);
             break;
         }
         a->count = a->count2 = 0;
@@ -75,7 +75,7 @@ void boss_carmilla(Game *g, const Rom *rom, Actor *a) {
                 break;
             }
         }
-        actor_move(a);
+        actor_move(g, a);
         break;
     }
 }
@@ -90,7 +90,7 @@ void boss_tear(Game *g, const Rom *rom, Actor *a) {
     }
     a->speed_y = (int16_t)(DOWN | (a->speed_y & 0xFF));
     if (!actor_blocked(g, a, 0, FLOOR)) {
-        actor_move(a);
+        actor_move(g, a);
         return;
     }
     game_sound(g, SOUND_TEAR);
@@ -127,14 +127,14 @@ void boss_death(Game *g, const Rom *rom, Actor *a) {
         a->step = 0;
         actor_fly(a, rom, g->random & CIRCLE, ANY_SPEED);
     }
-    actor_move(a);
+    actor_move(g, a);
     for (int i = CORNERS - 1; i >= 0; i--)
         if (actor_blocked(g, a, beside[i], lower[i])) a->speed_y = (int16_t)-a->speed_y;
     for (int i = CORNERS - 1; i >= 0; i--)
         if (actor_blocked(g, a, wide[i], lower[i])) a->speed_x = (int16_t)-a->speed_x;
 }
 
-void boss_scythe(Actor *a, const Rom *rom) {
+void boss_scythe(const Game *g, Actor *a, const Rom *rom) {
     enum { MOTION = 0x3C, HEALTH = 5 };
     if (!a->state) {
         a->state = STATE_SHOT;
@@ -143,7 +143,7 @@ void boss_scythe(Actor *a, const Rom *rom) {
         return;
     }
     motion_run(&a->motion, rom, &a->figure);
-    actor_move(a);
+    actor_move(g, a);
 }
 
 /* Its health is the text about it. */
@@ -161,7 +161,7 @@ void boss_prize(Game *g, Actor *a) {
     a->blink = g->clock & 3;
     if (a->step) return;
     if (actor_blocked(g, a, 0, FLOOR)) a->step = 1;
-    actor_move(a);
+    actor_move(g, a);
 }
 
 /* ---- Dracula ---- */
@@ -323,7 +323,7 @@ void boss_shot(const Game *g, Actor *a) {
         return;
     }
     if (!(g->clock & 3)) next_figure(a, FIRST_FIGURE, END_FIGURE);
-    actor_move(a);
+    actor_move(g, a);
     if (a->y < TOP || a->y >= BOTTOM) actor_remove(a);
 }
 

@@ -3,7 +3,7 @@
 #include <SDL3/SDL.h>
 
 /* The console emits 8 samples per pixel and 12 per turn of the color wave. */
-enum { PER_PIXEL = 8, PER_TURN = 12, MARGIN = 48, LINE_MOST = VIEW_W * PER_PIXEL, PER_OUT = PER_PIXEL / SIGNAL_DOTS };
+enum { PER_PIXEL = 8, PER_TURN = 12, MARGIN = 48, LINE_MOST = WIDE_W * PER_PIXEL, PER_OUT = PER_PIXEL / SIGNAL_DOTS };
 
 const char *const signal_name[SIGNAL_COUNT] = { "RF", "RCA", "SVHS", "RGB" };
 
@@ -60,12 +60,12 @@ static uint32_t mix(float l, float i, float q) {
 }
 
 /* Red, green and blue each have a wire, so nothing is lost. */
-static void decode_rgb(const Picture *picture, uint32_t *out, int pitch) {
+static void decode_rgb(const WidePicture *picture, uint32_t *out, int pitch) {
     uint32_t color[64];
     for (int i = 0; i < 64; i++) color[i] = mix(flat[i][0], flat[i][1], flat[i][2]);
     for (int y = 0; y < VIEW_H; y++) {
         uint32_t *row = (uint32_t *)((uint8_t *)out + y * pitch);
-        for (int x = 0; x < VIEW_W * SIGNAL_DOTS; x++) row[x] = color[picture->dot[y][x / SIGNAL_DOTS] & 63];
+        for (int x = 0; x < picture->w * SIGNAL_DOTS; x++) row[x] = color[picture->dot[y][x / SIGNAL_DOTS] & 63];
     }
 }
 
@@ -76,7 +76,7 @@ static float noise(uint32_t *seed) { /* -1 to 1 */
     return (float)(int32_t)*seed / 2147483648.0f;
 }
 
-void signal_decode(const Picture *picture, SignalQuality quality, unsigned tick, uint32_t *out, int pitch) {
+void signal_decode(const WidePicture *picture, SignalQuality quality, unsigned tick, uint32_t *out, int pitch) {
     if (carrier_i[0] == 0) {
         prepare();
         prepare_flat();
@@ -97,8 +97,8 @@ void signal_decode(const Picture *picture, SignalQuality quality, unsigned tick,
         float total_y = 0, total_i = 0, total_q = 0;
         int phase = (int)((unsigned)y * 4 + (tick & 1) * 4) % PER_TURN;
         const int waver = antenna ? (int)(noise(&seed) * 3) : 0;
-        for (int s = 0; s < VIEW_W * PER_PIXEL + MARGIN * 2; s++) {
-            const int x = SDL_clamp((s + waver - MARGIN) >> 3, 0, VIEW_W - 1);
+        for (int s = 0; s < picture->w * PER_PIXEL + MARGIN * 2; s++) {
+            const int x = SDL_clamp((s + waver - MARGIN) >> 3, 0, picture->w - 1);
             if (apart) {
                 const float *c = flat[line[x] & 63];
                 sum_y[s] = total_y;
@@ -111,7 +111,7 @@ void signal_decode(const Picture *picture, SignalQuality quality, unsigned tick,
             }
             float v = wave[line[x] & 63][phase];
             if (antenna) {
-                const int late = SDL_clamp((s + waver - MARGIN - ECHO_LATE) >> 3, 0, VIEW_W - 1);
+                const int late = SDL_clamp((s + waver - MARGIN - ECHO_LATE) >> 3, 0, picture->w - 1);
                 v = v * (1 - ECHO) + wave[line[late] & 63][phase] * ECHO + noise(&seed) * SNOW;
             }
             sum_y[s] = total_y;
@@ -123,7 +123,7 @@ void signal_decode(const Picture *picture, SignalQuality quality, unsigned tick,
             if (++phase == PER_TURN) phase = 0;
         }
         uint32_t *row = (uint32_t *)((uint8_t *)out + y * pitch);
-        for (int x = 0; x < VIEW_W * SIGNAL_DOTS; x++) {
+        for (int x = 0; x < picture->w * SIGNAL_DOTS; x++) {
             const int s = MARGIN + x * PER_OUT + PER_OUT / 2;
             const float l = (sum_y[s + luma] - sum_y[s - luma]) * luma_scale;
             const float i = (sum_i[s + chroma] - sum_i[s - chroma]) * chroma_scale;

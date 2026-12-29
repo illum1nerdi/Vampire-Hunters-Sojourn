@@ -217,6 +217,12 @@ void game_step(Game *game, const Rom *rom, uint8_t buttons);
  * its right one. For tests. */
 void game_enter(Game *game, int kind, int area, int section);
 
+/* What the player sees, from the view's left edge: from 0 to 256 as in the original, or in a wide picture 372 dots,
+ * which stop at the room's ends. A room of one screen is no wider than it was. Ask this, and not 0 and 255,
+ * whenever something depends on being in sight. */
+typedef struct { int from, to; } Sight;
+Sight game_sight(const Game *game, int view_x);
+
 /* In a house or a mansion. The clock stands still there. */
 static inline bool game_inside(const Game *g) {
     enum { FIRST_HOUSE = 7, FIRST_MANSION = 6 };

@@ -67,7 +67,7 @@ void whirlwind(Game *g, const Rom *rom, Actor *a) {
         actor_fly(a, rom, a->count, CIRCLE_SPEED);
         a->speed_x -= LEFTWARDS;
         s->speed_x = a->speed_x;
-        actor_move(a);
+        actor_move(g, a);
         s->x = a->x;
         s->y = a->y;
         const int turn = a->step + TURN;
@@ -85,7 +85,7 @@ void whirlwind(Game *g, const Rom *rom, Actor *a) {
     actor_go_to_simon(g, a, SPEED);
     a->right = g->clock & 2;
     a->speed_y = a->y >= s->y ? UP : SPEED;
-    actor_move(a);
+    actor_move(g, a);
 }
 
 void places_take_whirlwind(Game *g) {
@@ -106,7 +106,7 @@ void hermit(Game *g, const Rom *rom, Actor *a) {
     enum { HIDES, APPEARS, STANDS, MOTION = 0x0B, FOR = 0x20 };
     if (!a->state) {
         a->state = STATE_TALKS;
-        a->away = AWAY_HIDDEN;
+        a->away = (uint8_t)((a->away & AWAY_X) | AWAY_HIDDEN);
         actor_set_motion(a, rom, MOTION);
         return;
     }
@@ -157,7 +157,7 @@ void ferryman(Game *g, Actor *a) {
         actor_go(a, SPEED);
     } else if (a->step == GOES) {
         if (actor_blocked(g, a, a->right ? BOW : -BOW, WATER) || actor_blocked(g, a, a->right ? -STERN : STERN, WATER)) a->speed_x = (int16_t)-a->speed_x;
-        actor_move(a);
+        actor_move(g, a);
     }
 }
 
@@ -176,7 +176,7 @@ void ferry(Game *g, Actor *a) {
         return;
     }
     a->speed_x = man->speed_x;
-    actor_move(a);
+    actor_move(g, a);
 }
 
 void places_ferry_goes(Game *g) {
@@ -194,8 +194,7 @@ bool places_take_ferry(Game *g) {
     for (int i = 0; i < ACTORS; i++) {
         Actor *a = &g->actors[i];
         if (a->type != ACTOR_FERRYMAN && a->type != ACTOR_FERRY) continue;
-        const int page = !(a->away & AWAY_X) ? 0 : a->x < 0x80 ? 0x100 : -0x100;
-        const int x = (g->section & 0x80 ? FROM_RIGHT : FROM_LEFT) - (g->simon.x - (a->x + page));
+        const int x = (g->section & 0x80 ? FROM_RIGHT : FROM_LEFT) - (g->simon.x - actor_x(a));
         a->x = (uint8_t)x;
         a->away = x >> 8 & AWAY_X;
     }

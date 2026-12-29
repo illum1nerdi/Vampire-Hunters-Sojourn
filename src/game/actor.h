@@ -73,6 +73,9 @@ typedef struct {
     uint8_t wait;                /* steps until he can stand on it again */
 } Actor;
 
+/* Where it is in the view, or beside it: from -128 to 383. */
+static inline int actor_x(const Actor *a) { return !(a->away & AWAY_X) ? a->x : a->x < 0x80 ? a->x + 256 : a->x - 256; }
+
 struct Game;
 
 /* A new section: nobody is there, and those in the view come at once. */

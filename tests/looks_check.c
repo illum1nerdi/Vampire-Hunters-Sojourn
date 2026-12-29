@@ -78,7 +78,7 @@ int main(int argc, char **argv) {
                                 check(outline, "another outline", at, figure, look);
                                 check(mirror, "not the same when it turns", at, figure, look);
                                 check(allowed, "a color that the look doesn't have", at, figure, look);
-                                add(&after, sizeof after);
+                                add(&after.dot, sizeof after.dot);
                                 if (file) {
                                     const uint8_t head[8] = { (uint8_t)figure, (uint8_t)blink, (uint8_t)look, at.kind, at.area, at.section, at.night, 0 };
                                     fwrite(head, 1, sizeof head, file);

@@ -64,7 +64,7 @@ int main(int argc, char **argv) {
                         picture_figure(&before, &rom, tiles, colors, (uint8_t)figure, false, blink, X, Y);
                         check(same_outline(&before, &after), "another outline", kind, area, figure, blink);
                         check(two_palettes(&after), "more than two palettes", kind, area, figure, blink);
-                        for (const uint8_t *p = after.dot[0], *end = p + sizeof after; p < end; p++) sum = (sum ^ *p) * 16777619u;
+                        for (const uint8_t *p = after.dot[0], *end = p + sizeof after.dot; p < end; p++) sum = (sum ^ *p) * 16777619u;
                         picture_clear(&turned, NOTHING);
                         people_figure(&turned, &rom, tiles, (uint8_t)figure, true, blink, X, Y);
                         bool mirror = true;

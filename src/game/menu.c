@@ -88,6 +88,7 @@ static const OptionRow OPTIONS[OPTION_COUNT] = {
     [OPTION_CRT] = { "CRT FILTER", { "ON", "OFF" }, { "THE GLASS AND LINES OF AN OLD TELEVISION.", "PLAIN SQUARE DOTS." } },
     [OPTION_SIGNAL] = { "SIGNAL", { "RF", "RCA", "SVHS", "RGB" }, { "THE ANTENNA PLUG. SNOW, BLUR AND WRONG COLORS.", "THE YELLOW PLUG. SOFT, WITH COLORED EDGES.", "COLORS ON THEIR OWN WIRE. SHARP, NO FRINGES.", "EACH COLOR ON ITS OWN WIRE. THE CLEAREST." } },
     [OPTION_DISPLAY] = { "DISPLAY", { "FULLSCREEN", "WINDOW" }, { "THE WHOLE SCREEN.", "A WINDOW ON YOUR DESKTOP." } },
+    [OPTION_WIDE] = { "WIDESCREEN", { "ON", "OFF" }, { "SHOWS MORE OF THE WORLD AT THE SIDES.", "THE SHAPE OF THE ORIGINAL'S PICTURE." } },
     [OPTION_ART] = { "MODERN ART", { "ON", "OFF" }, { "SHADED PEOPLE, A NEW LIFE BAR AND THE BLUE BOX FOR TALKING.", "THE ORIGINAL'S PEOPLE, LIFE BAR AND TEXT BOX." } },
     [OPTION_ENEMIES] = { "ENEMIES", { "ORIGINAL", "TRUE COLORS", "DARKER" }, { "THE ORIGINAL'S SPRITES.", "REPAINTED, CLOSE TO THE ORIGINAL COLORS.", "REPAINTED IN DARKER, MOODIER COLORS." } },
     [OPTION_MUSIC] = { "MODERN MUSIC", { "ON", "OFF" }, { "THE ORIGINAL'S TUNES WITH A FULLER BAND.", "THE ORIGINAL'S MUSIC." } },
@@ -593,7 +594,7 @@ static void draw_save(const Sheet *s, const Game *g) {
 }
 
 /* What is behind the box keeps only its darkest colors. Blue, the sky's, is still too bright then. */
-static void darken(Picture *out) {
+void menu_darken(Picture *out) {
     enum { FIRST_BLUE = 1, LAST_BLUE = 3, LAST = 11 };
     for (int y = 0; y < VIEW_H; y++)
         for (int x = 0; x < VIEW_W; x++) {
@@ -613,7 +614,7 @@ static void put_box(const Rom *rom, Picture *out) {
 void menu_draw(const Game *g, const Rom *rom, Picture *out) {
     static void (*const DRAW[PAGE_COUNT])(const Sheet *, const Game *) = { draw_inventory, draw_journal, draw_map, draw_options, draw_save };
     const Sheet s = sheet_at(rom, 0, 0, out);
-    darken(out);
+    menu_darken(out);
     put_box(rom, out);
     draw_heads(&s, g->menu.page);
     DRAW[g->menu.page](&s, g);

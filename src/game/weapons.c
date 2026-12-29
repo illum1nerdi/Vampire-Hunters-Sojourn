@@ -25,6 +25,7 @@ static void show_books(Game *g, const Actor *bottle, int col, int row) {
     for (int i = 0; i < ACTORS; i++) {
         Actor *a = &g->actors[i];
         if (a->type != ACTOR_FIND && a->type != ACTOR_BOOK) continue;
+        if (change_on(g, CHANGE_WIDE) && a->away & AWAY_X) continue; /* no block breaks out there */
         if (bottle) {
             const int dx = a->x - bottle->x, dy = a->y - bottle->y;
             if (dx <= -NEAR || dx >= NEAR || dy <= -NEAR || dy >= NEAR) continue;
@@ -233,7 +234,7 @@ void weapons_step(Game *g, const Rom *rom) {
             actor_remove(a);
             return; /* the original looks no further */
         }
-        actor_follow_view(a, g->moved_x, g->moved_y);
+        actor_follow_view(g, a, g->moved_x, g->moved_y);
         switch (a->type) {
         case WEAPON_DAGGER:
             if (!--a->count2) a->type = SPENT;
@@ -257,6 +258,6 @@ void weapons_step(Game *g, const Rom *rom) {
         default: continue; /* the view left it */
         }
         motion_run(&a->motion, rom, &a->figure);
-        actor_move(a);
+        actor_move(g, a);
     }
 }

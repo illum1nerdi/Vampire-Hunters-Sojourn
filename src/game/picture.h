@@ -6,7 +6,18 @@
 enum { VIEW_W = 256, VIEW_H = 240, BLACK = 0x0F };
 
 /* Color numbers from 0 to 63; platform/colors.h has what they look like. */
-typedef struct { uint8_t dot[VIEW_H][VIEW_W]; } Picture;
+typedef struct {
+    uint8_t dot[VIEW_H][VIEW_W];
+    bool open; /* a part of a wide picture: figures go on beyond its sides. In the console's they come in again at the other one */
+} Picture;
+
+/* What the window shows: as wide as the NES's, or 16:9. A piece of it can be taken out, drawn on and put back. */
+enum { WIDE_W = WIDE_WIDTH, WIDE_SIDE = (WIDE_W - VIEW_W) / 2 };
+typedef struct { uint8_t dot[VIEW_H][WIDE_W]; int w; } WidePicture;
+void wide_take(const WidePicture *wide, int left, Picture *out);
+void wide_put(WidePicture *wide, int left, const Picture *piece);
+/* Black, with a picture of the NES's size in the middle. */
+void wide_center(WidePicture *wide, int w, const Picture *piece);
 
 void picture_clear(Picture *picture, uint8_t color);
 
@@ -22,12 +33,12 @@ void picture_sprite(Picture *picture, Tiles tiles, const uint8_t colors[32], uin
 /* What a figure is made of: the console's sprites, the first in front. x and y are from the
  * figure's own place and wrap around, as the original's do. */
 enum { FIGURE_MOST = 64 };
-typedef struct { uint8_t number, flags, x, y; } FigurePart;
+typedef struct { uint8_t number, flags; int16_t x; uint8_t y; } FigurePart;
 int figure_parts(const Rom *rom, uint8_t figure, int blink, FigurePart out[FIGURE_MOST]);
 /* Which of its palette's colors a dot of the sprite has, 0 to 3; 0 is see-through. */
 int picture_sprite_dot(Tiles tiles, FigurePart part, int x, int y);
-/* The same sprite in the view, for a figure at x, y. */
-FigurePart figure_part_at(FigurePart part, bool right, int x, int y);
+/* The same sprite in the picture, for a figure at x, y. */
+FigurePart figure_part_at(const Picture *picture, FigurePart part, bool right, int x, int y);
 
 /* One of the original's figures, by its number, made of several sprites. x is its middle.
  * right: it looks to the right. blink is added to its palettes, 0 for none. */

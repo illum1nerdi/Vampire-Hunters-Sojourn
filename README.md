@@ -40,7 +40,7 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
   `src/game/arrange.c` reads the tunes from your ROM and makes the fuller music when the game starts;
   `src/game/tunes.c` says what each tune gets.
 - `tools/art/road.py`: draws the picture above, which also stands behind the first start's box (`src/game/road.c`).
-- `tests/`: checks that play the new game beside the original, and checks of the first start, the HUD, the talk and shop box, the menus and saved games, the journal's clues, the enemies' looks, the CRT's signal, Simon's and the people's shading, the sound, and the fuller music.
+- `tests/`: checks that play the new game beside the original, and checks of the first start, the 16:9 picture, the HUD, the talk and shop box, the menus and saved games, the journal's clues, the enemies' looks, the CRT's signal, Simon's and the people's shading, the sound, and the fuller music.
 
 ## Building
 
@@ -83,7 +83,7 @@ F1 switches between the new game's changes and the original's way, F2 goes throu
 looks (the game starts with Darker), F10 switches the CRT television on and off, F9 goes through its
 signals, F5 goes back to the title, F11 fills the
 screen and Escape quits. Options: a ROM file, `--original` (starts with all changes off),
-`--fullscreen`, `--look N` (the enemies' look, 0 to 2), `--no-crt` (starts with plain pixels),
+`--fullscreen`, `--look N` (the enemies' look, 0 to 2), `--no-crt` (starts with plain pixels), `--no-wide` (starts in the original's shape),
 `--signal RF` (or `RCA`, `SVHS`, `RGB`), `--options FILE` (keeps the options there), `--saves FOLDER` (keeps the saved games there), and for tests `--mute`, `--hidden`, `--steps N` and `--shot FILE.bmp`.
 
 ## The picture
@@ -92,7 +92,20 @@ The picture goes through a simulated CRT television, wired with an RCA (composit
 `src/platform/signal.c` makes the signal and takes it apart again, for each cable in its own way: RF adds
 snow, a faint second picture and lines that waver; SVHS (S-Video) carries the brightness apart from the
 colors; RGB loses nothing. `src/platform/tube.c` adds the glass. Without the television the dots are square
-and a whole number of the screen's. The options are kept in `options.txt` in the game's
+and a whole number of the screen's, or in the wide picture as wide as a television's, so that it fills the screen.
+
+The picture is 16:9: more of the world shows at both sides, and enemies come in at the new edges. Rooms of one
+screen, menus and text boxes stand in the middle. On a wider screen there is black at the sides, on a narrower one
+above and below. Widescreen in the options brings the original's shape back, `--original` starts with it, and
+F1 leaves it as it is. Nothing beside the original's view hurts him or can be hit, and his weapons fly no
+farther than they did. `game_sight` in `src/game/game.c` tells what is seen. A check runs through every room with it:
+nobody may appear in sight or jump about, and the middle must look as it does in the original's shape:
+
+```sh
+build/wide_check.exe "game-data/your ROM.zip"
+```
+
+The options are kept in `options.txt` in the game's
 folder, and saved games beside it as `save1.dat` to `save3.dat`; runs with `--hidden` neither read nor change
 them, unless `--options` names a file and `--saves` a folder. The television is
 no part of the original's way, so F1 and `--original` leave it as it is. To check the signal and

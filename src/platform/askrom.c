@@ -81,9 +81,10 @@ static bool step(Ask *a, const Rom *rom, bool pressed) {
     return true;
 }
 
-bool askrom_run(SDL_Window *window, Tube *tube, bool crt, SignalQuality quality, Rom *rom, const char *error) {
+bool askrom_run(SDL_Window *window, Tube *tube, int w, bool crt, SignalQuality quality, Rom *rom, const char *error) {
     enum { BLINK = 1200, LIT = 800, PICTURE = 16 };
     static Picture picture;
+    static WidePicture wide;
     Ask a = { .error = error };
     uint8_t before = 0xFF;
     asks_again(&a);
@@ -135,7 +136,8 @@ bool askrom_run(SDL_Window *window, Tube *tube, bool crt, SignalQuality quality,
         a.box.button = input_whip_button();
         a.box.lit = SDL_GetTicks() % BLINK < LIT;
         askbox_draw(&a.box, &picture);
-        tube_draw(tube, &picture, crt, quality, tick, 1);
+        wide_center(&wide, w, &picture);
+        tube_draw(tube, &wide, crt, quality, tick, 1);
         SDL_RenderPresent(tube->renderer);
         SDL_Delay(PICTURE);
     }

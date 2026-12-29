@@ -31,11 +31,11 @@ static int row_apart(SignalQuality a, int tick_a, SignalQuality b, int tick_b, i
 static bool keeps(Settings s) {
     settings_store(&s);
     const Settings now = settings_load();
-    return now.crt == s.crt && now.signal == s.signal && now.full == s.full && now.art == s.art && now.music == s.music && now.play == s.play && now.enemies == s.enemies && now.text == s.text && now.pad == s.pad;
+    return now.crt == s.crt && now.signal == s.signal && now.full == s.full && now.wide == s.wide && now.art == s.art && now.music == s.music && now.play == s.play && now.enemies == s.enemies && now.text == s.text && now.pad == s.pad;
 }
 
 int main(int argc, char **argv) {
-    static Picture picture;
+    static WidePicture picture = { .w = VIEW_W };
     if (argc != 2) return fprintf(stderr, "usage: signal_check FILE\n"), 2;
     if (SDL_GetPathInfo(argv[1], NULL)) return fprintf(stderr, "%s is there already. This check would overwrite and delete it, so give it a new name.\n", argv[1]), 2;
     /* Red beside blue: flat but for the edge in the middle. */
@@ -53,6 +53,13 @@ int main(int argc, char **argv) {
     check(row_apart(SIGNAL_RGB, 0, SIGNAL_RGB, 0, 0, end) == 0 && out[SIGNAL_RGB][0][0][edge - 1] == red && out[SIGNAL_RGB][0][0][edge] == blue, "RGB's edge is sharp");
     check(row_apart(SIGNAL_RF, 0, SIGNAL_RGB, 0, 8, edge - 16) > 10 && row_apart(SIGNAL_RF, 0, SIGNAL_RF, 1, 8, edge - 16) > 10, "RF snows");
 
+    static uint32_t whole[VIEW_H][WIDE_W * SIGNAL_DOTS];
+    picture.w = WIDE_W;
+    for (int y = 0; y < VIEW_H; y++)
+        for (int x = 0; x < WIDE_W; x++) picture.dot[y][x] = x < WIDE_W - 1 ? 0x16 : 0x12;
+    signal_decode(&picture, SIGNAL_RGB, 0, whole[0], sizeof whole[0]);
+    check(whole[VIEW_H - 1][0] == red && whole[VIEW_H - 1][WIDE_W * SIGNAL_DOTS - 1] == blue, "a wide picture is there to its last dot");
+
     settings_at(argv[1]);
     SDL_RemovePath(argv[1]);
     Settings s = settings_load();
@@ -60,12 +67,12 @@ int main(int argc, char **argv) {
     bool all = true;
     for (int i = 0; i < SIGNAL_COUNT * 2; i++) all = keeps((Settings){ .crt = i & 1, .signal = (SignalQuality)(i / 2) }) && all;
     for (int i = 0; i < 24; i++)
-        all = keeps((Settings){ .full = i & 1, .art = i & 2, .music = i & 8, .play = i & 4, .enemies = (uint8_t)(i % LOOK_COUNT), .text = (uint8_t)(i % TEXT_SPEEDS), .pad = (uint8_t)(i % PAD_COUNT) }) && all;
+        all = keeps((Settings){ .full = i & 1, .wide = i & 16, .art = i & 2, .music = i & 8, .play = i & 4, .enemies = (uint8_t)(i % LOOK_COUNT), .text = (uint8_t)(i % TEXT_SPEEDS), .pad = (uint8_t)(i % PAD_COUNT) }) && all;
     check(all, "every choice is kept");
     static const char nonsense[] = "crt\n=\nsignal=blue\ncrt=perhaps\ntext=\nenemies=blue\n\nother=1";
     SDL_SaveFile(argv[1], nonsense, sizeof nonsense - 1);
     s = settings_load();
-    check(s.crt && s.signal == SIGNAL_RCA && s.text == TEXT_NORMAL && s.enemies == LOOK_DARK && s.art, "nonsense is passed over");
+    check(s.crt && s.signal == SIGNAL_RCA && s.text == TEXT_NORMAL && s.wide && s.enemies == LOOK_DARK && s.art, "nonsense is passed over");
     SDL_RemovePath(argv[1]);
     settings_at(NULL);
     s = (Settings){ .crt = false, .signal = SIGNAL_RF };

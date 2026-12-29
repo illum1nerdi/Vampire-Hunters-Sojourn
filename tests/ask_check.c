@@ -106,16 +106,16 @@ int main(int argc, char **argv) {
     SDL_SaveFile(wrong, "not a game", 10);
 
     SDL_AddTimer(300, quits, NULL);
-    check(!askrom_run(window, &tube, true, SIGNAL_RCA, &rom, NULL), "he can leave");
+    check(!askrom_run(window, &tube, VIEW_W, true, SIGNAL_RCA, &rom, NULL), "he can leave");
     plan[0].path = wrong, plan[1].path = argv[1];
     SDL_AddTimer(100, drop, &plan[0]);
     SDL_AddTimer(3000, quits, NULL);
-    check(!askrom_run(window, &tube, true, SIGNAL_RCA, &rom, NULL), "a wrong file doesn't start the game");
+    check(!askrom_run(window, &tube, VIEW_W, true, SIGNAL_RCA, &rom, NULL), "a wrong file doesn't start the game");
     check(!romfile_find(&rom, NULL, &error) || !error, "and isn't remembered");
     const Uint64 start = SDL_GetTicks();
     SDL_AddTimer(100, drop, &plan[0]);
     SDL_AddTimer(1500, drop, &plan[1]);
-    check(askrom_run(window, &tube, false, SIGNAL_RCA, &rom, NULL), "after a wrong file the right one starts it");
+    check(askrom_run(window, &tube, WIDE_W, false, SIGNAL_RCA, &rom, NULL), "after a wrong file the right one starts it");
     printf("that took %d ms\n", (int)(SDL_GetTicks() - start));
     memset(&rom, 0, sizeof rom);
     SDL_RemovePath(wrong);

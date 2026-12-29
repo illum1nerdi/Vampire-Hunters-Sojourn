@@ -11,5 +11,5 @@ extern const char *const signal_name[SIGNAL_COUNT];
 /* Dots of the signal for each of the picture's. */
 enum { SIGNAL_DOTS = 2 };
 
-/* Fills VIEW_H rows of VIEW_W * SIGNAL_DOTS dots, as 0xAARRGGBB, pitch bytes apart. */
-void signal_decode(const Picture *picture, SignalQuality quality, unsigned tick, uint32_t *out, int pitch);
+/* Fills VIEW_H rows of the picture's width * SIGNAL_DOTS dots, as 0xAARRGGBB, pitch bytes apart. */
+void signal_decode(const WidePicture *picture, SignalQuality quality, unsigned tick, uint32_t *out, int pitch);

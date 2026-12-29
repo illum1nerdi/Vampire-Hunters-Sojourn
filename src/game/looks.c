@@ -553,12 +553,12 @@ void look_figure(Picture *out, const Rom *rom, Tiles tiles, const uint8_t colors
     }
     /* Sprite by sprite, because each one wraps around at the picture's edge by itself. */
     for (int i = parts - 1; i >= 0; i--) {
-        const FigurePart at = figure_part_at(part[i], right, x, y);
+        const FigurePart at = figure_part_at(out, part[i], right, x, y);
         const uint8_t *from = k->dot + ((uint8_t)(part[i].y - k->top) + 1) * WIDE + (uint8_t)(part[i].x - k->left) + 1;
         for (int row = 0; row < 16 && at.y + 1 + row < VIEW_H; row++)
             for (int col = 0; col < 8 && at.x + col < VIEW_W; col++) {
                 const int in = right ? 7 - col : col;
-                if (picture_sprite_dot(tiles, part[i], in, row)) out->dot[at.y + 1 + row][at.x + col] = mine[from[row * WIDE + in]];
+                if (at.x + col >= 0 && picture_sprite_dot(tiles, part[i], in, row)) out->dot[at.y + 1 + row][at.x + col] = mine[from[row * WIDE + in]];
             }
     }
 }

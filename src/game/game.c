@@ -12,6 +12,15 @@
 enum { LOAD_STEPS = 32, DARK_STEPS = 3, WAIT_STEPS = 61, START_HEALTH = 48, START_HEARTS = 50, START_LIVES = 3, START_HOUR = 12 };
 enum { FROM_RIGHT = 0x80, LEFT_OF_FIRST = 0xFF };
 
+Sight game_sight(const Game *g, int view_x) {
+    const int all = g->room.width * SCREEN_WIDTH;
+    if (!change_on(g, CHANGE_WIDE) || all < WIDE_WIDTH) return (Sight){ 0, SCREEN_WIDTH };
+    int left = view_x - (WIDE_WIDTH - SCREEN_WIDTH) / 2;
+    if (left > all - WIDE_WIDTH) left = all - WIDE_WIDTH;
+    if (left < 0) left = 0;
+    return (Sight){ left - view_x, left - view_x + WIDE_WIDTH };
+}
+
 /* ---- what can be stood on, near the view ---- */
 
 /* The original keeps 64 columns and 30 rows of the room in memory, by their class. It fills them

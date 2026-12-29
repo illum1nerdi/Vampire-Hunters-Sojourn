@@ -64,8 +64,8 @@ static void leave_block(Game *g) {
 
 static bool above_block(const Game *g, const Actor *a) {
     enum { WIDE = 0x0E, LEDGE_WIDE = 0x16, FERRY_WIDE = 0x1C, FERRY_AHEAD = 0x0C };
-    const int page = !(a->away & AWAY_X) ? 0 : a->x < 0x80 ? SCREEN_WIDTH : -SCREEN_WIDTH, ahead = a->type != ACTOR_FERRY ? 0 : a->right ? FERRY_AHEAD : -FERRY_AHEAD;
-    const int middle = a->x + page + ahead, dx = middle - g->simon.x;
+    const int ahead = a->type != ACTOR_FERRY ? 0 : a->right ? FERRY_AHEAD : -FERRY_AHEAD;
+    const int middle = actor_x(a) + ahead, dx = middle - g->simon.x;
     /* Left of the picture it doesn't hold him, however near it is. */
     return middle >= 0 && (dx < 0 ? -dx : dx) < (a->type == ACTOR_LEDGE ? LEDGE_WIDE : a->type == ACTOR_FERRY ? FERRY_WIDE : WIDE);
 }

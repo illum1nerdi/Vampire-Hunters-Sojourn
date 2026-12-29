@@ -14,21 +14,22 @@
 
 #define TITLE "Vampire Hunter's Sojourn"
 /* On a television the console's dots are 8/7 as wide as they are tall. */
-#define SHAPE ((float)VIEW_W * 8 / 7 / VIEW_H)
+static float shape(bool wide) { return wide ? 16.0f / 9 : (float)VIEW_W * 8 / 7 / VIEW_H; }
 
 static Rom rom;
 static Game game;
-static Picture picture;
+static WidePicture picture;
 static Tube tube;
 static Settings settings;
 /* Between two signs of a text, as the original has it. */
 enum { ORIGINAL_WAIT = 5 };
 /* The window lost the player or the controller. Any button goes on. */
 static bool held_up;
+static bool window_wide; /* the shape it was given */
 
 typedef struct {
     const char *rom_path, *shot, *settings, *saves;
-    bool full, hidden, original, mute, no_crt;
+    bool full, hidden, original, mute, no_crt, no_wide;
     int signal; /* -1: the kept one */
     int look;  /* of the enemies; -1: the kept one */
     int steps; /* 0: until he quits */
@@ -48,6 +49,7 @@ static bool read_options(int argc, char **argv, Options *o) {
         else if (SDL_strcmp(what, "--hidden") == 0) o->hidden = true;
         else if (SDL_strcmp(what, "--original") == 0) o->original = true;
         else if (SDL_strcmp(what, "--no-crt") == 0) o->no_crt = true;
+        else if (SDL_strcmp(what, "--no-wide") == 0) o->no_wide = true;
         else if (SDL_strcmp(what, "--signal") == 0 && value) {
             if ((o->signal = signal_named(value)) < 0) return false;
             i++;
@@ -69,9 +71,18 @@ static int complain(SDL_Window *window, bool quiet, const char *what) {
     return 1;
 }
 
+/* A window takes the picture's shape and keeps its height. One that fills the screen does so when it no longer does. */
+static void fit_window(SDL_Window *window, bool wide) {
+    int w, h;
+    if (window_wide == wide) return;
+    if (SDL_GetWindowFlags(window) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED) || !SDL_GetWindowSize(window, &w, &h)) return;
+    SDL_SetWindowSize(window, (int)((float)h * shape(wide) + 0.5f), h);
+    window_wide = wide;
+}
+
 /* With a file name, saves what the window shows. */
 static void draw(SDL_Renderer *renderer, SignalQuality quality, unsigned tick, const char *shot) {
-    render_game(&game, &rom, &picture);
+    render_wide(&game, &rom, &picture);
     tube_draw(&tube, &picture, change_on(&game, CHANGE_CRT), quality, tick, held_up ? 0.43f : 1);
     if (shot) {
         SDL_Surface *surface = SDL_RenderReadPixels(renderer, NULL);
@@ -110,6 +121,7 @@ static void tell_options(SDL_Window *window, SignalQuality quality) {
     game.option[OPTION_CRT] = change_on(&game, CHANGE_CRT) ? OPTION_ON : OPTION_OFF;
     game.option[OPTION_SIGNAL] = (uint8_t)quality;
     game.option[OPTION_DISPLAY] = is_full(window) ? DISPLAY_FULLSCREEN : DISPLAY_WINDOW;
+    game.option[OPTION_WIDE] = change_on(&game, CHANGE_WIDE) ? OPTION_ON : OPTION_OFF;
     game.option[OPTION_ART] = change_on(&game, CHANGE_PEOPLE) ? OPTION_ON : OPTION_OFF;
     game.option[OPTION_ENEMIES] = game.enemy_look;
     game.option[OPTION_MUSIC] = change_on(&game, CHANGE_MUSIC) ? OPTION_ON : OPTION_OFF;
@@ -125,6 +137,7 @@ static void take_option(SDL_Window *window, SignalQuality *quality) {
     case OPTION_CRT: change_set(&game, CHANGE_CRT, settings.crt = on); break;
     case OPTION_SIGNAL: *quality = settings.signal = (SignalQuality)value; break;
     case OPTION_DISPLAY: SDL_SetWindowFullscreen(window, settings.full = value == DISPLAY_FULLSCREEN); break;
+    case OPTION_WIDE: change_set(&game, CHANGE_WIDE, settings.wide = on); break;
     case OPTION_ART: change_set_group(&game, GROUP_GRAPHICS, settings.art = on); break;
     case OPTION_ENEMIES: game.enemy_look = settings.enemies = value; break;
     case OPTION_MUSIC: change_set_group(&game, GROUP_MUSIC, settings.music = on); break;
@@ -145,25 +158,27 @@ int main(int argc, char **argv) {
     Options options = { .signal = -1, .look = -1 };
     const char *error = NULL;
     if (!read_options(argc, argv, &options))
-        return complain(NULL, true, "usage: VampireHuntersSojourn [ROM] [--original] [--fullscreen] [--look N] [--no-crt] [--signal RF|RCA|SVHS|RGB] [--options FILE] [--saves FOLDER] [--mute] [--hidden] [--steps N] [--shot FILE.bmp]");
+        return complain(NULL, true, "usage: VampireHuntersSojourn [ROM] [--original] [--fullscreen] [--look N] [--no-crt] [--no-wide] [--signal RF|RCA|SVHS|RGB] [--options FILE] [--saves FOLDER] [--mute] [--hidden] [--steps N] [--shot FILE.bmp]");
     SDL_SetAppMetadata(TITLE, NULL, NULL);
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return complain(NULL, options.hidden, SDL_GetError());
 
-    SDL_Window *window = NULL;
-    SDL_Renderer *renderer = NULL;
-    const SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | (options.hidden ? SDL_WINDOW_HIDDEN : 0) | (options.full ? SDL_WINDOW_FULLSCREEN : 0);
-    if (!SDL_CreateWindowAndRenderer(TITLE, (int)(VIEW_H * 3 * SHAPE + 0.5f), VIEW_H * 3, flags, &window, &renderer)) return complain(NULL, options.hidden, SDL_GetError());
-    if (!tube_open(&tube, renderer)) return complain(window, options.hidden, SDL_GetError());
     /* Tests leave the player's own options alone. */
     if (options.settings || options.hidden) settings_at(options.settings);
     if (options.saves || options.hidden) saves_at(options.saves);
     settings = settings_load();
+    const bool wide = window_wide = settings.wide && !options.no_wide && !options.original;
+
+    SDL_Window *window = NULL;
+    SDL_Renderer *renderer = NULL;
+    const SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | (options.hidden ? SDL_WINDOW_HIDDEN : 0) | (options.full ? SDL_WINDOW_FULLSCREEN : 0);
+    if (!SDL_CreateWindowAndRenderer(TITLE, (int)(VIEW_H * 3 * shape(wide) + 0.5f), VIEW_H * 3, flags, &window, &renderer)) return complain(NULL, options.hidden, SDL_GetError());
+    if (!tube_open(&tube, renderer)) return complain(window, options.hidden, SDL_GetError());
     if (settings.full && !options.hidden) SDL_SetWindowFullscreen(window, true);
 
     SignalQuality quality = options.signal < 0 ? settings.signal : (SignalQuality)options.signal;
     if (!romfile_find(&rom, options.rom_path, &error)) {
         if (options.hidden) return complain(window, true, error ? error : "no ROM file");
-        if (!askrom_run(window, &tube, settings.crt && !options.no_crt, quality, &rom, error)) {
+        if (!askrom_run(window, &tube, wide ? WIDE_W : VIEW_W, settings.crt && !options.no_crt, quality, &rom, error)) {
             SDL_Quit();
             return 0;
         }
@@ -172,6 +187,7 @@ int main(int argc, char **argv) {
     set_changes(modern);
     if (options.look >= 0) game.enemy_look = (uint8_t)options.look;
     change_set(&game, CHANGE_CRT, settings.crt && !options.no_crt);
+    change_set(&game, CHANGE_WIDE, wide);
     saves_look(&game);
     game_title(&game);
     speaker_start(&rom, options.mute || options.hidden);
@@ -219,6 +235,7 @@ int main(int argc, char **argv) {
         game.text_wait = settings.text == TEXT_FAST ? TEXT_AT_ONCE : settings.text == TEXT_SLOW ? ORIGINAL_WAIT : 0;
         game.turn = input_turn();
         tell_options(window, quality);
+        fit_window(window, change_on(&game, CHANGE_WIDE));
         if (held_up) {
             held_up = !(buttons & (uint8_t)~held);
             game.held = buttons; /* the button that goes on does nothing else */

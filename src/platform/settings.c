@@ -35,6 +35,7 @@ static void read_line(Settings *s, const char *name, const char *value) {
         for (int i = 0; i < SIGNAL_COUNT; i++)
             if (SDL_strcasecmp(value, signal_name[i]) == 0) s->signal = (SignalQuality)i;
     if (SDL_strcasecmp(name, "display") == 0) s->full = one_of(SCREENS, value, s->full);
+    if (SDL_strcasecmp(name, "widescreen") == 0) s->wide = one_of(SWITCH, value, s->wide);
     if (SDL_strcasecmp(name, "modern art") == 0) s->art = one_of(SWITCH, value, s->art);
     if (SDL_strcasecmp(name, "modern music") == 0) s->music = one_of(SWITCH, value, s->music);
     if (SDL_strcasecmp(name, "modern play") == 0) s->play = one_of(SWITCH, value, s->play);
@@ -60,8 +61,8 @@ Settings settings_load(void) {
 void settings_store(const Settings *s) {
     char text[400], *path = file_path();
     if (!path) return;
-    SDL_snprintf(text, sizeof text, "crt=%s\nsignal=%s\ndisplay=%s\nmodern art=%s\nmodern music=%s\nmodern play=%s\nenemies=%s\ntext=%s\ncontroller=%s\n",
-                 SWITCH[s->crt], signal_name[s->signal], SCREENS[s->full], SWITCH[s->art], SWITCH[s->music], SWITCH[s->play], LOOKS[s->enemies], TEXTS[s->text], PADS[s->pad]);
+    SDL_snprintf(text, sizeof text, "crt=%s\nsignal=%s\ndisplay=%s\nwidescreen=%s\nmodern art=%s\nmodern music=%s\nmodern play=%s\nenemies=%s\ntext=%s\ncontroller=%s\n",
+                 SWITCH[s->crt], signal_name[s->signal], SCREENS[s->full], SWITCH[s->wide], SWITCH[s->art], SWITCH[s->music], SWITCH[s->play], LOOKS[s->enemies], TEXTS[s->text], PADS[s->pad]);
     if (!replace_file(path, text, SDL_strlen(text))) SDL_Log("The options could not be kept: %s", SDL_GetError());
     SDL_free(path);
 }

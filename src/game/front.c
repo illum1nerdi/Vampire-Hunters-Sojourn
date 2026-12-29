@@ -358,7 +358,7 @@ static void draw_cursor(const Game *g, const Rom *rom, uint8_t figure, int x, in
     }
     FigurePart part[FIGURE_MOST];
     for (int i = figure_parts(rom, figure, 0, part) - 1; i >= 0; i--) {
-        const FigurePart q = figure_part_at(part[i], false, x, y);
+        const FigurePart q = figure_part_at(out, part[i], false, x, y);
         picture_tile(out, tiles.sprites + q.number * 16, f->screen.color + 16 + (q.flags & 3) * 4, (Flip){ q.flags & 0x40, q.flags & 0x80 }, q.x, q.y + 1);
     }
 }

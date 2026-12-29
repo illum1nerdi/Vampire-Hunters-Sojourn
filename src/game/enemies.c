@@ -10,13 +10,17 @@ static void start(Actor *a, const Rom *rom, uint8_t state, uint8_t motion) {
 
 static void animate(Actor *a, const Rom *rom) { motion_run(&a->motion, rom, &a->figure); }
 
-static int far_from_simon(const Game *g, const Actor *a) { return a->x < g->simon.x ? g->simon.x - a->x : a->x - g->simon.x; }
+/* The original looks at the byte only. In a wide picture one can be so far aside that it would seem near. */
+static int far_from_simon(const Game *g, const Actor *a) {
+    const int x = change_on(g, CHANGE_WIDE) ? actor_x(a) : a->x;
+    return x < g->simon.x ? g->simon.x - x : x - g->simon.x;
+}
 
 /* Back and forth between walls and edges. */
 static void patrol(const Game *g, Actor *a) {
     actor_turn_at_wall(g, a);
     actor_turn_at_edge(g, a);
-    actor_move(a);
+    actor_move(g, a);
 }
 
 /* Onto the ground after a jump. */
@@ -41,7 +45,7 @@ static void raven(Game *g, const Rom *rom, Actor *a) {
         a->speed_y = DOWN;
         break;
     case DIVES:
-        actor_move(a);
+        actor_move(g, a);
         animate(a, rom);
         a->speed_y -= SLOWER;
         if (a->speed_y >> 8 == -3) {
@@ -51,7 +55,7 @@ static void raven(Game *g, const Rom *rom, Actor *a) {
         } else if (a->speed_y >= 0 && a->y >= g->simon.y) a->speed_y &= 0xFF;
         break;
     case RISES:
-        actor_move(a);
+        actor_move(g, a);
         animate(a, rom);
         a->speed_y += SLOWER;
         if (a->speed_y < 0) {
@@ -64,7 +68,7 @@ static void raven(Game *g, const Rom *rom, Actor *a) {
         break;
     default:
         animate(a, rom);
-        actor_move(a);
+        actor_move(g, a);
         break;
     }
 }
@@ -80,7 +84,7 @@ static void leech(Game *g, const Rom *rom, Actor *a) {
     animate(a, rom);
     if (a->step) {
         a->speed_y += jumper ? GRAVITY / 2 : GRAVITY;
-        actor_move(a);
+        actor_move(g, a);
     } else if (far_from_simon(g, a) < NEAR) {
         game_sound(g, SOUND_SPLASH);
         a->speed_y = LEAP;
@@ -125,13 +129,13 @@ static void fishman(Game *g, const Rom *rom, Actor *a) {
         break;
     case RISES:
         animate(a, rom);
-        actor_move(a);
+        actor_move(g, a);
         a->speed_y += SLOWER;
         if (a->speed_y >= 0) a->step = FALLS;
         break;
     case FALLS:
         animate(a, rom);
-        actor_move(a);
+        actor_move(g, a);
         a->speed_y += GRAVITY;
         if (!actor_blocked(g, a, 0, UNDER)) break;
         actor_snap(g, a);
@@ -162,7 +166,7 @@ static void fishman(Game *g, const Rom *rom, Actor *a) {
         break;
     case SINKS:
         animate(a, rom);
-        actor_move(a);
+        actor_move(g, a);
         a->speed_y += GRAVITY;
         if (a->y < WATER) break;
         if (!a->away) actors_splash(g, rom, a->x, a->y);
@@ -193,7 +197,7 @@ static void lizard(Game *g, const Rom *rom, Actor *a) {
     patrol(g, a);
 }
 
-static void drop_of_water(Actor *a) {
+static void drop_of_water(const Game *g, Actor *a) {
     enum { FIGURE = 0x5C, GRAVITY = 0x18 };
     if (!a->state) {
         a->state = STATE_NO_TOUCH | STATE_SHOT;
@@ -201,7 +205,7 @@ static void drop_of_water(Actor *a) {
         return;
     }
     a->speed_y += GRAVITY;
-    actor_move(a);
+    actor_move(g, a);
 }
 
 /* Runs, and leaps over gaps. */
@@ -218,7 +222,7 @@ static void wolf(Game *g, const Rom *rom, Actor *a) {
     if (actor_blocked(g, a, side * AHEAD, 0)) actor_turn(a);
     if (a->step) {
         if (!actor_blocked(g, a, a->right ? LANDS_AHEAD : -LANDS_AHEAD, UNDER)) {
-            actor_move(a);
+            actor_move(g, a);
             return;
         }
         land(g, a);
@@ -232,7 +236,7 @@ static void wolf(Game *g, const Rom *rom, Actor *a) {
         return;
     }
     animate(a, rom);
-    actor_move(a);
+    actor_move(g, a);
 }
 
 /* Runs at him and jumps when he is near. */
@@ -250,7 +254,7 @@ static void werewolf(Game *g, const Rom *rom, Actor *a) {
         break;
     case RUNS:
         if (far_from_simon(g, a) >= NEAR) {
-            actor_move(a);
+            actor_move(g, a);
             actor_turn_at_wall(g, a);
             actor_turn_at_edge(g, a);
             break;
@@ -261,7 +265,7 @@ static void werewolf(Game *g, const Rom *rom, Actor *a) {
         break;
     case JUMPS:
         a->speed_y += GRAVITY;
-        actor_move(a);
+        actor_move(g, a);
         actor_turn_at_wall(g, a);
         if (!actor_blocked(g, a, 0, UNDER)) break;
         a->step = TURNS;
@@ -315,7 +319,7 @@ static void zombie(Game *g, const Rom *rom, Actor *a) {
         actor_set_motion(a, rom, MOTION);
     }
     animate(a, rom);
-    actor_move(a);
+    actor_move(g, a);
     actor_turn_at_wall(g, a);
     actor_turn_at_edge(g, a);
 }
@@ -327,7 +331,7 @@ enum { STROLL = 0x80, TIRED = 0x50 };
 static void stroll(const Game *g, Actor *a) {
     actor_turn_at_wall(g, a);
     actor_turn_at_edge(g, a);
-    actor_move(a);
+    actor_move(g, a);
 }
 
 static void passer_by(Game *g, const Rom *rom, Actor *a) {
@@ -413,7 +417,7 @@ static void fireball(const Game *g, Actor *a) {
         a->figure = a->type == ACTOR_BUBBLE ? BUBBLE : FIGURE;
         if (a->type == ACTOR_BUBBLE) a->health = 1;
         actor_face(g, a);
-    } else actor_move(a);
+    } else actor_move(g, a);
 }
 
 /* Hearts, by what it was. More come at night. */
@@ -470,7 +474,7 @@ static void knight(Game *g, const Rom *rom, Actor *a) {
     }
     if (actor_blocked(g, a, a->speed_x < 0 ? -BESIDE : BESIDE, 0)) a->speed_x = (int16_t)-a->speed_x;
     if (actor_over_edge(g, a, a->speed_x < 0 ? -BESIDE : BESIDE, FLOOR)) a->speed_x = (int16_t)-a->speed_x;
-    actor_move(a);
+    actor_move(g, a);
 }
 
 /* Flies up, falls and breaks. */
@@ -494,7 +498,7 @@ static void bone(Game *g, const Rom *rom, Actor *a) {
             land(g, a);
             a->step = BREAKS;
         }
-        actor_move(a);
+        actor_move(g, a);
         break;
     case BREAKS:
         if (!a->count) {
@@ -533,7 +537,7 @@ static void bone_thrower(Game *g, const Rom *rom, Actor *a) {
         a->step = WALKS;
         break;
     case WALKS:
-        actor_move(a);
+        actor_move(g, a);
         if (far_from_simon(g, a) >= NEAR) {
             actor_turn_at_wall(g, a);
             actor_turn_at_edge(g, a);
@@ -547,7 +551,7 @@ static void bone_thrower(Game *g, const Rom *rom, Actor *a) {
         a->speed_y += GRAVITY;
         if (actor_blocked(g, a, a->speed_x < 0 ? -BESIDE : BESIDE, 0)) a->speed_x = (int16_t)-a->speed_x;
         if (a->speed_y < 0 || !actor_blocked(g, a, 0, UNDER)) {
-            actor_move(a);
+            actor_move(g, a);
             break;
         }
         land(g, a);
@@ -572,7 +576,7 @@ static void gargoyle(Game *g, const Rom *rom, Actor *a) {
         return;
     }
     animate(a, rom);
-    actor_move(a);
+    actor_move(g, a);
     if (a->step == CHOOSES) {
         if (g->random & 1) {
             a->count = WALK_FOR;
@@ -642,7 +646,7 @@ static void spider(Game *g, Actor *a) {
         a->figure = HOPPING;
         /* fall through */
     case HOPS: case HANGS_HOPS:
-        actor_move(a);
+        actor_move(g, a);
         a->count++;
         a->speed_y += a->step == HOPS ? HOP_PULL : -HOP_PULL;
         if (a->count < HOP_FOR) break;
@@ -650,13 +654,13 @@ static void spider(Game *g, Actor *a) {
         else ceiling = true;
         break;
     case LEAPS:
-        actor_move(a);
+        actor_move(g, a);
         a->speed_y += a->shoot;
         actor_turn_at_wall(g, a);
         floor = a->speed_y >= 0;
         break;
     case DROPS:
-        actor_move(a);
+        actor_move(g, a);
         a->speed_y -= a->shoot;
         actor_turn_at_wall(g, a);
         ceiling = a->speed_y < 0;
@@ -691,7 +695,7 @@ static void find(Game *g, const Rom *rom, Actor *a) {
     enum { OPEN = 1, BOOK = 0x3B, OTHER = 0x20 };
     if (!a->state) {
         start(a, rom, STATE_ITEM, a->type == ACTOR_BOOK ? BOOK : OTHER);
-        a->away = AWAY_SECRET;
+        a->away = (uint8_t)((a->away & AWAY_X) | AWAY_SECRET);
         return;
     }
     if (!a->step) a->away = (uint8_t)(g->relic == RELIC_EYE ? a->away & ~AWAY_SECRET : a->away | AWAY_SECRET);
@@ -713,7 +717,7 @@ static void head(Game *g, const Rom *rom, Actor *a) {
     animate(a, rom);
     actor_go_to_simon(g, a, speed);
     a->speed_y = (int16_t)(a->y >= g->simon.y ? -speed : speed);
-    actor_move(a);
+    actor_move(g, a);
 }
 
 /* In waves: up for so many steps, and down again. */
@@ -737,7 +741,7 @@ static void waves(Game *g, const Rom *rom, Actor *a) {
         a->speed_y = (int16_t)-a->speed_y;
         if (a->type != ACTOR_SWINGER) return;
     }
-    actor_move(a);
+    actor_move(g, a);
 }
 
 /* Goes along and leaves an eye behind now and then, which bursts after a while. */
@@ -771,7 +775,7 @@ static void eyeball(Game *g, const Rom *rom, Actor *a) {
             actor_turn_at_wall(g, a);
             actor_turn_at_edge(g, a);
         }
-        actor_move(a);
+        actor_move(g, a);
         break;
     case LEAVES_ONE: {
         Actor *trail = actor_free(g);
@@ -801,7 +805,7 @@ static void eyeball(Game *g, const Rom *rom, Actor *a) {
             a->count2 = 0;
             a->speed_y = whole_speed(a->speed_y, -1);
         }
-        actor_move(a);
+        actor_move(g, a);
         break;
     }
 }
@@ -819,7 +823,9 @@ static void trail(Game *g, const Rom *rom, Actor *a) {
         actor_remove(a);
         return;
     }
-    a->away = of->away;
+    /* In a wide picture one may be beside the view and the other in it. */
+    const uint8_t own = change_on(g, CHANGE_WIDE) ? AWAY_X | AWAY_SIDE : 0;
+    a->away = (uint8_t)((a->away & own) | (of->away & ~own));
     a->hurt = of->hurt;
     if (++a->count2 != EACH) return;
     a->count2 = 0;
@@ -854,7 +860,7 @@ static void diver(Game *g, const Rom *rom, Actor *a) {
             a->step = FLIES;
             a->speed_y &= ~0xFF;
             a->count = 0;
-        } else actor_move(a);
+        } else actor_move(g, a);
         return;
     }
     if (++a->count == CHOOSES_AFTER) {
@@ -875,7 +881,7 @@ static void diver(Game *g, const Rom *rom, Actor *a) {
         actor_stop(a);
         return;
     }
-    actor_move(a);
+    actor_move(g, a);
 }
 
 /* Shows when he is near, and leaves upwards or downwards. */
@@ -884,7 +890,7 @@ static void floater(Game *g, Actor *a) {
     if (!a->state) {
         a->state = STATE_NO_TOUCH | STATE_SHOT;
         a->figure = FIGURE;
-        a->away = AWAY_WAITS;
+        a->away = (uint8_t)((a->away & AWAY_X) | AWAY_WAITS);
         return;
     }
     if (a->step == WAITS) {
@@ -901,7 +907,7 @@ static void floater(Game *g, Actor *a) {
     }
     if (a->step == SHOWS) a->count++;
     a->blink = g->clock & 3;
-    actor_move(a);
+    actor_move(g, a);
 }
 
 /* Comes in above, leaps at him, once near and once far, and flies away. */
@@ -924,7 +930,7 @@ static void harpy(Game *g, const Rom *rom, Actor *a) {
             return;
         }
         if (a->count & 3) animate(a, rom);
-        actor_move(a);
+        actor_move(g, a);
         if (far_from_simon(g, a) >= NEAR) return;
         break;
     case AIMS:
@@ -942,7 +948,7 @@ static void harpy(Game *g, const Rom *rom, Actor *a) {
     case LEAPS:
         a->speed_y -= SLOWER_NEAR;
         if (a->speed_y >> 8 && (uint8_t)(g->simon.y - HIGHER) >= a->y) {
-            actor_move(a);
+            actor_move(g, a);
             return;
         }
         a->count2 = 1;
@@ -950,7 +956,7 @@ static void harpy(Game *g, const Rom *rom, Actor *a) {
     case LEAPS_FAR: leaps_far:
         a->speed_y -= SLOWER;
         if (a->speed_y >> 8 && g->simon.y >= a->y) {
-            actor_move(a);
+            actor_move(g, a);
             return;
         }
         actor_go_to_simon(g, a, FAST);
@@ -959,7 +965,7 @@ static void harpy(Game *g, const Rom *rom, Actor *a) {
         /* fall through */
     default:
         animate(a, rom);
-        actor_move(a);
+        actor_move(g, a);
         return;
     }
     a->step = AIMS;
@@ -985,14 +991,14 @@ static void swooper(Game *g, const Rom *rom, Actor *a) {
         actor_go_to_simon(g, a, SPEED);
         break;
     case FLIES:
-        actor_move(a);
+        actor_move(g, a);
         if (far_from_simon(g, a) > NEAR) break;
         a->step = SWOOPS;
         actor_go_to_simon(g, a, SWOOP);
         a->speed_y = whole_speed(a->speed_y, DOWN);
         break;
     case SWOOPS:
-        actor_move(a);
+        actor_move(g, a);
         a->speed_y -= SLOWER;
         actor_turn_at_wall(g, a);
         if (actor_blocked(g, a, BESIDE, UNDER)) {
@@ -1020,7 +1026,7 @@ static void swooper(Game *g, const Rom *rom, Actor *a) {
         /* fall through */
     case LEAVES:
         if (a->y < TOP) actor_remove(a);
-        else actor_move(a);
+        else actor_move(g, a);
         break;
     }
 }
@@ -1041,7 +1047,7 @@ static void dasher(Game *g, const Rom *rom, Actor *a) {
         actor_go_to_simon(g, a, WALK);
         return;
     }
-    actor_move(a);
+    actor_move(g, a);
     actor_turn_at_wall(g, a);
     if (a->step == WALKS) {
         actor_turn_at_edge(g, a);
@@ -1068,7 +1074,7 @@ static void fire_walker(Game *g, const Rom *rom, Actor *a) {
         return;
     }
     animate(a, rom);
-    actor_move(a);
+    actor_move(g, a);
     switch (a->step) {
     case STARTS:
         a->step = WALKS;
@@ -1110,7 +1116,7 @@ static void flame(Game *g, Actor *a) {
         actor_face(g, a);
         return;
     }
-    actor_move(a);
+    actor_move(g, a);
     switch (a->step) {
     case STARTS:
         a->step = FLIES;
@@ -1188,7 +1194,7 @@ static void leaper(Game *g, const Rom *rom, Actor *a) {
         start(a, rom, STATE_NO_TOUCH, MOTION);
         return;
     }
-    actor_move(a);
+    actor_move(g, a);
     if (a->step == WAITS) {
         if (far_from_simon(g, a) >= NEAR) return;
         a->step = DROPS;
@@ -1268,7 +1274,7 @@ static void hopper(Game *g, Actor *a) {
         a->speed_y += a->count;
         actor_turn_at_wall(g, a);
         if (a->speed_y < 0 || !actor_blocked(g, a, 0, FLOOR)) {
-            actor_move(a);
+            actor_move(g, a);
             break;
         }
         a->figure = LOW;
@@ -1305,7 +1311,7 @@ static void rider(Game *g, const Rom *rom, Actor *a) {
             return;
         }
     }
-    if (--a->count) actor_move(a);
+    if (--a->count) actor_move(g, a);
     else {
         a->count = FOR;
         a->speed_x = (int16_t)-a->speed_x;
@@ -1356,7 +1362,7 @@ static void block(Game *g, Actor *a) {
         a->speed_x = (int16_t)-a->speed_x;
         a->count--;
     }
-    actor_move(a);
+    actor_move(g, a);
 }
 
 bool enemy_known(uint8_t type) {
@@ -1383,7 +1389,7 @@ void enemy_step(Game *g, const Rom *rom, Actor *a) {
     case ACTOR_SKELETON: skeleton(g, rom, a); break;
     case ACTOR_FISHMAN: fishman(g, rom, a); break;
     case ACTOR_LIZARD: lizard(g, rom, a); break;
-    case ACTOR_DROP: drop_of_water(a); break;
+    case ACTOR_DROP: drop_of_water(g, a); break;
     case ACTOR_WOLF: wolf(g, rom, a); break;
     case ACTOR_WEREWOLF: werewolf(g, rom, a); break;
     case ACTOR_GHOUL: case ACTOR_SPITTER: ghoul(g, rom, a); break;
@@ -1430,7 +1436,7 @@ void enemy_step(Game *g, const Rom *rom, Actor *a) {
     case ACTOR_CARMILLA: boss_carmilla(g, rom, a); break;
     case ACTOR_TEAR: boss_tear(g, rom, a); break;
     case ACTOR_DEATH: boss_death(g, rom, a); break;
-    case ACTOR_SCYTHE: boss_scythe(a, rom); break;
+    case ACTOR_SCYTHE: boss_scythe(g, a, rom); break;
     case ACTOR_PRIZE: boss_prize(g, a); break;
     case ACTOR_EMBER: boss_ember(g, a); break;
     case ACTOR_PYRE: boss_pyre(g, a); break;
