@@ -51,6 +51,7 @@ static void begin(bool on) {
     for (int i = 0; i < 600 && (game.mode != MODE_PLAY || game.dark); i++) game_step(&game, &rom, 0);
     change_set(&game, CHANGE_BOX, true);
     change_set(&game, CHANGE_JOURNAL, on);
+    change_set(&game, CHANGE_WORDS, true);
 }
 
 static void hear(uint8_t text, uint8_t who) {
@@ -113,6 +114,16 @@ int main(int argc, char **argv) {
         check(e.notes, "a subject is empty", i);
     }
     check(notes == count, "notes are missing", count - notes);
+    /* The notes from before some of them moved to another subject. */
+    const Journal all = game.journal;
+    journal_mend(&game);
+    check(!memcmp(&all, &game.journal, sizeof all), "a good journal is changed", 0);
+    game.journal.count -= 2;
+    game.journal.subject[0] = JOURNAL_SUBJECTS - 1;
+    journal_mend(&game);
+    int mended = 0;
+    for (int i = 0; i < journal_count(&game); i++) mended += journal_entry(&game, i).notes;
+    check(journal_count(&game) == all.count && mended == count, "an old journal loses notes", mended);
     const Journal before = game.journal;
     game_continue(&game);
     check(!memcmp(&before, &game.journal, sizeof before), "it is empty after a new start from the last place", 0);

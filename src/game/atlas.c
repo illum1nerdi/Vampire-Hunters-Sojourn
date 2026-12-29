@@ -60,7 +60,7 @@ static const Section SECTIONS[] = {
     { 2, 9, 2, MAP_WORLD, 84, -2, 4, 1, "DORA WOODS", "o ||  ||  || |||" },
     { 3, 0, 0, MAP_WORLD, 38, -1, 4, 1, "CAMILLA CEMETERY", "o ||  ||  || o||" },
     { 3, 0, 1, MAP_WORLD, 42, -1, 4, 1, "JOMA MARSH", "o ||  ||  || o||" },
-    { 3, 1, 0, MAP_WORLD, -20, -1, 4, 1, "STORIGOI GRAVEYARD", "| ||  ||  || o||" },
+    { 3, 1, 0, MAP_WORLD, -20, -1, 4, 1, "STRIGOI GRAVEYARD", "| ||  ||  || o||" },
     { 3, 2, 0, MAP_WORLD, -16, -2, 2, 2, "SADAM WOODS", "o || o|oo || |o|" },
     { 3, 2, 1, MAP_WORLD, -14, -2, 2, 1, "SADAM WOODS", "o || o||" },
     { 3, 3, 0, MAP_WORLD, 47, -1, 4, 1, "JOMA MARSH", "o ||  ||  || o||" },

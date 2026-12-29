@@ -9,12 +9,13 @@
 
 typedef enum { CLIFF, WHITE, FERRY, GARLIC, BAG, MARSH, TRADER, WHIP, CROSS, FLAME, RIB, EYEBALL, NAIL, DIAMOND, LAKE, WALL, STAKE, RIDDLE, CURSE, CAMILLA, FRIENDS, CHURCH } Subject;
 static const char *const SUBJECTS[] = {
-    [CLIFF] = "DEBORAH CLIFF", [WHITE] = "WHITE CRYSTAL", [FERRY] = "THE FERRYMAN", [GARLIC] = "GARLIC", [BAG] = "THE SILK BAG",
-    [MARSH] = "THE MARSH", [TRADER] = "A FALSE TRADER", [WHIP] = "THE WHIP", [CROSS] = "THE CROSS", [FLAME] = "THE FLAME",
+    [CLIFF] = "DEBORAH CLIFF", [WHITE] = "WHITE CRYSTAL", [FERRY] = "THE DEAD RIVER", [GARLIC] = "GARLIC", [BAG] = "THE SILK BAG",
+    [MARSH] = "THE MARSH", [TRADER] = "HIDDEN TRADERS", [WHIP] = "THE WHIP", [CROSS] = "THE CROSS", [FLAME] = "THE FLAME",
     [RIB] = "DRACULA'S RIB", [EYEBALL] = "THE EYEBALL", [NAIL] = "DRACULA'S NAIL", [DIAMOND] = "THE DIAMOND", [LAKE] = "THE LAKE",
-    [WALL] = "WALL OF EVIL", [STAKE] = "THE STAKE", [RIDDLE] = "THE RIDDLE", [CURSE] = "THE CURSE", [CAMILLA] = "CAMILLA",
+    [WALL] = "HOLY WATER", [STAKE] = "THE STAKE", [RIDDLE] = "THE RIDDLE", [CURSE] = "THE CURSE", [CAMILLA] = "DEATH'S KNIFE",
     [FRIENDS] = "TWO FRIENDS", [CHURCH] = "THE CHURCH",
 };
+/* No note is about the curse any more, but it keeps its place for the saved games. */
 enum { SUBJECT_COUNT = sizeof SUBJECTS / sizeof *SUBJECTS };
 
 /* Where a note is from: a town by its area, or a mansion. */
@@ -46,7 +47,7 @@ static const Note NOTES[] = {
     { 0x67, RIDDLE, KIND_TOWN, ALJIBA, ACTOR_WALKER, false },
     { 0x69, RIDDLE, KIND_TOWN, ALJIBA, ACTOR_ELDER, false },
     { 0x68, RIDDLE, KIND_TOWN, ALDRA, ACTOR_WOMAN, false },
-    { 0x58, CURSE, KIND_TOWN, ALJIBA, ACTOR_WOMAN, false },
+    { 0x58, FERRY, KIND_TOWN, ALJIBA, ACTOR_WOMAN, false },
     { 0x39, FRIENDS, KIND_TOWN, VEROS, ACTOR_ELDER, false },
     { 0x3D, FRIENDS, KIND_TOWN, JOVA, ACTOR_ELDER, false },
     { 0x57, CHURCH, KIND_TOWN, ALJIBA, ACTOR_WALKER, true },
@@ -55,13 +56,13 @@ static const Note NOTES[] = {
     { 0x42, WHITE, KIND_TOWN, HOUSE, ACTOR_BOOK, false },
     { 0x5C, DIAMOND, KIND_TOWN, LAST_HOUSE, ACTOR_BOOK, false },
     { 0x1E, STAKE, KIND_MANSION, BERKELEY, ACTOR_BOOK, false },
-    { 0x1F, CURSE, KIND_MANSION, BERKELEY, ACTOR_BOOK, false },
+    { 0x1F, FERRY, KIND_MANSION, BERKELEY, ACTOR_BOOK, false },
     { 0x20, FLAME, KIND_MANSION, BERKELEY, ACTOR_BOOK, false },
     { 0x21, GARLIC, KIND_MANSION, ROVER, ACTOR_BOOK, false },
-    { 0x22, CURSE, KIND_MANSION, ROVER, ACTOR_BOOK, false },
+    { 0x22, FERRY, KIND_MANSION, ROVER, ACTOR_BOOK, false },
     { 0x23, BAG, KIND_MANSION, BRAHM, ACTOR_BOOK, false },
     { 0x24, CLIFF, KIND_MANSION, BRAHM, ACTOR_BOOK, false },
-    { 0x25, CURSE, KIND_MANSION, BODLEY, ACTOR_BOOK, false },
+    { 0x25, MARSH, KIND_MANSION, BODLEY, ACTOR_BOOK, false },
     { 0x0D, LAKE, KIND_WOODS, 3, ACTOR_BOOK, false },
     { 0x11, CAMILLA, KIND_MARSH, 3, ACTOR_BOOK, false },
     { 0x14, NAIL, KIND_LATER_WOODS, 1, ACTOR_BOOK, false },
@@ -87,6 +88,23 @@ void journal_hear(Game *g, uint8_t text) {
     }
 }
 
+void journal_mend(Game *g) {
+    Journal *j = &g->journal;
+    uint8_t old[JOURNAL_SUBJECTS], count = j->count < JOURNAL_SUBJECTS ? j->count : JOURNAL_SUBJECTS;
+    bool has_note[SUBJECT_COUNT] = { false };
+    for (int i = 0; i < NOTE_COUNT; i++) has_note[NOTES[i].subject] |= heard(j, i);
+    memcpy(old, j->subject, sizeof old);
+    memset(j->subject, 0, sizeof j->subject);
+    j->count = 0;
+    /* First those that it has, in their order, then what is missing. */
+    for (int i = 0; i < count + SUBJECT_COUNT; i++) {
+        const int subject = i < count ? old[i] : i - count;
+        if (subject >= SUBJECT_COUNT || !has_note[subject]) continue;
+        has_note[subject] = false;
+        j->subject[j->count++] = (uint8_t)subject;
+    }
+}
+
 int journal_count(const Game *g) { return g->journal.count; }
 
 static bool has(const Game *g, Relic part) { return g->relics >> (part - 1) & 1; }
@@ -101,7 +119,8 @@ static bool is_done(const Game *g, int subject) {
     case GARLIC: return g->weapons & HAS_SILVER_KNIFE;
     case BAG: return g->things & HAS_SILK_BAG;
     case WHIP: return g->whip == WHIP_FLAME;
-    case CROSS: case CAMILLA: return g->things & HAS_SILVER_CROSS;
+    case CROSS: return g->things & HAS_SILVER_CROSS;
+    case CAMILLA: return g->weapons & HAS_GOLDEN_KNIFE;
     case FLAME: return g->weapons & HAS_FLAME;
     case DIAMOND: return g->weapons & HAS_DIAMOND;
     case WALL: return g->weapons & HAS_HOLY_WATER;
@@ -136,7 +155,7 @@ JournalNote journal_note(const Game *g, const Rom *rom, int at, int note) {
         if (n->subject != g->journal.subject[at] || !heard(&g->journal, i) || note--) continue;
         const char *place = place_of(n);
         snprintf(out.who, sizeof out.who, "%s%s%s", dialog_name(n->kind, n->who), place ? ", " : "", place ? place : "");
-        dialog_words(rom, n->text, out.text, sizeof out.text);
+        dialog_words(g, rom, n->text, out.text, sizeof out.text);
         out.book = n->who == ACTOR_BOOK;
         break;
     }

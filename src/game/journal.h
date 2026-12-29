@@ -31,6 +31,9 @@ typedef struct {
 /* Someone or something begins to say this text. */
 void journal_hear(struct Game *game, uint8_t text);
 
+/* For a saved game: a note may have been about another subject when it was written. */
+void journal_mend(struct Game *game);
+
 /* The subjects are from 0 to journal_count() - 1, a subject's notes from 0 to its notes - 1, books last. */
 int journal_count(const struct Game *game);
 JournalEntry journal_entry(const struct Game *game, int subject);

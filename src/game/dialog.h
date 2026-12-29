@@ -17,8 +17,8 @@ void dialog_draw(const struct Game *game, const Rom *rom, Tiles tiles, int left,
 /* What he is called in the box; NULL if he has no name. kind is the place's. */
 const char *dialog_name(int kind, uint8_t who);
 
-/* A text of the ROM as the box shows it, on one line. */
-void dialog_words(const Rom *rom, uint8_t number, char *out, size_t size);
+/* A text as the box shows it, on one line. */
+void dialog_words(const struct Game *game, const Rom *rom, uint8_t number, char *out, size_t size);
 
 /* Says for a moment that the journal has a new note. */
 void dialog_draw_clue(const Rom *rom, Tiles tiles, Picture *out);

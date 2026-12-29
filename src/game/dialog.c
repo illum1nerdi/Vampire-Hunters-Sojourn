@@ -8,6 +8,7 @@
 #include "hud.h"
 #include "letters.h"
 #include "places.h"
+#include "words.h"
 
 /* The box has three colors of its own, and the pictures in it use two more sets, for sprites. */
 enum { BLUE = 0x01, GRAY = 0x00, PALE = 0x10, RED = 0x16, DARK_RED = 0x06, WHITE = 0x20 };
@@ -31,8 +32,26 @@ static void add_word(Lines *l, const uint8_t *word, int length) {
     l->length[line] = (uint8_t)(l->length[line] + length);
 }
 
+static Lines lines_of(const char *words) {
+    uint8_t word[COLS];
+    Lines l = { .count = 0 };
+    int length = 0;
+    for (;; words++) {
+        if (*words && *words != ' ' && *words != '|') {
+            if (length < COLS) word[length++] = sign_of(*words);
+            continue;
+        }
+        add_word(&l, word, length);
+        length = 0;
+        if (!*words) return l;
+        if (*words == '|' && l.count < LINES_MOST) l.length[l.count++] = 0;
+    }
+}
+
 /* The original's lines are short, and it parts words at their ends and sets some commas wrong. */
-static Lines lines_of_text(const Rom *rom, uint8_t number) {
+static Lines lines_of_text(const Game *g, const Rom *rom, uint8_t number) {
+    const char *new = change_on(g, CHANGE_WORDS) ? words_new(number) : NULL;
+    if (new) return lines_of(new);
     uint8_t text[TEXT_MOST], word[TEXT_MOST];
     Lines l = { .count = 0 };
     const int count = box_text(rom, number, text);
@@ -55,30 +74,15 @@ static Lines lines_of_text(const Rom *rom, uint8_t number) {
     return l;
 }
 
-static Lines lines_of(const char *words) {
-    uint8_t word[COLS];
-    Lines l = { .count = 0 };
-    int length = 0;
-    for (;; words++) {
-        if (*words && *words != ' ') {
-            if (length < COLS) word[length++] = sign_of(*words);
-            continue;
-        }
-        add_word(&l, word, length);
-        length = 0;
-        if (!*words) return l;
-    }
-}
-
 static int signs_on_page(const Lines *l, int page) {
     int signs = 0;
     for (int i = page * LINES; i < l->count && i < (page + 1) * LINES; i++) signs += l->length[i];
     return signs;
 }
 
-void dialog_words(const Rom *rom, uint8_t number, char *out, size_t size) {
+void dialog_words(const Game *g, const Rom *rom, uint8_t number, char *out, size_t size) {
     static const char SIGNS[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.',-!?:";
-    const Lines l = lines_of_text(rom, number);
+    const Lines l = lines_of_text(g, rom, number);
     size_t at = 0;
     for (int i = 0; i < l.count; i++) {
         if (i && at + 1 < size) out[at++] = ' ';
@@ -130,7 +134,7 @@ static void sell(Game *g, const Rom *rom) {
 static void speak(Game *g, const Rom *rom) {
     enum { SOUND_EVERY = 3 }; /* the original's pace, though the signs come faster */
     Box *b = &g->box;
-    const Lines l = lines_of_text(rom, b->text);
+    const Lines l = lines_of_text(g, rom, b->text);
     const int all = signs_on_page(&l, b->page);
     const bool last = (b->page + 1) * LINES >= l.count;
     if (g->pressed & BUTTON_JUMP) shut(g);
@@ -301,7 +305,7 @@ void dialog_draw(const Game *g, const Rom *rom, Tiles tiles, int left, int top, 
     }
     put_frame(&s, BOX_W, h, name_of(g));
     if (!b->at) return; /* what a gift says is not known yet */
-    const Lines l = lines_of_text(rom, b->text);
+    const Lines l = lines_of_text(g, rom, b->text);
     put_lines(&s, &l, b->page * LINES, b->signs, TEXT, TEXT, PALE);
     if (b->signs >= signs_on_page(&l, b->page) && shows(g)) put_button(&s, g->whip_button, MORE_X, MORE_Y);
 }

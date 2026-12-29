@@ -7,6 +7,7 @@
 
 #include "game/goods.h"
 #include "game/render.h"
+#include "game/words.h"
 #include "platform/romfile.h"
 
 static Rom rom;
@@ -59,25 +60,46 @@ static int frames_until_shut(void) {
     return i;
 }
 
-static void texts(void) {
+/* With the new words and without. */
+static void texts(bool new) {
     enum { TEXTS = 0x79 };
     begin(0);
+    change_set(&game, CHANGE_WORDS, new);
     for (int text = 0; text < TEXTS; text++) {
         speak(BOX_TALK, ACTOR_WOMAN, (uint8_t)text, 0);
         const Game before = game;
-        int signs = 0, letters = 0;
+        int signs = 0, letters = 0, pages = 0;
         for (int i = 0; i < 5000 && game.mode == MODE_TALK; i++) {
             const int was = game.box.signs, page = game.box.page;
             step(i % 200 == 199 ? BUTTON_WHIP : 0);
+            if (game.mode == MODE_TALK && game.box.page != page) pages++;
             if (game.box.page == page && game.box.signs > was) signs += game.box.signs - was;
         }
         uint8_t out[TEXT_MOST];
-        const int count = box_text(&rom, (uint8_t)text, out);
-        for (int i = 0; i < count; i++) letters += out[i] != TEXT_LINE && out[i] != 0;
+        int count = box_text(&rom, (uint8_t)text, out);
+        const char *words = new ? words_new((uint8_t)text) : NULL;
+        if (words) {
+            count = (int)strlen(words);
+            for (int i = 0; i < count; i++) letters += words[i] != ' ' && words[i] != '|';
+            check(!before.box.page && !pages, "new words need a second page", text);
+        } else
+            for (int i = 0; i < count; i++) letters += out[i] != TEXT_LINE && out[i] != 0;
         check(game.mode == MODE_PLAY, "the box doesn't shut", text);
         /* Spaces come and go with the lines, and up to two dashes. The first sign may show before the count starts. */
         check(signs + 3 >= letters && signs <= count + 2, "signs are missing", text);
         check(!memcmp(before.actors, game.actors, sizeof game.actors) && before.simon.x == game.simon.x && before.minute == game.minute && before.minute_wait == game.minute_wait, "someone moves, or the time", text);
+    }
+    if (new) {
+        static const uint8_t SHOWN[] = { 0x24, 0x3A, 0x57, 0x18 };
+        for (size_t i = 0; i < sizeof SHOWN; i++) {
+            char name[32];
+            speak(BOX_TALK, SHOWN[i] == 0x3A ? ACTOR_SIGN : ACTOR_ELDER, SHOWN[i], 0);
+            step(BUTTON_WHIP);
+            snprintf(name, sizeof name, "words-%02X", SHOWN[i]);
+            save(name);
+            step(0), step(BUTTON_JUMP);
+        }
+        return;
     }
     speak(BOX_TALK, ACTOR_ELDER, 0x24, 0);
     step(BUTTON_WHIP);
@@ -205,7 +227,8 @@ int main(int argc, char **argv) {
     const char *error = NULL;
     if (!romfile_find(&rom, argc > 1 ? argv[1] : NULL, &error)) return printf("%s\n", error ? error : "no ROM found"), 2;
     if (argc > 2) folder = argv[2];
-    texts();
+    texts(false);
+    texts(true);
     others();
     trades();
     visit();

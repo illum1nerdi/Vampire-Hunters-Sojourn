@@ -85,6 +85,7 @@ bool save_read(Game *g, const uint8_t *data, size_t size) {
     Game new = *g;
     game_start_anew(&new);
     if (!unpack(&new, data, size)) return false;
+    journal_mend(&new);
     game_resume(&new);
     game_sound(&new, SOUND_STOP);
     *g = new;
