@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "game.h"
+#include "tale.h"
 
 enum { BANK = 4 };
 
@@ -25,7 +26,9 @@ void ending_begin(Game *g, const Rom *rom) {
     s->sprites = TILES + 1;
     screen_picture(s, rom, SCREEN_GRAVE);
     e->which = g->day >= FAIR_BEFORE ? 0 : g->day >= GOOD_BEFORE ? 1 : 2;
-    screen_text(s, rom, (uint8_t)(COLORS + e->which));
+    e->anew = change_on(g, CHANGE_STORY);
+    /* The new game has the bright day for the best ending and the evening for the next. */
+    screen_text(s, rom, (uint8_t)(COLORS + (e->anew && e->which ? 3 - e->which : e->which)));
     /* Nobody tells the figures where to look: they still look where Simon, his whip and his weapon
      * did. The hand isn't even seen if the end of the whip was beside the view. */
     e->figure[SIMON].right = g->simon.right;
@@ -47,6 +50,47 @@ static void clear_text(Screen *s) {
     enum { LINES = 4, LINE = 0x40, WIDE = 15 };
     for (int i = 0; i < LINES; i++)
         for (int j = 0; j < WIDE; j++) screen_put(s, TEXT_AT + (unsigned)(i * LINE + j), SPACE);
+}
+
+/* After the last sign. */
+static void end_text(Ending *e, Screen *s) {
+    enum { NIGHT_FOR = 0x90 }; /* as long as the original's evening falls */
+    if (e->anew ? !e->which : e->which == 2) {
+        clear_text(s);
+        e->wait = e->anew ? NIGHT_FOR : 0;
+        e->scene = DARKENS;
+    } else {
+        e->wait = e->which ? 0xA0 : 0xF0;
+        e->scene = STAYS;
+    }
+}
+
+/* The new words, at the original's pace. */
+static void write_tale(Ending *e, Screen *s) {
+    enum { LINE = 0x40, SIGN_FOR = 0x11, LINE_FOR = 0x35, PAGE_FOR = 0x40, ENDS_FOR = 0xFF };
+    if (e->hold) {
+        e->hold--;
+        return;
+    }
+    if (e->pages == TALE_PAGES) {
+        end_text(e, s);
+        return;
+    }
+    if (e->line == TALE_LINES) {
+        clear_text(s);
+        e->line = 0;
+        return;
+    }
+    const char sign = tale_line(e->which, e->pages, e->line)[e->col];
+    if (sign) {
+        screen_put(s, TEXT_AT + e->line * (unsigned)LINE + e->col++, tale_sign(sign));
+        e->hold = SIGN_FOR;
+        return;
+    }
+    e->col = 0;
+    e->hold = LINE_FOR;
+    if (++e->line < TALE_LINES) return;
+    e->hold = ++e->pages < TALE_PAGES ? LINE_FOR + PAGE_FOR : ENDS_FOR;
 }
 
 static void write_text(Game *g, const Rom *rom) {
@@ -71,13 +115,7 @@ static void write_text(Game *g, const Rom *rom) {
         e->writes = SIGN;
         return;
     case ENDS:
-        if (e->which == 2) {
-            clear_text(s);
-            e->scene = DARKENS;
-        } else {
-            e->wait = e->which ? 0xA0 : 0xF0;
-            e->scene = STAYS;
-        }
+        end_text(e, s);
         return;
     }
     const unsigned line = rom_word(rom, BANK, place(rom, LINES_AT) + e->line * 2u);
@@ -109,6 +147,15 @@ static void write_text(Game *g, const Rom *rom) {
 
 /* ---- the scenes ---- */
 
+/* The colors of the hand and the fire come with those of the night. The gray scene keeps its own. */
+static void burn_colors(Screen *s, const Rom *rom) {
+    enum { TEXT_NIGHT = 0x55, HALF = 16 };
+    uint8_t scene[HALF];
+    memcpy(scene, s->color, HALF);
+    screen_text(s, rom, TEXT_NIGHT);
+    memcpy(s->color, scene, HALF);
+}
+
 bool ending_step(Game *g, const Rom *rom) {
     enum { KNEELING = 0x4E, KNEELS_EVERY = 0x30, THEN = 0x40, SHADES = 0xA225, SHADE_FOR = 0x10, SIMON_GOES = 5, SHADES_END = 9 };
     enum { GRAVE_X = 0x90, GRAVE_Y = 0xAF, FIRE_FIGURE = 0xDD, FIRE_LOW = 0xAE, HAND_FIRST = 0xD7, HAND_LAST = 0xDC, HAND_SOON = 8, HAND_EVERY = 0x10, SOUND_GRAVE = 6 };
@@ -123,10 +170,18 @@ bool ending_step(Game *g, const Rom *rom) {
         e->wait = THEN;
         e->scene = WRITES;
         return true;
-    case WRITES: write_text(g, rom); return true;
+    case WRITES:
+        if (e->anew) write_tale(e, &g->front.screen);
+        else write_text(g, rom);
+        return true;
     case DARKENS:
         if (e->wait) {
             e->wait--;
+            return true;
+        }
+        if (e->anew) {
+            burn_colors(&g->front.screen, rom);
+            e->scene = BURNS_NEXT;
             return true;
         }
         screen_text(&g->front.screen, rom, rom_byte(rom, BANK, place(rom, SHADES) + e->shade));
@@ -139,7 +194,7 @@ bool ending_step(Game *g, const Rom *rom) {
         e->figure[HAND].x = e->figure[FIRE].x = GRAVE_X;
         e->figure[HAND].y = e->figure[FIRE].y = GRAVE_Y;
         e->figure[HAND].figure = HAND_FIRST;
-        e->figure[HAND].hidden = g->whipped_aside;
+        e->figure[HAND].hidden = !e->anew && g->whipped_aside;
         e->figure[FIRE].figure = FIRE_FIGURE;
         e->wait = 0;
         e->scene = BURNS;

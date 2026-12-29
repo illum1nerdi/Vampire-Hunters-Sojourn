@@ -4,6 +4,7 @@
 
 #include "game.h"
 #include "letters.h"
+#include "tale.h"
 
 /* The numbers of the texts in the ROM. Those of colors are texts there, too. */
 enum {
@@ -28,8 +29,10 @@ static void picture(Front *f, const Rom *rom, int number, uint8_t text) {
 
 enum { TITLE_FOR = 0xB4 };
 
-static void title_again(Front *f, const Rom *rom) {
-    screen_text(&f->screen, rom, TEXT_PUSH_START);
+static void title_again(Game *g, const Rom *rom) {
+    Front *f = &g->front;
+    screen_text(&f->screen, rom, TEXT_PUSH_START); /* and the opening's second half */
+    if (change_on(g, CHANGE_STORY)) tale_open(&f->screen);
     f->x = 0;
     f->wait = TITLE_FOR;
     go_to(f, FRONT_TITLE);
@@ -314,7 +317,7 @@ void front_step(Game *g, const Rom *rom) {
     Front *f = &g->front;
     if (f->part == FRONT_TITLE && g->pressed & (BUTTON_START | BUTTON_SELECT)) {
         if (g->pressed & BUTTON_START && !f->x) go_to(f, FRONT_MENU);
-        else title_again(f, rom);
+        else title_again(g, rom);
     }
     if (f->part == FRONT_ENDS) {
         if (ending_step(g, rom)) f->at = f->ending.scene;
@@ -327,7 +330,7 @@ void front_step(Game *g, const Rom *rom) {
         picture(f, rom, SCREEN_TITLE, TEXT_TITLE_COLORS);
         screen_text(&f->screen, rom, TEXT_STORY);
         screen_text(&f->screen, rom, TEXT_TITLE);
-        title_again(f, rom);
+        title_again(g, rom);
         break;
     case FRONT_TITLE: title(f); break;
     case FRONT_MENU: menu(g, rom); break;

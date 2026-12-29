@@ -20,7 +20,7 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
   can be slain and leave hearts, and he reaches new levels. The two masters of mansions guard what they
   do in the original. The ferry crosses the lake, the hermit comes for garlic, and he who kneels long enough with the
   right crystal finds the hidden ways and the whirlwind. In his castle Dracula waits, and
-  the days it took to slay him choose one of three endings: 15 or more, 8 to 14, or fewer. The people of the towns talk in a wide blue box, in new words
+  the days it took to slay him choose one of three endings: 15 or more, 8 to 14, or fewer. In the new game they get worse the longer it took (`src/game/tale.c`). The people of the towns talk in a wide blue box, in new words
   after what the Japanese game says (`src/game/words.c`), the doors of
   their houses open by day, and merchants sell what they do in the original. The mansions
   have their moving blocks, spikes and hidden books, and the orbs with Dracula's parts. Start opens five menus: what he has,
@@ -185,6 +185,12 @@ switches on and off, and checks that nobody moves meanwhile:
 
 ```sh
 build/dialog_check.exe "game-data/your ROM.zip"
+```
+
+The new opening and endings have one that tells each ending to its last word, and checks that they are the original's with the switch off:
+
+```sh
+build/ending_check.exe "game-data/your ROM.zip"
 ```
 
 Clues that he hears or reads are noted by subject in `src/game/journal.c`. Its check looks up in the ROM that each is
