@@ -5,7 +5,7 @@
 
 #include "game.h"
 
-enum { GOLD = 0x27, BRASS = 0x17, PINK = 0x26, RED = 0x16, WINE = 0x06, WHITE = 0x30 };
+enum { CREAM = 0x37, BRASS = 0x17, PINK = 0x26, RED = 0x16, WINE = 0x06, WHITE = 0x30 };
 enum { RING_AT = 4, RING = 26, ICON_AT = 9, ICON = 16 };
 enum { BAR_X = 30, BAR_Y = 13, BAR_H = 8, HEARTS_X = 31, HEARTS_Y = 25, NUMBER_X = 41 };
 enum { DIGIT_TILES = 111 * 32, BLINK = 16 };
@@ -78,14 +78,14 @@ static void hearts(Sheet s, const Rom *rom, int count) {
                 for (int x = 0; x < 8; x++) {
                     if (!((tile[y + 8] & ~tile[y]) >> (7 - x) & 1)) continue;
                     if (edge) box(s, NUMBER_X + d * 8 + x - 1, HEARTS_Y + y - 1, 3, 3, BLACK);
-                    else dot(s, NUMBER_X + d * 8 + x, HEARTS_Y + y, y < 4 ? GOLD : BRASS);
+                    else dot(s, NUMBER_X + d * 8 + x, HEARTS_Y + y, y < 4 ? CREAM : BRASS);
                 }
         }
     }
 }
 
 static void bar(Sheet s, int health, int most, bool dark) {
-    static const struct { int8_t y; uint8_t color; } EDGE[] = { { -3, BLACK }, { -2, GOLD }, { -1, BRASS }, { 8, BRASS }, { 9, BRASS }, { 10, BLACK } };
+    static const struct { int8_t y; uint8_t color; } EDGE[] = { { -3, BLACK }, { -2, CREAM }, { -1, BRASS }, { 8, BRASS }, { 9, BRASS }, { 10, BLACK } };
     const int from = RING_AT + RING / 2, end = BAR_X + most; /* it starts behind the medallion, so that the two are joined */
     for (size_t i = 0; i < sizeof EDGE / sizeof *EDGE; i++) box(s, from, BAR_Y + EDGE[i].y, end - from, 1, EDGE[i].color);
     for (int x = BAR_X + 15; x < end; x += 16) dot(s, x, BAR_Y - 2, BLACK), dot(s, x, BAR_Y + 9, BLACK);
@@ -98,7 +98,7 @@ static void bar(Sheet s, int health, int most, bool dark) {
     }
     for (int j = 0; j < 14; j++)
         for (int i = 0; i < 8; i++)
-            if (TIP[j][i] != '.') dot(s, end + i, BAR_Y - 3 + j, TIP[j][i] == 'K' ? BLACK : TIP[j][i] == 'G' ? GOLD : BRASS);
+            if (TIP[j][i] != '.') dot(s, end + i, BAR_Y - 3 + j, TIP[j][i] == 'K' ? BLACK : TIP[j][i] == 'G' ? CREAM : BRASS);
 }
 
 static int knife(const Icon *w, int x, int y) {
@@ -133,6 +133,6 @@ void hud_draw(const Rom *rom, const HudState *state, uint8_t *picture, int pitch
     hearts(s, rom, within(state->hearts, 0, 9999));
     bar(s, health, most, health * 4 <= most && state->clock / BLINK % 2);
     ring(s, 0, 511, BLACK, BLACK);
-    ring(s, 511, 616, GOLD, BRASS);
+    ring(s, 511, 616, CREAM, BRASS);
     icon(s, within(state->weapon, 0, WEAPON_COUNT - 1), state->count);
 }

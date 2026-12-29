@@ -29,10 +29,10 @@ static void draw(uint8_t to[H][W], const HudState *s) {
 static int digits(uint8_t from[H][W]) {
     int n = 0;
     for (int d = 0; d < 5; d++) {
-        bool gold = false;
+        bool drawn = false;
         for (int y = 25; y < 33; y++)
-            for (int x = 0; x < 8; x++) gold |= from[y][41 + d * 8 + x] == 0x27 || from[y][41 + d * 8 + x] == 0x17;
-        n += gold;
+            for (int x = 0; x < 8; x++) drawn |= from[y][41 + d * 8 + x] == 0x37 || from[y][41 + d * 8 + x] == 0x17;
+        n += drawn;
     }
     return n;
 }
