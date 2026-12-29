@@ -16,7 +16,9 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
   can be slain and leave hearts, and he reaches new levels. There are no people, sub weapons, items or
   sound yet, and the doors of the houses don't open. `src/game/changes.def` lists every way in which it differs from the
   original, each with its own switch.
-- `tests/`: checks that play the new game beside the original.
+  `src/game/looks.c` shades the enemies in two more looks, True colors and Darker, worked out from your
+  ROM while the game runs.
+- `tests/`: checks that play the new game beside the original, and checks of the HUD and the enemies' looks.
 
 ## Building
 
@@ -71,6 +73,13 @@ pictures are known:
   finds these places dot by dot, and says how many pictures had them.
 - The swamp's flash starts and stops one picture earlier in the original. The check leaves those
   pictures out, and the first two of the text when the night falls.
+
+The enemies' looks have a check of their own. It draws every enemy in every place's colors, and fails if
+an outline changes, a color isn't the look's, or the result isn't the approved one:
+
+```sh
+build/looks_check.exe "game-data/your ROM.zip"
+```
 
 ## Legal
 

@@ -26,33 +26,46 @@ void picture_sprite(Picture *p, Tiles tiles, const uint8_t colors[32], uint8_t n
 /* In bank 0 there is a list for each figure: how many sprites, then for each one its y, its
  * tile, its flags and its x. Bit 0 of y says that the flags are the last one's and are left
  * out. A count with bit 7 set has the places of another figure behind it, for these tiles. */
-void picture_figure(Picture *p, const Rom *rom, Tiles tiles, const uint8_t colors[32], uint8_t figure, bool right, int blink, int x, int y) {
-    enum { BANK = 0, FIGURES = 0xAC30, MOST = 64 };
-    struct { uint8_t number, flags, x, y; } sprite[MOST];
+int figure_parts(const Rom *rom, uint8_t figure, int blink, FigurePart out[FIGURE_MOST]) {
+    enum { BANK = 0, FIGURES = 0xAC30 };
     unsigned at = rom_word(rom, BANK, FIGURES + figure * 2u);
     uint8_t count = rom_byte(rom, BANK, at++), flags = 0;
     const bool shared = count & 0x80;
     unsigned places = at;
     count &= 0x7F;
+    if (count > FIGURE_MOST) count = FIGURE_MOST;
     if (shared) {
         places = rom_word(rom, BANK, at) + 1;
         at += 2;
     }
-    for (int i = 0; i < count && i < MOST; i++) {
+    for (int i = 0; i < count; i++) {
         const uint8_t down = rom_byte(rom, BANK, places++);
         const uint8_t number = rom_byte(rom, BANK, places++);
-        sprite[i].number = shared ? rom_byte(rom, BANK, at++) : number;
+        out[i].number = shared ? rom_byte(rom, BANK, at++) : number;
         if (!(down & 1)) {
             flags = rom_byte(rom, BANK, places++);
             if (blink & 3) flags = (uint8_t)((flags & 0xDC) | blink);
-            if (right) flags ^= 0x40;
         }
-        const uint8_t across = rom_byte(rom, BANK, places++);
-        sprite[i].flags = flags;
-        sprite[i].y = (uint8_t)(y + ((down >> 1) | (down & 0x80)));
-        sprite[i].x = (uint8_t)(x + (right ? -(across + 8) : across));
+        out[i].flags = flags;
+        out[i].y = (uint8_t)((down >> 1) | (down & 0x80));
+        out[i].x = rom_byte(rom, BANK, places++);
     }
-    /* The first is in front. The console shows sprites a line lower than it is told. */
-    for (int i = (count < MOST ? count : MOST) - 1; i >= 0; i--)
-        picture_sprite(p, tiles, colors, sprite[i].number, sprite[i].flags, sprite[i].x, sprite[i].y + 1);
+    return count;
+}
+
+FigurePart figure_part_at(FigurePart part, bool right, int x, int y) {
+    if (right) {
+        part.flags ^= 0x40;
+        part.x = (uint8_t)-(part.x + 8);
+    }
+    /* The console shows sprites a line lower than it is told. */
+    return (FigurePart){ part.number, part.flags, (uint8_t)(x + part.x), (uint8_t)(y + part.y) };
+}
+
+void picture_figure(Picture *p, const Rom *rom, Tiles tiles, const uint8_t colors[32], uint8_t figure, bool right, int blink, int x, int y) {
+    FigurePart part[FIGURE_MOST];
+    for (int i = figure_parts(rom, figure, blink, part) - 1; i >= 0; i--) { /* the first is in front */
+        const FigurePart q = figure_part_at(part[i], right, x, y);
+        picture_sprite(p, tiles, colors, q.number, q.flags, q.x, q.y + 1);
+    }
 }
