@@ -1,5 +1,6 @@
 #include "actor.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "enemies.h"
@@ -315,6 +316,33 @@ void actors_arrive(Game *g, const Rom *rom) {
         if (edge || g->who_at_once) arrive(g, (uint8_t)(i + 1), type, rom_byte(rom, BANK, at + 3), (uint8_t)x, (uint8_t)y);
     }
     g->who_at_once = false;
+}
+
+/* No monster appears right beside him. It goes further off, on the side where it is or else the other,
+ * if the ground there is the same. If not, it isn't there. */
+static void keep_off(const Game *g, Actor *a) {
+    enum { ASIDE = 64, ABOVE = 48, EDGE = 8, FROM = -8, TO = 32, ROW = 8 };
+    if (abs(a->x - g->simon.x) >= ASIDE || abs(a->y - g->simon.y) >= ABOVE) return;
+    for (int i = 0; i < 2; i++) {
+        const int x = g->simon.x + ((a->x < g->simon.x) == !i ? -ASIDE : ASIDE);
+        bool same = x >= EDGE && x < SCREEN_WIDTH - EDGE;
+        for (int y = FROM; y <= TO && same; y += ROW) same = game_tile(g, x, a->y + y) == game_tile(g, a->x, a->y + y);
+        if (!same) continue;
+        a->x = (uint8_t)x;
+        return;
+    }
+    actor_remove(a);
+}
+
+void actors_swap(Game *g, const Rom *rom) {
+    actors_turn(g);
+    if (g->kind != KIND_TOWN) return;
+    g->near_someone = 0;
+    g->who_at_once = true;
+    actors_arrive(g, rom);
+    for (int i = 0; i < ACTORS && g->night; i++)
+        if (g->actors[i].type && g->actors[i].type != ACTOR_SIGN) keep_off(g, &g->actors[i]);
+    actors_step(g, rom, 0, 0); /* so that they can be seen */
 }
 
 /* ---- hits ---- */

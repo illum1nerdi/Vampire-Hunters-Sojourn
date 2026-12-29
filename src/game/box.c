@@ -118,9 +118,9 @@ void box_step(Game *g, const Rom *rom) {
         break;
     case STARTS:
         /* The original hides everyone behind the box and then forgets to show the last one again. */
-        g->actors[ACTORS - 1].away |= AWAY_BOX;
+        if (!b->modern) g->actors[ACTORS - 1].away |= AWAY_BOX;
         place(b, g->view_x, g->view_y);
-        b->hides = true;
+        b->hides = !b->modern;
         b->at++;
         break;
     case OPENS:
@@ -310,10 +310,11 @@ static void draw_used(const Sheet *s, const Game *g) {
 }
 
 void box_draw(const Game *g, const Rom *rom, Tiles tiles, const uint8_t colors[32], int view_x, int view_y, Picture *out) {
-    enum { INDENT = 2, PALETTE = 3 };
+    enum { INDENT = 2, PALETTE = 3, MIDDLE = 64, UNDER_HUD = 44 };
     const Box *b = &g->box;
     if (!b->on || !b->rows) return;
-    const Sheet s = { b, rom, tiles, colors + PALETTE * 4, b->col * 8 - view_x, b->row * 8 - view_y + SCENE_TOP, out };
+    Sheet s = { b, rom, tiles, colors + PALETTE * 4, b->col * 8 - view_x, b->row * 8 - view_y + SCENE_TOP, out };
+    if (b->modern) s.x = MIDDLE, s.y = UNDER_HUD;
     for (int row = b->gone; row < b->rows; row++) draw_row(&s, row);
     if (b->kind == BOX_STATUS) {
         for (int row = 0; row < b->full; row++) draw_owned(&s, g, row);

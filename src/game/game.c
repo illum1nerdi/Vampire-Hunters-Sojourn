@@ -516,7 +516,7 @@ void game_step(Game *g, const Rom *rom, uint8_t buttons) {
     case MODE_PLAY:
         play(g, rom);
         break;
-    case MODE_TEXT: case MODE_FADES: case MODE_TURNS: case MODE_BRIGHTENS: clock_change_step(g, rom); break;
+    case MODE_TEXT: case MODE_FADES: case MODE_TURNS: case MODE_BRIGHTENS: case MODE_CUT: clock_change_step(g, rom); break;
     case MODE_LEVEL: level_step(g); break;
     case MODE_TALK:
         if (g->box.modern) dialog_step(g, rom);

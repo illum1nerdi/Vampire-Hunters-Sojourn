@@ -1,5 +1,6 @@
 #include "hud.h"
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -8,7 +9,8 @@
 enum { CREAM = 0x37, BRASS = 0x17, PINK = 0x26, RED = 0x16, WINE = 0x06, WHITE = 0x30 };
 enum { RING_AT = 4, RING = 26, ICON_AT = 9, ICON = 16 };
 enum { BAR_X = 30, BAR_Y = 13, BAR_H = 8, HEARTS_X = 31, HEARTS_Y = 25, NUMBER_X = 41 };
-enum { DIGIT_TILES = 111 * 32, BLINK = 16 };
+enum { SKY_AT = 226, DAY_END = 223, DAY_Y = 9 };
+enum { DIGIT_TILES = 111 * 32, LETTER_TILES = DIGIT_TILES - 26, BLINK = 16 };
 
 typedef struct { uint8_t *at; int pitch; } Sheet;
 
@@ -50,12 +52,23 @@ static void box(Sheet s, int x, int y, int w, int h, int color) {
     for (int j = 0; j < h; j++) memset(s.at + (y + j) * s.pitch + x, color, (size_t)w);
 }
 
-/* The dots of the medallion from one distance from its middle to another, both in half dots and squared. */
-static void ring(Sheet s, int from, int to, int upper, int lower) {
+/* The dots of a medallion that starts at x, from one distance from its middle to another, both in half dots and squared. */
+static void ring(Sheet s, int x, int from, int to, int upper, int lower) {
     for (int j = 0; j < RING; j++)
         for (int i = 0; i < RING; i++) {
             const int across = 2 * i - (RING - 1), down = 2 * j - (RING - 1), far = across * across + down * down;
-            if (far >= from && far < to) dot(s, RING_AT + i, RING_AT + j, i + j < RING ? upper : lower);
+            if (far >= from && far < to) dot(s, x + i, RING_AT + j, i + j < RING ? upper : lower);
+        }
+}
+
+/* A letter or digit of the ROM, or its black edge. */
+static void sign(Sheet s, const Rom *rom, int number, int at_x, int at_y, bool edge, int lower) {
+    const uint8_t *tile = rom->chr + number * 16;
+    for (int y = 0; y < 8; y++)
+        for (int x = 0; x < 8; x++) {
+            if (!((tile[y + 8] & ~tile[y]) >> (7 - x) & 1)) continue;
+            if (edge) box(s, at_x + x - 1, at_y + y - 1, 3, 3, BLACK);
+            else dot(s, at_x + x, at_y + y, y < 4 ? CREAM : lower);
         }
 }
 
@@ -72,15 +85,7 @@ static void hearts(Sheet s, const Rom *rom, int count) {
                 if (edge) box(s, HEARTS_X + x - 1, HEARTS_Y + y - 1, 3, 3, BLACK);
                 else dot(s, HEARTS_X + x, HEARTS_Y + y, HEART[y][x] == '2' ? PINK : RED);
             }
-        for (int d = 0; d < n; d++) {
-            const uint8_t *tile = rom->chr + (DIGIT_TILES + digits[d]) * 16;
-            for (int y = 0; y < 8; y++)
-                for (int x = 0; x < 8; x++) {
-                    if (!((tile[y + 8] & ~tile[y]) >> (7 - x) & 1)) continue;
-                    if (edge) box(s, NUMBER_X + d * 8 + x - 1, HEARTS_Y + y - 1, 3, 3, BLACK);
-                    else dot(s, NUMBER_X + d * 8 + x, HEARTS_Y + y, y < 4 ? CREAM : BRASS);
-                }
-        }
+        for (int d = 0; d < n; d++) sign(s, rom, DIGIT_TILES + digits[d], NUMBER_X + d * 8, HEARTS_Y, edge, BRASS);
     }
 }
 
@@ -133,10 +138,53 @@ static int within(int value, int least, int most) { return value < least ? least
 void hud_draw(const Rom *rom, const HudState *state, uint8_t *picture, int pitch) {
     const Sheet s = { picture, pitch };
     const int most = within(state->max_health, 0, 96), health = within(state->health, 0, most);
-    ring(s, 0, 697, BLACK, BLACK);
+    ring(s, RING_AT, 0, 697, BLACK, BLACK);
     hearts(s, rom, within(state->hearts, 0, 9999));
     bar(s, health, most, health * 4 <= most && state->clock / BLINK % 2);
-    ring(s, 0, 511, BLACK, BLACK);
-    ring(s, 511, 616, CREAM, BRASS);
+    ring(s, RING_AT, 0, 511, BLACK, BLACK);
+    ring(s, RING_AT, 511, 616, CREAM, BRASS);
     icon(s, within(state->weapon, 0, WEAPON_COUNT - 1), state->count);
+}
+
+static const char *const SUN[7] = { "..1.1..", ".12221.", "1222221", ".22222.", "1222221", ".12221.", "..1.1.." };
+static const char *const MOON[7] = { "..222..", ".222...", "222....", "222....", "222....", ".222...", "..222.." };
+/* The row where the roofs of the town start by day, and by night the hills, column by column. */
+static const uint8_t ROOFS[RING] = { 17, 17, 16, 15, 14, 15, 16, 17, 18, 18, 14, 14, 14, 18, 18, 17, 16, 15, 16, 17, 18, 18, 17, 17, 18, 18 };
+static const uint8_t STARS[][2] = { { 5, 10 }, { 19, 8 }, { 13, 3 }, { 21, 13 }, { 8, 5 } };
+
+/* All cream, because brown gets lost on walls in lamplight. */
+static void day(Sheet s, const Rom *rom, int number) {
+    int tiles[6], n = 0;
+    for (const char *c = "DAY"; *c; c++) tiles[n++] = LETTER_TILES + *c - 'A';
+    if (number > 9) tiles[n++] = DIGIT_TILES + number / 10;
+    tiles[n++] = DIGIT_TILES + number % 10;
+    for (int edge = 1; edge >= 0; edge--)
+        for (int i = 0; i < n; i++) sign(s, rom, tiles[i], DAY_END - 8 * (n - i + (i < 3)), DAY_Y, edge, CREAM);
+}
+
+void hud_draw_sky(const Rom *rom, const Sky *sky, uint8_t *picture, int pitch) {
+    enum { HALF_DAY = 720, MORNING = 360, LOW_FOR = 72, MIDDLE = RING / 2, WAY = 6 };
+    const Sheet s = { picture, pitch };
+    int since = (sky->hour * 60 + sky->minute + 2 * HALF_DAY - MORNING) % (2 * HALF_DAY); /* the sun rose, or the moon */
+    if (sky->night) since -= HALF_DAY;
+    if (since < 0 || since >= HALF_DAY) since = HALF_DAY - 1; /* the text about it is still there */
+    const bool low = !sky->night && (since < LOW_FOR || since > HALF_DAY - LOW_FOR);
+    const double turn = 3.14159265358979 * since / HALF_DAY;
+    const int x = (int)floor(SKY_AT + MIDDLE - WAY * cos(turn)) - 3, y = (int)floor(RING_AT + MIDDLE + 0.5 - WAY * sin(turn)) - 3;
+    const int back = sky->night ? BLACK : low ? WINE : BRASS;
+    ring(s, SKY_AT, 0, 697, BLACK, BLACK);
+    ring(s, SKY_AT, 0, 511, back, back);
+    for (size_t i = 0; i < sizeof STARS / sizeof *STARS && sky->night; i++) dot(s, SKY_AT + STARS[i][0], RING_AT + STARS[i][1], CREAM);
+    for (int j = 0; j < 7; j++)
+        for (int i = 0; i < 7; i++) {
+            const char c = (sky->night ? MOON : SUN)[j][i];
+            if (c != '.') dot(s, x + i, y + j, !low ? CREAM : c == '1' ? RED : PINK);
+        }
+    for (int j = 0; j < RING; j++)
+        for (int i = 0; i < RING; i++) {
+            const int across = 2 * i - (RING - 1), down = 2 * j - (RING - 1);
+            if (j >= ROOFS[i] && across * across + down * down < 511) dot(s, SKY_AT + i, RING_AT + j, j == ROOFS[i] && sky->night ? BRASS : BLACK);
+        }
+    day(s, rom, within(sky->day, 0, 99));
+    ring(s, SKY_AT, 511, 616, CREAM, BRASS);
 }

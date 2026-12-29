@@ -75,12 +75,15 @@ static void draw_figure(const Game *g, const Rom *rom, Tiles tiles, const uint8_
             if (alone.dot[y][x] != NOTHING) out->dot[y][x] = clock_darker(g, alone.dot[y][x]);
 }
 
-/* What sinks into a swamp is behind it: some lines show only Simon. Not while all stand still. */
+/* The new way of night and day: play stops in full sight. */
+static bool turns_in_sight(const Game *g) { return g->mode == MODE_CUT || (g->mode == MODE_TEXT && g->box.modern); }
+
+/* What sinks into a swamp is behind it: some lines show only Simon. The original forgets that while all stand still. */
 static void draw_actors(const Game *g, const Rom *rom, Tiles tiles, const uint8_t colors[32], Picture *out) {
     enum { BOG_LINES = 16 };
     const int none = VIEW_H;
     int bog = none;
-    for (int i = 0; i < ACTORS && (g->mode == MODE_PLAY || g->mode == MODE_SHAKES); i++)
+    for (int i = 0; i < ACTORS && (g->mode == MODE_PLAY || g->mode == MODE_SHAKES || turns_in_sight(g)); i++)
         if (g->actors[i].type == ACTOR_BOG && g->actors[i].state & STATE_NO_TOUCH && !(g->actors[i].away & (AWAY_Y | AWAY_LOW))) bog = g->actors[i].y + 1;
     static uint8_t scene[BOG_LINES][VIEW_W];
     const int lines = bog >= none ? 0 : none - bog < BOG_LINES ? none - bog : BOG_LINES;
@@ -102,7 +105,7 @@ static void draw_actors(const Game *g, const Rom *rom, Tiles tiles, const uint8_
 
 static bool seen(const Game *g) {
     switch (g->mode) {
-    case MODE_PLAY: case MODE_TEXT: case MODE_FADES: case MODE_BRIGHTENS: case MODE_LEVEL: case MODE_TALK: case MODE_SHAKES: case MODE_STATUS: case MODE_PAUSE: return !g->dark;
+    case MODE_PLAY: case MODE_TEXT: case MODE_FADES: case MODE_BRIGHTENS: case MODE_LEVEL: case MODE_TALK: case MODE_SHAKES: case MODE_STATUS: case MODE_PAUSE: case MODE_CUT: return !g->dark;
     default: return false;
     }
 }
@@ -128,12 +131,13 @@ void render_game(const Game *g, const Rom *rom, Picture *out) {
         for (int i = 1; i < 16; i += 4) colors[i] = FLASH_COLOR;
     if (fades(g)) clock_fade(g, colors);
     /* When play stops while he runs, the original's scene stays one step behind. */
-    const bool stops = g->mode != MODE_PLAY && g->mode != MODE_SHAKES;
+    const bool stops = g->mode != MODE_PLAY && g->mode != MODE_SHAKES && !turns_in_sight(g);
     const int view_x = stops ? g->last_view_x : g->view_x, view_y = stops ? g->last_view_y : g->view_y;
     draw_scene(g, rom, tiles, colors, view_x + (g->mode == MODE_SHAKES && g->mode_wait < SHAKES_FOR ? g->clock % 2 * 2 : 0), view_y, out);
-    if (g->mode == MODE_TEXT || ((g->mode == MODE_TALK || g->mode == MODE_STATUS) && g->box.hides)) {
+    const bool only_text = g->mode == MODE_TEXT && !g->box.modern;
+    if (only_text || ((g->mode == MODE_TALK || g->mode == MODE_STATUS) && g->box.hides)) {
         box_draw(g, rom, tiles, colors, view_x, view_y, out);
-        if (g->mode == MODE_TEXT) return;
+        if (only_text) return;
     } else {
         draw_actors(g, rom, tiles, colors, out);
         draw_figure(g, rom, tiles, colors, (Shown){ g->simon.figure, g->simon.blink, g->simon.right, g->simon.x, g->simon.y }, LOOK_ORIGINAL, out);
@@ -141,8 +145,10 @@ void render_game(const Game *g, const Rom *rom, Picture *out) {
     if (change_on(g, CHANGE_BOX) && g->mode == MODE_PLAY && g->near_someone && !g->box.at_once) dialog_draw_hint(g, rom, tiles, out);
     if (g->mode == MODE_PLAY && g->clue_shows) dialog_draw_clue(rom, tiles, out);
     if (g->mode == MODE_TALK && g->box.modern) dialog_draw(g, rom, tiles, view_x & 7, (view_y - TOP) & 7, out);
+    if (g->mode == MODE_TEXT) box_draw(g, rom, tiles, colors, view_x, view_y, out);
     if (fades(g)) return;
     if (g->front.part == FRONT_WON) return; /* Dracula is slain */
+    if (change_on(g, CHANGE_SKY)) hud_draw_sky(rom, &(Sky){ g->day, g->hour, g->minute, g->night }, out->dot[0], VIEW_W);
     if (change_on(g, CHANGE_HUD)) {
         const HudState hud = { g->health, g->health_most, g->hearts, g->weapon, g->weapon == WEAPON_LAURELS ? g->laurels : g->garlic, g->clock };
         hud_draw(rom, &hud, out->dot[0], VIEW_W);

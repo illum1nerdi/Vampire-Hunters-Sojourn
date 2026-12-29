@@ -23,6 +23,9 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
   and breaks blocks with holy water or the nail. The game starts with the original's title. When his lives
   are gone he can go on where he was or see his password, and the title takes passwords, also those
   from the original. That is the only way to save yet. All of it has the original's music and sounds.
+  A window at the top right shows the sun or the moon on its way, and the day. When night falls play stops for the
+  original's text in full sight, then all turns dark at once and monsters stand where the people were; in the morning
+  it goes the other way.
   Merchants say what a thing does and costs, and don't sell him what he has or a whip worse than his.
   `src/game/changes.def` lists every way in which it differs from the
   original, each with its own switch.
@@ -174,6 +177,13 @@ said where the note says so; with `list` at the end it prints them all:
 
 ```sh
 build/journal_check.exe "game-data/your ROM.zip"
+```
+
+The sky window and the cut between day and night have one as well. It checks that all stand still for the text,
+that no monster appears right beside Simon, and that the original's way is left with the switches off:
+
+```sh
+build/sky_check.exe "game-data/your ROM.zip"
 ```
 
 ## Legal

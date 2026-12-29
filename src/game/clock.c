@@ -3,6 +3,7 @@
 #include "game.h"
 
 enum { MINUTE = 15, DAY_BREAKS = 6, NIGHT_FALLS = 18 };
+enum { LOOK_AROUND = 36 }; /* steps after the cut */
 enum { FADE_STEPS = 16, DARK_STEPS = 60, BRIGHTEST = 3 };
 
 bool clock_step(Game *g) {
@@ -20,7 +21,17 @@ bool clock_step(Game *g) {
     game_sound(g, SOUND_FADE);
     g->mode = MODE_TEXT;
     box_open(&g->box, BOX_NIGHT, g->night ? TEXT_DAYBREAK : TEXT_NIGHTFALL, 0);
+    g->box.modern = change_on(g, CHANGE_CUT);
     return true;
+}
+
+static void cut(Game *g, const Rom *rom) {
+    g->night = !g->night;
+    actors_swap(g, rom);
+    g->music_due = MUSIC_BY_PLACE;
+    game_music(g, rom);
+    g->mode = MODE_CUT;
+    g->mode_wait = LOOK_AROUND;
 }
 
 static void start_fade(Game *g, uint8_t mode, uint8_t level) {
@@ -35,9 +46,16 @@ void clock_change_step(Game *g, const Rom *rom) {
             box_step(g, rom);
             break;
         }
+        if (g->box.modern) {
+            cut(g, rom);
+            break;
+        }
         start_fade(g, MODE_FADES, BRIGHTEST);
         g->fade = BRIGHTEST;
         g->mode_wait = FADE_STEPS;
+        break;
+    case MODE_CUT:
+        if (!--g->mode_wait) g->mode = MODE_PLAY;
         break;
     case MODE_FADES:
         if (g->mode_wait) {

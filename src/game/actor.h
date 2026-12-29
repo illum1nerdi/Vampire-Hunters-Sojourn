@@ -80,8 +80,9 @@ void actors_enter(struct Game *game, const Rom *rom);
 bool actors_carry_him(const struct Game *game);
 void actors_clear(struct Game *game);
 
-/* Night or day begins. */
+/* Night or day begins. With swap, in a town those of the other time are there at once. */
 void actors_turn(struct Game *game);
+void actors_swap(struct Game *game, const Rom *rom);
 
 /* Lets in those whose places the view has reached. */
 void actors_arrive(struct Game *game, const Rom *rom);

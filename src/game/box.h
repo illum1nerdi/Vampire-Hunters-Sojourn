@@ -36,7 +36,7 @@ typedef struct {
     bool over_relic, over_weapon; /* the status box shows which is in use; the one he can change blinks */
     bool yes;           /* where the cursor is */
     uint16_t col, row;  /* its corner in the room, in tiles */
-    /* Only in the new game's box; see dialog.h. */
+    /* In the new game's way: dialog.h has the box for people, and the one for the night hides nobody. */
     bool modern;
     bool sold, rang;    /* he bought it; the sound of a gift was heard */
     uint8_t page;
