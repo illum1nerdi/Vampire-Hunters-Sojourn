@@ -69,7 +69,9 @@ typedef enum {
     MODE_FADES, MODE_TURNS, MODE_BRIGHTENS,
     MODE_LEVEL,   /* he reached a new level */
     MODE_TALK,    /* someone speaks to him, or sells him something */
-    MODE_DOOR     /* into a house, or out of it */
+    MODE_DOOR,    /* into a house, or out of it */
+    MODE_STATUS,  /* the box in which he chooses a weapon and a relic */
+    MODE_PAUSE    /* only that all stands still */
 } Mode;
 
 /* When the next room is there, its music starts, unless it plays already. */
@@ -88,7 +90,7 @@ typedef struct Game {
     uint8_t mode; /* Mode */
     uint8_t mode_wait;
     uint8_t dark; /* steps until the picture shows */
-    bool paused;
+    bool in_weapons; /* the status box chooses a weapon, not a relic */
     uint8_t random; /* the original's number at this step; the only chance in the rules */
 
     /* Where he is. A section seen from the right has bit 7 set, as in the original. */

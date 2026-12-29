@@ -17,6 +17,8 @@
 static Rom rom;
 static Game game;
 static Picture picture;
+/* The window lost the player or the controller. Any button goes on. */
+static bool held_up;
 
 typedef struct {
     const char *rom_path, *shot;
@@ -63,8 +65,7 @@ static void draw(SDL_Renderer *renderer, SDL_Texture *texture, const char *shot)
     SDL_GetRenderOutputSize(renderer, &w, &h);
     const float tall = SDL_min((float)h, (float)w / SHAPE), wide = tall * SHAPE;
     const SDL_FRect area = { ((float)w - wide) / 2, ((float)h - tall) / 2, wide, tall };
-    /* A pause shows by a darker picture until there is a menu. */
-    const uint8_t light = game.paused ? 110 : 255;
+    const uint8_t light = held_up ? 110 : 255;
     SDL_SetTextureColorMod(texture, light, light, light);
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
     SDL_RenderClear(renderer);
@@ -122,12 +123,13 @@ int main(int argc, char **argv) {
     const Uint64 step = (Uint64)(SDL_NS_PER_SECOND / (rom.pal ? 50.0070 : 60.0988));
     Uint64 next = SDL_GetTicksNS();
     bool quit = false;
+    uint8_t held = 0;
     for (int steps = 1; !quit; steps++) {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             input_event(&event);
             if (event.type == SDL_EVENT_QUIT) quit = true;
-            if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST && !options.hidden && game.mode == MODE_PLAY) game.paused = true;
+            if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST && !options.hidden && game.mode == MODE_PLAY) held_up = true;
             if (event.type != SDL_EVENT_KEY_DOWN || event.key.repeat) continue;
             const SDL_Scancode key = event.key.scancode;
             if (key == SDL_SCANCODE_ESCAPE) quit = true;
@@ -143,10 +145,18 @@ int main(int argc, char **argv) {
             if (key == SDL_SCANCODE_F11 || (key == SDL_SCANCODE_RETURN && event.key.mod & SDL_KMOD_ALT))
                 SDL_SetWindowFullscreen(window, !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));
         }
-        if (input_lost() && game.mode == MODE_PLAY) game.paused = true;
-        game.random = (uint8_t)SDL_rand(256);
-        game_step(&game, &rom, input_take());
-        speaker_step(&rom, game.sounds, game.sound_count);
+        if (input_lost() && game.mode == MODE_PLAY) held_up = true;
+        const uint8_t buttons = input_take();
+        if (held_up) {
+            held_up = !(buttons & (uint8_t)~held);
+            game.held = buttons; /* the button that goes on does nothing else */
+            speaker_step(&rom, NULL, 0);
+        } else {
+            game.random = (uint8_t)SDL_rand(256);
+            game_step(&game, &rom, buttons);
+            speaker_step(&rom, game.sounds, game.sound_count);
+        }
+        held = buttons;
         if (options.steps && steps >= options.steps) quit = true;
         draw(renderer, texture, quit ? options.shot : NULL);
         next += step;

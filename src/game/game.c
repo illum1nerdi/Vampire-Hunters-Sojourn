@@ -329,14 +329,36 @@ static void play(Game *g, const Rom *rom) {
     actors_touch(g, rom);
 }
 
+/* Start opens the status box, and Select only stops all. Where a pause ends he plays on in the same step. */
+static bool pauses(Game *g, const Rom *rom) {
+    switch (g->mode) {
+    case MODE_PLAY:
+        if (g->dying || g->dark || !(g->pressed & (BUTTON_START | BUTTON_SELECT))) return false;
+        game_sound(g, SOUND_PAUSE);
+        if (g->pressed & BUTTON_START) {
+            g->mode = MODE_STATUS;
+            box_open(&g->box, BOX_STATUS, 0, 0);
+        } else g->mode = MODE_PAUSE;
+        return true;
+    case MODE_STATUS:
+        box_step(g, rom);
+        if (!g->box.on) g->mode = MODE_PLAY;
+        break;
+    case MODE_PAUSE:
+        if (g->pressed & BUTTON_SELECT) g->mode = MODE_PLAY;
+        break;
+    default: return false;
+    }
+    return g->mode != MODE_PLAY;
+}
+
 void game_step(Game *g, const Rom *rom, uint8_t buttons) {
     g->pressed = buttons & (uint8_t)~g->held;
     g->held = buttons;
     g->sound_count = 0;
-    if (g->pressed & BUTTON_START && g->mode == MODE_PLAY && !g->dying) g->paused = !g->paused;
-    if (g->paused) return;
     g->clock++;
     if (g->dark) g->dark--;
+    if (pauses(g, rom)) return;
     switch (g->mode) {
     case MODE_PLAY:
         play(g, rom);
@@ -371,5 +393,6 @@ void game_step(Game *g, const Rom *rom, uint8_t buttons) {
         if (--g->lives) back_to_life(g);
         else game_start(g, rom); /* the original asks first */
         break;
+    case MODE_STATUS: case MODE_PAUSE: break; /* see pauses */
     }
 }

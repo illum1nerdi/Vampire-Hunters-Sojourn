@@ -13,7 +13,8 @@ typedef enum {
     BOX_TALK,  /* stays until he presses the whip's button */
     BOX_SHOP,  /* asks if he buys it */
     BOX_HEAL,  /* and then all his health comes back */
-    BOX_GIFT   /* he gets something, and the text is about that */
+    BOX_GIFT,  /* he gets something, and the text is about that */
+    BOX_STATUS /* what he has, and what of it he uses */
 } BoxKind;
 
 typedef struct {
@@ -24,11 +25,13 @@ typedef struct {
     uint8_t text;
     uint8_t goods; /* what is sold or given */
     uint8_t rows;  /* so many of its rows are drawn */
+    uint8_t full;  /* and so many of those have what he owns in them */
     bool hides;    /* nobody else is drawn */
     uint8_t gone;  /* and so many are gone again */
     uint8_t signs; /* so many of the text show */
     uint8_t wait;
     bool price, cursor; /* they show */
+    bool over_relic, over_weapon; /* the status box shows which is in use; the one he can change blinks */
     bool yes;           /* where the cursor is */
     uint16_t col, row;  /* its corner in the room, in tiles */
 } Box;
@@ -39,4 +42,4 @@ void box_open(Box *box, BoxKind kind, uint8_t text, uint8_t goods);
 void box_step(struct Game *game, const Rom *rom);
 
 /* view_x and view_y are the view's corner in the room. */
-void box_draw(const Box *box, const Rom *rom, Tiles tiles, const uint8_t colors[32], int view_x, int view_y, Picture *out);
+void box_draw(const struct Game *game, const Rom *rom, Tiles tiles, const uint8_t colors[32], int view_x, int view_y, Picture *out);

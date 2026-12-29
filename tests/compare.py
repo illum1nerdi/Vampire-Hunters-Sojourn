@@ -12,17 +12,18 @@ import argparse, os, random, struct, subprocess, sys, tempfile
 RAM, FRAME = 2048, 2048 + 256 + 2048 + 32 + 61440
 PICTURE = FRAME - 61440
 WIDTH, HEIGHT = 256, 240
-STATE = '<BBBBBBHBHBBBBBhhBBBBBBBBBBBBBHBHBBBBBBBBBBBBBBBBBBBB'
+STATE = '<BBBBBBHBHBBBBBhhBBBBBBBBBBBBBHBHBBBBBBBBBBBBBBBBBBBBBBB'
 NAMES = ('mode dark dying kind area section view_x view_x_part view_y view_y_part x x_part y y_part speed_x speed_y state figure right '
          'whip whip_x whip_y whip_end whip_end_x whip_end_y health lives flash '
-         'health_most hearts level experience night day hour minute minute_wait safe blink box laurels garlic weapons relics things wields voice0 voice1 voice2 voice3 voice4 voice5').split()
+         'health_most hearts level experience night day hour minute minute_wait safe blink box laurels garlic weapons relics things wields voice0 voice1 voice2 voice3 voice4 voice5 weapon relic in_weapons').split()
 ACTORS, ACTORS_AT, HEAD = 12, 64, 320
 ACTOR = '<BBBBBBBBhhBBBBBB'
 ACTOR_NAMES = 'type place state away x x_part y y_part speed_x speed_y right figure blink health hurt step'.split()
 STEP = HEAD + WIDTH * HEIGHT
 PLAYS, LEVEL, TALK = 0, 10, 11
 MODES = {8: 1, 10: 2, 2: 3, 0: 4, 1: 4, 3: PLAYS, 4: 6, 5: 7, 6: 8, 7: 9, 9: 12, 11: 12}
-SHOWS = (0, 6, 7, 9, 10, 11)  # in these modes the scene can be seen
+STATUS, PAUSE = 13, 14
+SHOWS = (0, 6, 7, 9, 10, 11, 13, 14)  # in these modes the scene can be seen
 LISTS = 0x8192  # bank 1: who lives where, by kind, area and section
 # The original has bits of other rows, or their colors, at the very top and bottom, outside of
 # these lines.
@@ -62,7 +63,7 @@ def decimal(v):
 
 def original_actor(r, i):
     i += 6
-    return dict(type=r[0x3B4 + i], place=r[0x432 + i], state=r[0x3D8 + i], away=r[0x3C6 + i] & (0xEF if r[0x2C] == 3 and r[0x3F] != 0xFF else 0xEB), x=r[0x348 + i], x_part=r[0x35A + i],
+    return dict(type=r[0x3B4 + i], place=r[0x432 + i], state=r[0x3D8 + i], away=r[0x3C6 + i] & (0xEF if r[0x2C] == 3 and r[0x3F] != 0xFF and not r[0x26] else 0xEB), x=r[0x348 + i], x_part=r[0x35A + i],
                 y=r[0x324 + i], y_part=r[0x336 + i], speed_x=signed(r[0x390 + i] << 8 | r[0x3A2 + i]), speed_y=signed(r[0x36C + i] << 8 | r[0x37E + i]),
                 right=int(r[0x420 + i] != 0), figure=r[0x300 + i], blink=r[0x312 + i], health=r[0x4C2 + i], hurt=r[0x4F8 + i], step=r[0x444 + i])
 
@@ -111,7 +112,7 @@ def original_state(r):
              speed_y=signed(word(0x36C, 0x37E)), state=r[0x3D8], figure=r[0x300], right=int(r[0x420] != 0), whip=r[0x301], whip_x=r[0x349],
              whip_y=r[0x325], whip_end=r[0x302], whip_end_x=r[0x34A], whip_end_y=r[0x326], health=r[0x80], lives=r[0x31], health_most=r[0x81],
              hearts=decimal(r[0x49]) * 100 + decimal(r[0x48]), level=r[0x8B], experience=decimal(r[0x47]) * 100 + decimal(r[0x46]),
-             night=r[0x82], day=r[0x83], hour=decimal(r[0x86]), minute=decimal(r[0x85]), minute_wait=r[0x84], safe=r[0x4F8], blink=r[0x312], box=r[0x7A], laurels=r[0x4C], garlic=r[0x4D], weapons=r[0x4A], relics=r[0x91], things=r[0x92], wields=r[0x434])
+             night=r[0x82], day=r[0x83], hour=decimal(r[0x86]), minute=decimal(r[0x85]), minute_wait=r[0x84], safe=r[0x4F8], blink=r[0x312], box=r[0x7A], laurels=r[0x4C], garlic=r[0x4D], weapons=r[0x4A], relics=r[0x91], things=r[0x92], wields=r[0x434], weapon=r[0x90], relic=r[0x4F], in_weapons=r[0x33])
     return s
 
 
@@ -140,6 +141,24 @@ def walk(rng, steps, town=False):
         else:
             out += [rng.choice([0, 1, 2, 4, 8, 9, 5, 64, 65, 128, 129, 66, 130, 68, 72])] * rng.randint(1, 20)
     return out[:steps]
+
+
+def with_pauses(rng, buttons):
+    """Puts pauses in, with something chosen in most of them."""
+    right, left, down, up, start, select = 1, 2, 4, 8, 16, 32
+    out, at = [], 0
+    while at < len(buttons):
+        now = rng.randint(20, 400)
+        out += buttons[at:at + now]
+        at += now
+        if rng.random() < 0.3:
+            out += [0, select] + [rng.choice([0, right, start])] * rng.randint(1, 30) + [0, select, 0]
+            continue
+        out += [0, start] + [0] * rng.randint(0, 40)
+        for _ in range(rng.randint(0, 8)):
+            out += [rng.choice([right, right, left, down, up])] * rng.randint(1, 6) + [0] * rng.randint(1, 12)
+        out += [start, 0] if rng.random() < 0.9 else [0]
+    return out[:len(buttons)]
 
 
 def trades(rng, steps):
@@ -193,13 +212,16 @@ def run(args, place, buttons, whip, shield, time, level, name, who=None):
         night, hour, minute = time
         hearts = 50 + 50 * (level % 5)
         relics, things, health = (0, 0x20, 0x40, 0x60)[level % 4], level % 2, 48 - 6 * level if args.trade else 48
+        weapons, laurels, garlic = 0, 0, 0
+        if args.pauses:
+            relics, things, weapons, laurels, garlic = (level * 73 + 31) & 0x7F, (level * 5 + 15) & 15, (level * 37 + 127) & 0x7F, level % 4 + 1, level % 3 + 1
         experience = 99 + 50 * level  # two more points and he reaches the next level
         bcd = lambda v: v // 10 * 16 + v % 10
-        pokes = [(300, START + 30, 0x434, whip), (300, 99999, 0x4F, shield)]
+        pokes = [(300, START + 30, 0x434, whip), (300, START + 30, 0x4F, shield)]
         pokes += [(START + 30, START + 30, at, v) for at, v in ((0x30, kind), (0x50, area), (0x51, section), (0x2C, 8), (0x82, night),
                                                                 (0x86, bcd(hour)), (0x85, bcd(minute)), (0x8B, level),
                                                                 (0x47, bcd(experience // 100)), (0x46, bcd(experience % 100)), (0x48, bcd(hearts % 100)),
-                                                                (0x49, bcd(hearts // 100)), (0x91, relics), (0x92, things), (0x80, health))]
+                                                                (0x49, bcd(hearts // 100)), (0x91, relics), (0x92, things), (0x80, health), (0x4A, weapons), (0x4C, laurels), (0x4D, garlic))]
         mansion = kind == 1 and area >= FIRST_MANSION and section == 0
         house = kind == 0 and area >= FIRST_HOUSE and section == 0
         if mansion:  # through its door
@@ -224,7 +246,7 @@ def run(args, place, buttons, whip, shield, time, level, name, who=None):
     feed = bytearray()
     for f, after in zip(stepped, stepped[1:] + [frames]):
         jump = f == START + 30
-        feed += bytes([ram(f)[0xF7], ram(f)[0x1D], ram(f - 1)[0x2E], int(jump) * (1 + (house or mansion)), kind, area, section, whip, shield, night, hour, minute, level, experience & 255, experience >> 8, hearts, relics, things, health, ram(after - 1)[0xA9]])
+        feed += bytes([ram(f)[0xF7], ram(f)[0x1D], ram(f - 1)[0x2E], int(jump) * (1 + (house or mansion)), kind, area, section, whip, shield, night, hour, minute, level, experience & 255, experience >> 8, hearts, relics, things, health, ram(after - 1)[0xA9], weapons, laurels, garlic])
     done = subprocess.run([os.path.abspath(args.sim), args.rom] + (' '.join(someone(args.prg, place, who)).split() if who else []), input=bytes(feed), stdout=subprocess.PIPE, check=True).stdout
     seen, types, pictures, order, wrong_pictures, known, worst, most, steps = set(), set(), 0, 0, 0, 0, None, 0, 0
     apart, unheard, sounds = [0] * 6, [], set()
@@ -243,9 +265,11 @@ def run(args, place, buttons, whip, shield, time, level, name, who=None):
         had = new
         talks += in_mode == 0 and new['mode'] == TALK
         seen.add((new['mode'], new['state'], new['kind'], new['area'], new['section']))
-        skip = VOICES | {'mode', 'dark', 'dying', 'flash'} | (set() if new['mode'] in (6, TALK) else {'box'})
+        skip = VOICES | {'mode', 'dark', 'dying', 'flash'} | (set() if new['mode'] in (6, TALK, STATUS) else {'box'})
         mode = MODES.get(r[0x2C])
-        if mode == PLAYS and r[0x3F] == 0xFF:
+        if r[0x26]:
+            mode = STATUS if r[0x26] == 1 else PAUSE
+        elif mode == PLAYS and r[0x3F] == 0xFF:
             mode = LEVEL if r[0x40] >> 5 == 7 else TALK
         if r[0x18] == 5 and mode != new['mode']:
             print(f'{name}: DIFFERENT at picture {f}, step {i}: the original is in part {r[0x2C]}, the new game in {new["mode"]}')
@@ -265,7 +289,7 @@ def run(args, place, buttons, whip, shield, time, level, name, who=None):
                 skip |= {part + '_x', part + '_y'}
         for j in range(ACTORS):
             a, b = original_actor(r, j), dict(zip(ACTOR_NAMES, struct.unpack_from(ACTOR, done, i * STEP + ACTORS_AT + j * 18)))
-            b['away'] &= 0xEF if r[0x2C] == 3 and r[0x3F] != 0xFF else 0xEB  # the text hides them all
+            b['away'] &= 0xEF if r[0x2C] == 3 and r[0x3F] != 0xFF and not r[0x26] else 0xEB  # the text hides them all
             if not a['type'] and (not b['type'] or new['mode'] == 3):  # it clears them while it loads the room
                 continue
             types.add(b['type'])
@@ -287,13 +311,13 @@ def run(args, place, buttons, whip, shield, time, level, name, who=None):
             return False, seen
         # What a step did is seen two pictures later in the original, but the scene's tiles and
         # colors already one picture later. While play stops for the night, only those change.
-        late = 1 if new['mode'] in (6, 7, 9, TALK) else 2
+        late = 1 if new['mode'] in (6, 7, 9, TALK, STATUS, PAUSE) else 2
         if i + late < len(stepped) and new['mode'] in SHOWS and not new['dark'] and stepped[i + late] == f + late and MODES.get(ram(f + late)[0x2C]) in SHOWS and not ram(f + late)[0x21]:
             a = log[(f + late) * FRAME + PICTURE:(f + late + 1) * FRAME]
             b = done[i * STEP + HEAD:(i + 1) * STEP]
             # The original's colors come a picture before the rest, so the swamp starts and stops
-            # flashing a picture earlier. The text comes over the last step of play, and its first steps also hide the sprites.
-            early = late == 2 and (ram(f + late)[0x2C] == 4 or ram(f + late)[0x3F] == 0xFF) or late == 1 and in_mode < 2 + (r[0x40] >> 5 == 2) or (log[f_colors(f + late) + 1:f_colors(f + late) + 16:4] == bytes([0x15] * 4)) != bool(new['flash'])
+            # flashing a picture earlier. The text or a pause comes over the last step of play, and its first steps also hide the sprites.
+            early = late == 2 and (ram(f + late)[0x2C] == 4 or ram(f + late)[0x3F] == 0xFF or ram(f + late)[0x26]) or late == 1 and in_mode < 2 + (r[0x40] >> 5 == 2) or (log[f_colors(f + late) + 1:f_colors(f + late) + 16:4] == bytes([0x15] * 4)) != bool(new['flash'])
             if early:
                 known += 1
                 continue
@@ -335,6 +359,7 @@ def main():
     parser.add_argument('--pictures')
     parser.add_argument('--relic', type=int, help='the relic in use, 0 to 6')
     parser.add_argument('--who', action='append', help='TYPE:WHAT in place of the first one there, one for each walk')
+    parser.add_argument('--pauses', action='store_true', help='with pauses, and things to choose')
     parser.add_argument('--trade', action='store_true', help='talk and buy rather than walk about')
     parser.add_argument('--all', action='store_true', help='list each picture that differs')
     args = parser.parse_args()
@@ -353,7 +378,12 @@ def main():
         whip, shield = i % 5, i % 2 if args.relic is None else args.relic
         # By day, by night, and shortly before each ends and begins.
         time = [(0, 12, 0), (1, 20, 0), (0, 17, 20), (1, 5, 20)][i % 4]
-        ok, what = run(args, place, (trades(random.Random(args.seed + i), args.steps) if args.trade else walk(random.Random(args.seed + i), args.steps, place[0] == '0')), whip, shield, time, i % 7, f'walk {args.seed + i} from {place}' + (f' with {who}' if who else ''), who)
+        rng = random.Random(args.seed + i)
+        buttons = trades(rng, args.steps) if args.trade else walk(rng, args.steps, place[0] == '0')
+        if args.pauses:
+            buttons = with_pauses(rng, buttons)
+            buttons = [b & ~8 if b & 64 else b for b in buttons]  # he can't throw anything yet
+        ok, what = run(args, place, buttons, whip, shield, time, i % 7, f'walk {args.seed + i} from {place}' + (f' with {who}' if who else ''), who)
         good += ok
         seen |= what
     print(f'{good} of {args.walks} walks the same; modes seen {sorted({s[0] for s in seen})}, states {sorted({s[1] for s in seen})}, sections {len({s[2:] for s in seen})}')

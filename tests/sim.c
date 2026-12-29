@@ -3,11 +3,11 @@
  *
  * usage: sim ROM [BANK ADDRESS VALUE]... < steps > log       changes bytes of the ROM, all in hexadecimal
  *        sim --known      prints the types of enemies the game has
- * Each step in is twenty bytes: the buttons, the original's clock, its random number, and 1 to
+ * Each step in is 23 bytes: the buttons, the original's clock, its random number, and 1 to
  * go to the place of the next three: kind, area and section, or 2 to go in by its door. Then his whip, the relic in
  * use, and with a new place the time: 1 at night, hour, minute, his level, his
  * experience in two bytes, his hearts, relics, other things and health. The last one is the
- * clock of the original's sound after the step: it stands still while the console is behind. */
+ * clock of the original's sound after the step: it stands still while the console is behind. After it, for the new place, his weapons, laurels and garlic. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,7 +35,7 @@ int main(int argc, char **argv) {
     uint8_t asked[64];
     unsigned asked_count = 0, steps = 0;
     const char *error = NULL;
-    uint8_t in[20];
+    uint8_t in[23];
 #ifdef _WIN32
     _setmode(_fileno(stdin), _O_BINARY);
     _setmode(_fileno(stdout), _O_BINARY);
@@ -77,13 +77,18 @@ int main(int argc, char **argv) {
             game.relics = in[16];
             game.things = in[17];
             game.health = in[18];
+            game.weapons = in[20];
+            game.laurels = in[21];
+            game.garlic = in[22];
             game.experience = (uint16_t)(in[13] | in[14] << 8);
         }
         game.clock = in[1] - 1u;
         game.random = in[2];
-        if (in[3] || !started) game.whip = in[7];
+        if (in[3] || !started) {
+            game.whip = in[7];
+            game.relic = in[8];
+        }
         started |= in[3];
-        game.relic = in[8];
         game_step(&game, &rom, in[0]);
         for (int i = 0; i < game.sound_count && asked_count < sizeof asked; i++) asked[asked_count++] = game.sounds[i];
         if (steps++ == 0) sound.clock = (uint8_t)(in[19] - 1);
@@ -107,6 +112,7 @@ int main(int argc, char **argv) {
         put(&at, game.laurels, 1), put(&at, game.garlic, 1), put(&at, game.weapons, 1), put(&at, game.relics, 1), put(&at, game.things, 1);
         put(&at, game.whip, 1);
         for (int i = 0; i < SOUND_CHANNELS; i++) put(&at, sound.voice[i].id, 1);
+        put(&at, game.weapon, 1), put(&at, game.relic, 1), put(&at, game.in_weapons, 1);
         at = out + 64;
         for (int i = 0; i < ACTORS; i++) {
             const Actor *a = &game.actors[i];

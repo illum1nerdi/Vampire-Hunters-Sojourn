@@ -16,7 +16,8 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
   can be slain and leave hearts, and he reaches new levels. The people of the towns talk, the doors of
   their houses open by day, and merchants sell what they do in the original. The first mansion is open,
   with its enemies, moving blocks, spikes and hidden books. All of it has the original's music and
-  sounds. Of all he can get, only the whips work yet. There are no sub weapons or menus yet. `src/game/changes.def` lists every way in which it differs from the
+  sounds. Of all he can get, only the whips work yet. On the original's pause screen he can choose a weapon
+  and a relic, but he can't throw anything yet. `src/game/changes.def` lists every way in which it differs from the
   original, each with its own switch.
   `src/game/looks.c` shades the enemies in two more looks, True colors and Darker, worked out from your
   ROM while the game runs.
@@ -50,7 +51,8 @@ holds the original's code, so don't share it.
 | Jump | X, K or Space | the lower button (A on an Xbox controller) |
 | Enter a house or mansion | Up, before its door; houses open by day | the same |
 | Whip, talk, answer | Z or J | the left button (X on an Xbox controller) |
-| Pause | Enter | Start |
+| Choose a weapon and a relic | Enter | Start |
+| Pause | Backspace | Select or Back |
 
 F1 switches between the new game's changes and the original's way, F2 goes through the enemies' three
 looks (it starts with the original's), F5 starts over, F11 fills the
@@ -66,7 +68,7 @@ python tests/compare.py build/play.exe build/sim.exe "game-data/your ROM.zip" --
 It presses the same random buttons in both and compares Simon, his whip and things, the enemies and people, the text boxes, the time, the
 view and the picture at every step, with all changes off. The original's random numbers are fed to the
 new game. Enemies that the new game doesn't have yet are kept away from the original
-(`src/game/enemies.c` says which it has). `--trade` lets him stay near people to talk and
+(`src/game/enemies.c` says which it has). `--pauses` puts in pauses, and gives him things to choose. `--trade` lets him stay near people to talk and
 buy, and `--who AE:04` puts someone else in place of the first one there: a type and a number from the
 original's lists, here the merchant with the dagger. The steps have to be the same. These differences between the
 pictures are known:
