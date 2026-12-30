@@ -7,6 +7,7 @@
 
 #include "game/looks.h"
 #include "platform/romfile.h"
+#include "numbers.h"
 
 enum { X = 128, Y = 120 };
 /* Of all that is added up below, as it was when it matched the approved mockups. */
@@ -68,7 +69,7 @@ int main(int argc, char **argv) {
                                 bool outline = true, mirror = true, allowed = true;
                                 for (int y = 0; y < VIEW_H; y++)
                                     for (int x = 0; x < VIEW_W; x++) {
-                                        const uint8_t dot = after.dot[y][x];
+                                        const Dot dot = after.dot[y][x];
                                         outline &= (dot == 0xFF) == (before.dot[y][x] == 0xFF);
                                         mirror &= dot == turned.dot[y][VIEW_W - 1 - x];
                                         bool in = dot == 0xFF;
@@ -78,12 +79,12 @@ int main(int argc, char **argv) {
                                 check(outline, "another outline", at, figure, look);
                                 check(mirror, "not the same when it turns", at, figure, look);
                                 check(allowed, "a color that the look doesn't have", at, figure, look);
-                                add(&after.dot, sizeof after.dot);
+                                add(picture_numbers(&after), NUMBERS);
                                 if (file) {
                                     const uint8_t head[8] = { (uint8_t)figure, (uint8_t)blink, (uint8_t)look, at.kind, at.area, at.section, at.night, 0 };
                                     fwrite(head, 1, sizeof head, file);
                                     fwrite(colors + 16, 1, 16, file);
-                                    for (int y = Y - 64; y < Y + 64; y++) fwrite(after.dot[y] + X - 64, 1, 128, file);
+                                    for (int y = Y - 64; y < Y + 64; y++) fwrite(picture_numbers(&after) + y * VIEW_W + X - 64, 1, 128, file);
                                 }
                                 /* At every edge it must wrap as the original does. */
                                 for (int edge = 0; edge < 4 && !blink; edge++) {

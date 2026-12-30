@@ -5,7 +5,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "rom.h"
+#include "picture.h"
 
 enum { HUD_W = 130, HUD_H = 31 }; /* the most it ever covers */
 
@@ -17,8 +17,8 @@ typedef struct {
     unsigned clock;         /* one more each picture; the bar blinks when health is low */
 } HudState;
 
-/* Draws over a finished picture of NES color numbers, one byte a dot, with pitch bytes a row. The digits and the weapon come from the ROM. */
-void hud_draw(const Rom *rom, const HudState *state, uint8_t *picture, int pitch);
+/* Draws over a finished picture, with pitch dots a row. The digits and the weapon come from the ROM. */
+void hud_draw(const Rom *rom, const HudState *state, Dot *picture, int pitch);
 
 /* At the top right: a window with the sun or the moon on its way over the roofs, and the day in letters.
  * While night does not show it the sun stays low, and the moon until day does, whatever the time says. */
@@ -28,7 +28,7 @@ typedef struct {
     int hour, minute;
     bool night;
 } Sky;
-void hud_draw_sky(const Rom *rom, const Sky *sky, uint8_t *picture, int pitch);
+void hud_draw_sky(const Rom *rom, const Sky *sky, Dot *picture, int pitch);
 
 /* The picture of a weapon that merchants sell, 16 by 16 dots on black. All of it has to be inside. */
-void hud_item(uint8_t *picture, int pitch, int weapon, const uint8_t color[3], int x, int y);
+void hud_item(Dot *picture, int pitch, int weapon, const uint8_t color[3], int x, int y);

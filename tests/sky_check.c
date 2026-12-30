@@ -11,6 +11,7 @@
 #include "game/hud.h"
 #include "game/render.h"
 #include "platform/romfile.h"
+#include "numbers.h"
 
 enum { UNTOUCHED = 0xFF, NEAR = 64, NEAR_UP = 48, GOES_ON_FOR = 240 };
 
@@ -30,7 +31,7 @@ static void save(const char *name, int number) {
     snprintf(path, sizeof path, "%s/%s%d.bin", folder, name, number);
     FILE *file = fopen(path, "wb");
     if (!file) return;
-    fwrite(frame.dot, 1, sizeof frame.dot, file);
+    fwrite(picture_numbers(&frame), 1, NUMBERS, file);
     fclose(file);
 }
 

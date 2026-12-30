@@ -4,6 +4,7 @@
 #include <SDL3/SDL.h>
 #include <stdio.h>
 
+#include "platform/colors.h"
 #include "platform/settings.h"
 
 static uint32_t out[SIGNAL_COUNT][2][VIEW_H][VIEW_W * SIGNAL_DOTS];
@@ -52,6 +53,15 @@ int main(int argc, char **argv) {
     check(row_apart(SIGNAL_SVHS, 0, SIGNAL_SVHS, 1, 0, end) == 0, "SVHS stands still");
     check(row_apart(SIGNAL_RGB, 0, SIGNAL_RGB, 0, 0, end) == 0 && out[SIGNAL_RGB][0][0][edge - 1] == red && out[SIGNAL_RGB][0][0][edge] == blue, "RGB's edge is sharp");
     check(row_apart(SIGNAL_RF, 0, SIGNAL_RGB, 0, 8, edge - 16) > 10 && row_apart(SIGNAL_RF, 0, SIGNAL_RF, 1, 8, edge - 16) > 10, "RF snows");
+
+    /* The same with the SNES's colors: a flat one comes out as it is, by every cable but the antenna. */
+    const Dot orange = dot_rgb(200, 96, 24), slate = dot_rgb(40, 56, 88);
+    for (int y = 0; y < VIEW_H; y++)
+        for (int x = 0; x < VIEW_W; x++) picture.dot[y][x] = x < VIEW_W / 2 ? orange : slate;
+    for (int q = 0; q < SIGNAL_COUNT; q++) signal_decode(&picture, (SignalQuality)q, 0, out[q][0][0], sizeof out[q][0][0]);
+    check(out[SIGNAL_RGB][0][0][0] == (0xFF000000u | dot_color(orange)) && out[SIGNAL_RGB][0][0][end - 1] == (0xFF000000u | dot_color(slate)), "RGB shows the SNES's colors");
+    for (int q = SIGNAL_RCA; q < SIGNAL_RGB; q++)
+        check(row_apart((SignalQuality)q, 0, SIGNAL_RGB, 0, 8, edge - 24) <= 1 && row_apart((SignalQuality)q, 0, SIGNAL_RGB, 0, edge + 24, end - 8) <= 1, "a cable changes the SNES's colors");
 
     static uint32_t whole[VIEW_H][WIDE_W * SIGNAL_DOTS];
     picture.w = WIDE_W;

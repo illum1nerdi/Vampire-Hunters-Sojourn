@@ -47,7 +47,7 @@ static void same_view(void) {
     const Sight s = game_sight(&game, game.view_x);
     const int at = s.to - s.from == SCREEN_WIDTH ? WIDE_SIDE : -s.from;
     bool same = true;
-    for (int y = 0; y < VIEW_H; y++) same &= !memcmp(wide.dot[y] + at + BAR, narrow.dot[y] + BAR, VIEW_W - BAR - SIDE);
+    for (int y = 0; y < VIEW_H; y++) same &= !memcmp(wide.dot[y] + at + BAR, narrow.dot[y] + BAR, (VIEW_W - BAR - SIDE) * sizeof(Dot));
     check(same, "the view looks different");
 }
 
@@ -69,7 +69,7 @@ static void pages(void) {
         if (!game.front.part) break;
         render_wide(&game, &rom, &wide);
         render_game(&game, &rom, &narrow);
-        for (int y = 0; y < VIEW_H; y++) same &= !memcmp(wide.dot[y] + WIDE_SIDE, narrow.dot[y], VIEW_W) && wide.dot[y][0] == BLACK && wide.dot[y][WIDE_W - 1] == BLACK;
+        for (int y = 0; y < VIEW_H; y++) same &= !memcmp(wide.dot[y] + WIDE_SIDE, narrow.dot[y], sizeof narrow.dot[y]) && wide.dot[y][0] == BLACK && wide.dot[y][WIDE_W - 1] == BLACK;
     }
     check(same, "the title looks different");
 }

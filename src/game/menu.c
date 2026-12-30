@@ -598,7 +598,11 @@ void menu_darken(Picture *out) {
     enum { FIRST_BLUE = 1, LAST_BLUE = 3, LAST = 11 };
     for (int y = 0; y < VIEW_H; y++)
         for (int x = 0; x < VIEW_W; x++) {
-            uint8_t *dot = &out->dot[y][x];
+            Dot *dot = &out->dot[y][x];
+            if (*dot & SNES_COLOR) {
+                *dot = dot_dim(*dot, 3);
+                continue;
+            }
             const int hue = *dot & 15;
             *dot = *dot < 0x10 || (hue >= FIRST_BLUE && hue <= LAST_BLUE) || hue > LAST ? BLACK : (uint8_t)hue;
         }

@@ -8,11 +8,12 @@
 #include "game/hud.h"
 #include "game/render.h"
 #include "platform/romfile.h"
+#include "numbers.h"
 
 enum { W = 256, H = 240, UNTOUCHED = 0xFF };
 
 static Rom rom;
-static uint8_t picture[H][W], other[H][W];
+static Dot picture[H][W], other[H][W];
 static int bad;
 
 static void check(bool good, const char *what, const HudState *s) {
@@ -20,13 +21,13 @@ static void check(bool good, const char *what, const HudState *s) {
     if (bad++ < 10) printf("BAD: %s (health %d of %d, hearts %d, weapon %d, clock %u)\n", what, s->health, s->max_health, s->hearts, s->weapon, s->clock);
 }
 
-static void draw(uint8_t to[H][W], const HudState *s) {
-    memset(to, UNTOUCHED, sizeof picture);
+static void draw(Dot to[H][W], const HudState *s) {
+    for (int i = 0; i < W * H; i++) to[i / W][i % W] = UNTOUCHED;
     hud_draw(&rom, s, to[0], W);
 }
 
 /* How many digits the number has: they are 8 dots wide, right of the heart. */
-static int digits(uint8_t from[H][W]) {
+static int digits(Dot from[H][W]) {
     int n = 0;
     for (int d = 0; d < 5; d++) {
         bool drawn = false;
@@ -88,7 +89,7 @@ int main(int argc, char **argv) {
         check(same == on, on ? "the game doesn't show it" : "the game shows it with the switch off", &now);
         if (argc > 2 + on) {
             FILE *file = fopen(argv[2 + on], "wb");
-            if (file) fwrite(frame.dot, 1, sizeof frame.dot, file), fclose(file);
+            if (file) fwrite(picture_numbers(&frame), 1, NUMBERS, file), fclose(file);
         }
     }
     printf("%d states and 10000 numbers, %d bad\n", states, bad);

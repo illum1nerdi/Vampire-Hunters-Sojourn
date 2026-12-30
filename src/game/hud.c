@@ -11,7 +11,7 @@ enum { BAR_X = RING_AT + RING, BAR_Y = RING / 2, BAR_H = 8, HEARTS_X = BAR_X + 1
 enum { SKY_AT = 226, DAY_END = 223, DAY_Y = 9 };
 enum { DIGIT_TILES = 111 * 32, LETTER_TILES = DIGIT_TILES - 26, BLINK = 16 };
 
-typedef struct { uint8_t *at; int pitch; } Sheet;
+typedef struct { Dot *at; int pitch; } Sheet;
 
 /* The pictures of the merchants' weapons, 1 to 3 for their colors. */
 static const char *const WARES[WEAPON_COUNT][ITEM] = {
@@ -43,10 +43,11 @@ static const char *const TIP[14] = { "KKK.....", "GGGK....", "DDDGK...", "KKKDGK
 static const char *const TINY[10] = { "222"  "2.2"  "2.2"  "2.2"  "222", ".2."  "22."  ".2."  ".2."  "222", "22."  "..2"  ".2."  "2.."  "222", "22."  "..2"  ".2."  "..2"  "22.", "2.2"  "2.2"  "222"  "..2"  "..2",
                                       "222"  "2.."  "22."  "..2"  "22.", ".22"  "2.."  "222"  "2.2"  "222", "222"  "..2"  ".2."  ".2."  ".2.", "222"  "2.2"  "222"  "2.2"  "222", "222"  "2.2"  "222"  "..2"  "22." };
 
-static void dot(Sheet s, int x, int y, int color) { s.at[y * s.pitch + x] = (uint8_t)color; }
+static void dot(Sheet s, int x, int y, int color) { s.at[y * s.pitch + x] = (Dot)color; }
 
 static void box(Sheet s, int x, int y, int w, int h, int color) {
-    for (int j = 0; j < h; j++) memset(s.at + (y + j) * s.pitch + x, color, (size_t)w);
+    for (int j = 0; j < h; j++)
+        for (int i = 0; i < w; i++) dot(s, x + i, y + j, color);
 }
 
 /* The dots of a medallion that starts at x and is so wide, from one distance from its middle to another, both in half dots and squared. */
@@ -103,7 +104,7 @@ static void bar(Sheet s, int health, int most, bool dark) {
             if (TIP[j][i] != '.') dot(s, end + i, BAR_Y - 3 + j, TIP[j][i] == 'K' ? BLACK : TIP[j][i] == 'G' ? CREAM : BRASS);
 }
 
-void hud_item(uint8_t *picture, int pitch, int weapon, const uint8_t color[3], int at_x, int at_y) {
+void hud_item(Dot *picture, int pitch, int weapon, const uint8_t color[3], int at_x, int at_y) {
     for (int y = 0; y < ITEM; y++)
         for (int x = 0; x < ITEM; x++) {
             const char *row = WARES[weapon][y];
@@ -137,7 +138,7 @@ static void icon(Sheet s, const Rom *rom, int weapon, int count) {
 
 static int within(int value, int least, int most) { return value < least ? least : value > most ? most : value; }
 
-void hud_draw(const Rom *rom, const HudState *state, uint8_t *picture, int pitch) {
+void hud_draw(const Rom *rom, const HudState *state, Dot *picture, int pitch) {
     const Sheet s = { picture, pitch };
     const int most = within(state->max_health, 0, 96), health = within(state->health, 0, most);
     ring(s, RING_AT, RING, 0, 502, BLACK, BLACK);
@@ -164,7 +165,7 @@ static void day(Sheet s, const Rom *rom, int number) {
         for (int i = 0; i < n; i++) sign(s, rom, tiles[i], DAY_END - 8 * (n - i + (i < 3)), DAY_Y, edge, CREAM);
 }
 
-void hud_draw_sky(const Rom *rom, const Sky *sky, uint8_t *picture, int pitch) {
+void hud_draw_sky(const Rom *rom, const Sky *sky, Dot *picture, int pitch) {
     enum { HALF_DAY = 720, MORNING = 360, LOW_FOR = 72, MIDDLE = SKY_RING / 2, WAY = 6 };
     const Sheet s = { picture, pitch };
     int since = (sky->hour * 60 + sky->minute + 2 * HALF_DAY - MORNING) % (2 * HALF_DAY); /* the sun rose, or the moon */

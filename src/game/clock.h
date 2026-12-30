@@ -1,6 +1,6 @@
 /* Day and night. */
 #pragma once
-#include "rom.h"
+#include "picture.h"
 
 struct Game;
 
@@ -12,6 +12,8 @@ bool clock_step(struct Game *game);
 void clock_change_step(struct Game *game, const Rom *rom);
 
 uint8_t clock_darker(const struct Game *game, uint8_t color);
+/* The same for a dot of a finished picture. */
+Dot clock_darker_dot(const struct Game *game, Dot dot);
 
 /* Darkens colors as far as the fading is. */
 void clock_fade(const struct Game *game, uint8_t colors[32]);

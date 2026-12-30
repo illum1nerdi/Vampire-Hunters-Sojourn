@@ -9,6 +9,7 @@
 #include "game/render.h"
 #include "game/words.h"
 #include "platform/romfile.h"
+#include "numbers.h"
 
 static Rom rom;
 static Game game;
@@ -26,7 +27,7 @@ static void save(const char *name) {
     snprintf(path, sizeof path, "%s/%s.bin", folder, name);
     FILE *file = fopen(path, "wb");
     if (!file) return;
-    fwrite(frame.dot, 1, sizeof frame.dot, file);
+    fwrite(picture_numbers(&frame), 1, NUMBERS, file);
     fclose(file);
 }
 

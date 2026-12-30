@@ -8,6 +8,7 @@
 
 #include "game/people.h"
 #include "platform/romfile.h"
+#include "numbers.h"
 
 enum { X = 128, Y = 120, NOTHING = 0xFF, KNIFE = 0xAD, RIVER = 6 };
 /* Of all that is added up below, as it was when it matched the approved mockups. */
@@ -31,7 +32,7 @@ static bool two_palettes(const Picture *p) {
     static const uint8_t WITH[2][6] = { { 0x0F, 0x16, 0x20, 0x06, 0x00, 0x10 }, { 0x0F, 0x16, 0x20, 0x07, 0x17, 0x10 } };
     bool fits[2] = { true, true };
     for (int i = 0; i < VIEW_W * VIEW_H; i++) {
-        const uint8_t dot = p->dot[i / VIEW_W][i % VIEW_W];
+        const Dot dot = p->dot[i / VIEW_W][i % VIEW_W];
         if (dot == NOTHING) continue;
         for (int w = 0; w < 2; w++)
             if (!memchr(WITH[w], dot, 6)) fits[w] = false;
@@ -64,7 +65,7 @@ int main(int argc, char **argv) {
                         picture_figure(&before, &rom, tiles, colors, (uint8_t)figure, false, blink, X, Y);
                         check(same_outline(&before, &after), "another outline", kind, area, figure, blink);
                         check(two_palettes(&after), "more than two palettes", kind, area, figure, blink);
-                        for (const uint8_t *p = after.dot[0], *end = p + sizeof after.dot; p < end; p++) sum = (sum ^ *p) * 16777619u;
+                        for (int i = 0; i < VIEW_W * VIEW_H; i++) sum = (sum ^ after.dot[i / VIEW_W][i % VIEW_W]) * 16777619u;
                         picture_clear(&turned, NOTHING);
                         people_figure(&turned, &rom, tiles, (uint8_t)figure, true, blink, X, Y);
                         bool mirror = true;
@@ -74,7 +75,7 @@ int main(int argc, char **argv) {
                         if (file && !night && ((kind == KIND_TOWN && !area) || (kind == KIND_WOODS && area == RIVER))) {
                             const uint8_t head[4] = { (uint8_t)figure, (uint8_t)blink, (uint8_t)kind, (uint8_t)area };
                             fwrite(head, 1, sizeof head, file);
-                            for (int y = Y - 64; y < Y + 64; y++) fwrite(after.dot[y] + X - 64, 1, 128, file);
+                            for (int y = Y - 64; y < Y + 64; y++) fwrite(picture_numbers(&after) + y * VIEW_W + X - 64, 1, 128, file);
                         }
                         /* At every edge it must wrap as the original does. */
                         for (int edge = 0; edge < 4; edge++) {

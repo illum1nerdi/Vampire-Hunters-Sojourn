@@ -11,6 +11,7 @@
 #include "game/save.h"
 #include "platform/romfile.h"
 #include "platform/saves.h"
+#include "numbers.h"
 
 static Rom rom;
 static Game game;
@@ -26,7 +27,7 @@ static void picture(const char *name) {
     char path[512];
     render_game(&game, &rom, &frame);
     snprintf(path, sizeof path, "%s/%s.bin", folder, name);
-    SDL_SaveFile(path, frame.dot, sizeof frame.dot);
+    SDL_SaveFile(path, picture_numbers(&frame), NUMBERS);
 }
 
 /* The button goes down and up again. */

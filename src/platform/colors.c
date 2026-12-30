@@ -8,3 +8,9 @@ const uint32_t nes_color[64] = {
     0x2CD5F6, 0x4E4E4E, 0x000000, 0x000000, 0xFFFFFF, 0xB6E1FF, 0xCED1FF, 0xE9C3FF, 0xFFBCFF, 0xFFBDF4, 0xFFC6C3,
     0xFFD59A, 0xE9E681, 0xCEF481, 0xB6FB9A, 0xA9FAC3, 0xA9F0F4, 0xB8B8B8, 0x000000, 0x000000,
 };
+
+uint32_t dot_color(Dot dot) {
+    if (!(dot & SNES_COLOR)) return nes_color[dot & 63];
+    const uint32_t r = dot >> 10 & 31, g = dot >> 5 & 31, b = dot & 31;
+    return (r << 3 | r >> 2) << 16 | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2);
+}

@@ -1,19 +1,27 @@
-/* A picture of the NES's size, in its color numbers, and what draws into one. */
+/* A picture of the NES's size, in its color numbers or the SNES's colors, and what draws into one. */
 #pragma once
 #include "rom.h"
 #include "world.h"
 
 enum { VIEW_W = 256, VIEW_H = 240, BLACK = 0x0F };
 
-/* Color numbers from 0 to 63; platform/colors.h has what they look like. */
+/* A color number of the NES, from 0 to 63 (platform/colors.h has what they look like), or with SNES_COLOR any
+ * color of the SNES: 5 bits each for red, green and blue, red the highest. */
+typedef uint16_t Dot;
+enum { SNES_COLOR = 0x8000 };
+/* The SNES's nearest color to red, green and blue of 0 to 255. */
+Dot dot_rgb(int r, int g, int b);
+/* An SNES color with so many of 8 parts of its light left. */
+Dot dot_dim(Dot dot, int eighths);
+
 typedef struct {
-    uint8_t dot[VIEW_H][VIEW_W];
+    Dot dot[VIEW_H][VIEW_W];
     bool open; /* a part of a wide picture: figures go on beyond its sides. In the console's they come in again at the other one */
 } Picture;
 
 /* What the window shows: as wide as the NES's, or 16:9. A piece of it can be taken out, drawn on and put back. */
 enum { WIDE_W = WIDE_WIDTH, WIDE_SIDE = (WIDE_W - VIEW_W) / 2 };
-typedef struct { uint8_t dot[VIEW_H][WIDE_W]; int w; } WidePicture;
+typedef struct { Dot dot[VIEW_H][WIDE_W]; int w; } WidePicture;
 void wide_take(const WidePicture *wide, int left, Picture *out);
 void wide_put(WidePicture *wide, int left, const Picture *piece);
 /* Black, with a picture of the NES's size in the middle. */

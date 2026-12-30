@@ -8,6 +8,7 @@
 #include "game/dialog.h"
 #include "game/render.h"
 #include "platform/romfile.h"
+#include "numbers.h"
 
 static Rom rom;
 static Game game;
@@ -93,7 +94,7 @@ int main(int argc, char **argv) {
             snprintf(path, sizeof path, "%s/clue.bin", folder);
             render_game(&game, &rom, &frame);
             FILE *file = fopen(path, "wb");
-            if (file) fwrite(frame.dot, 1, sizeof frame.dot, file), fclose(file);
+            if (file) fwrite(picture_numbers(&frame), 1, NUMBERS, file), fclose(file);
         }
         const Journal before = game.journal;
         game.clue_shows = 0;

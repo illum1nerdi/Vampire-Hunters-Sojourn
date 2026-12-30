@@ -2,19 +2,31 @@
 
 #include <string.h>
 
-void picture_clear(Picture *p, uint8_t color) { memset(p->dot, color, sizeof p->dot); }
+static int fifth(int v) { return (v * 31 + 127) / 255; }
+Dot dot_rgb(int r, int g, int b) { return (Dot)(SNES_COLOR | fifth(r) << 10 | fifth(g) << 5 | fifth(b)); }
+
+Dot dot_dim(Dot dot, int eighths) {
+    const int r = (dot >> 10 & 31) * eighths / 8, g = (dot >> 5 & 31) * eighths / 8, b = (dot & 31) * eighths / 8;
+    return (Dot)(SNES_COLOR | r << 10 | g << 5 | b);
+}
+
+static void fill(Dot *dot, size_t n, uint8_t color) {
+    while (n--) *dot++ = color;
+}
+
+void picture_clear(Picture *p, uint8_t color) { fill(p->dot[0], VIEW_H * VIEW_W, color); }
 
 void wide_take(const WidePicture *w, int left, Picture *out) {
-    for (int y = 0; y < VIEW_H; y++) memcpy(out->dot[y], w->dot[y] + left, VIEW_W);
+    for (int y = 0; y < VIEW_H; y++) memcpy(out->dot[y], w->dot[y] + left, sizeof out->dot[y]);
 }
 
 void wide_put(WidePicture *w, int left, const Picture *piece) {
-    for (int y = 0; y < VIEW_H; y++) memcpy(w->dot[y] + left, piece->dot[y], VIEW_W);
+    for (int y = 0; y < VIEW_H; y++) memcpy(w->dot[y] + left, piece->dot[y], sizeof piece->dot[y]);
 }
 
 void wide_center(WidePicture *out, int w, const Picture *piece) {
     out->w = w;
-    if (w > VIEW_W) memset(out->dot, BLACK, sizeof out->dot);
+    if (w > VIEW_W) fill(out->dot[0], VIEW_H * WIDE_W, BLACK);
     wide_put(out, (w - VIEW_W) / 2, piece);
 }
 

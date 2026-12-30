@@ -17,6 +17,7 @@
 #include "game/enemies.h"
 #include "game/render.h"
 #include "platform/romfile.h"
+#include "numbers.h"
 
 #ifdef _WIN32
 #include <fcntl.h>
@@ -138,7 +139,7 @@ int main(int argc, char **argv) {
         put(&at, f->part, 1), put(&at, f->at, 1), put(&at, f->chosen, 1), put(&at, f->x, 2), put(&at, f->place, 1), put(&at, f->sign, 1), put(&at, f->wait, 1);
         memcpy(at, f->typed, sizeof f->typed);
         fwrite(out, 1, sizeof out, stdout);
-        fwrite(picture.dot, 1, sizeof picture.dot, stdout);
+        fwrite(picture_numbers(&picture), 1, NUMBERS, stdout);
     }
     return 0;
 }

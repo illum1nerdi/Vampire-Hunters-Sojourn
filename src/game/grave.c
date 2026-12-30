@@ -22,7 +22,7 @@ void grave_night(Picture *p) {
     for (int y = 0; y < VIEW_H; y++)
         for (int x = 0; x < VIEW_W; x++) {
             const bool grave = x >= LEFT && x <= RIGHT && y >= TOP;
-            uint8_t *dot = &p->dot[y][x];
+            Dot *dot = &p->dot[y][x];
             switch (*dot) {
             case SKY: *dot = moon(x - MOON_X, y - MOON_Y); break;
             case HILL: *dot = grave ? SHADE : NIGHT; break;
@@ -48,7 +48,7 @@ void grave_earth(Picture *p) {
     enum { LEFT = 120, RIGHT = 168, TOP = 180, BOTTOM = 215, RED = 0x16, RED_LIGHT = 0x26, BROWN = 0x07, BROWN_LIGHT = 0x17 };
     for (int y = TOP; y < BOTTOM; y++)
         for (int x = LEFT; x < RIGHT; x++) {
-            uint8_t *dot = &p->dot[y][x];
+            Dot *dot = &p->dot[y][x];
             if (*dot == RED) *dot = BROWN;
             else if (*dot == RED_LIGHT) *dot = BROWN_LIGHT;
         }
@@ -63,7 +63,7 @@ static unsigned chance(int x, int y) {
     return (n ^ n >> 16) & 0xFF;
 }
 
-static uint8_t paler(uint8_t color, int stage) {
+static Dot paler(Dot color, int stage) {
     enum { TUNIC = 0x15, TUNIC_DARK = 0x05, HAIR = 0x27, HAIR_PALE = 0x37 };
     if (!stage || color == BLACK || color == SNOW) return color;
     if (stage == ASH_PALE) return color == TUNIC ? TUNIC_DARK : color == HAIR ? HAIR_PALE : color;
@@ -82,7 +82,7 @@ void grave_ash(Picture *out, const Picture *simon, int stage) {
     const int step = stage < ASH_FALLS ? 0 : stage - ASH_GRAY;
     for (int y = 0; y < VIEW_H; y++)
         for (int x = 0; x < VIEW_W; x++) {
-            const uint8_t color = simon->dot[y][x];
+            const Dot color = simon->dot[y][x];
             if (color != GRAVE_NOTHING && step < goes_at(x, y)) out->dot[y][x] = paler(color, stage);
         }
     /* A few dots drift up before they are gone. */
@@ -100,7 +100,7 @@ void grave_hand(Picture *out, const Picture *hand) {
     enum { EARTH = 185, GLOW = 0x03, GLOW_LIGHT = 0x13 };
     for (int y = EARTH; y < VIEW_H; y++)
         for (int x = 0; x < VIEW_W; x++) {
-            const uint8_t color = hand->dot[y][x];
+            const Dot color = hand->dot[y][x];
             if (color != GRAVE_NOTHING) out->dot[y][x] = color == GLOW ? BLACK : color == GLOW_LIGHT ? SHADE : color;
         }
 }

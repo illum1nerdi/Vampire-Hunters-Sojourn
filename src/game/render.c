@@ -92,7 +92,7 @@ static void draw_figure(const Game *g, const Rom *rom, Tiles tiles, const uint8_
     draw_look(g, rom, tiles, full, s, look, &alone);
     for (int y = 0; y < VIEW_H; y++)
         for (int x = 0; x < VIEW_W; x++)
-            if (alone.dot[y][x] != NOTHING) out->dot[y][x] = clock_darker(g, alone.dot[y][x]);
+            if (alone.dot[y][x] != NOTHING) out->dot[y][x] = clock_darker_dot(g, alone.dot[y][x]);
 }
 
 /* The new way of night and day: play stops in full sight. */
@@ -105,9 +105,9 @@ static void draw_actors(const Game *g, const Rom *rom, Tiles tiles, const uint8_
     int bog = none;
     for (int i = 0; i < ACTORS && (g->mode == MODE_PLAY || g->mode == MODE_SHAKES || turns_in_sight(g)); i++)
         if (g->actors[i].type == ACTOR_BOG && g->actors[i].state & STATE_NO_TOUCH && !(g->actors[i].away & (AWAY_Y | AWAY_LOW))) bog = g->actors[i].y + 1;
-    static uint8_t scene[BOG_LINES][VIEW_W];
+    static Dot scene[BOG_LINES][VIEW_W];
     const int lines = bog >= none ? 0 : none - bog < BOG_LINES ? none - bog : BOG_LINES;
-    if (lines) memcpy(scene, out->dot[bog], (size_t)lines * VIEW_W);
+    if (lines) memcpy(scene, out->dot[bog], (size_t)lines * sizeof *scene);
     for (int i = ACTORS - 1; i >= 0; i--) {
         const Actor *a = &g->actors[i];
         const uint8_t hidden = out->open ? a->away & (uint8_t)~(AWAY_X | AWAY_SIDE) : a->away;
@@ -121,7 +121,7 @@ static void draw_actors(const Game *g, const Rom *rom, Tiles tiles, const uint8_
         const WhipMove *w = &g->whip_move;
         if (w->out && !w->part[i].aside) draw_figure(g, rom, tiles, colors, (Shown){ w->part[i].figure, w->blink, w->right, w->part[i].x - from, w->part[i].y }, LOOK_ORIGINAL, out);
     }
-    if (lines) memcpy(out->dot[bog], scene, (size_t)lines * VIEW_W);
+    if (lines) memcpy(out->dot[bog], scene, (size_t)lines * sizeof *scene);
 }
 
 static bool seen(const Game *g) {

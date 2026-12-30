@@ -98,10 +98,9 @@ static void put_choice(const AskBox *b, Picture *out) {
 }
 
 static void put_road(Picture *out) {
-    uint8_t *dot = out->dot[0];
+    Dot *dot = out->dot[0];
     for (size_t i = 0; i < road_size; i += 2) {
-        memset(dot, road_runs[i + 1], road_runs[i]);
-        dot += road_runs[i];
+        for (int n = road_runs[i]; n; n--) *dot++ = road_runs[i + 1];
     }
 }
 

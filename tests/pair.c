@@ -228,7 +228,6 @@ static int count_dots(const uint8_t *oam, uint8_t a[PICTURE_H][PICTURE_W], const
     enum { MOST_ON_LINE = 8, TALL = 16, WIDE = 8 };
     int dots = 0;
     for (int y = first; y < end; y++) {
-        if (!memcmp(a[y], b->dot[y], PICTURE_W)) continue;
         uint8_t on[64];
         int count = 0;
         for (int i = 0; i < 64; i++)

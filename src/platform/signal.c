@@ -2,6 +2,8 @@
 
 #include <SDL3/SDL.h>
 
+#include "colors.h"
+
 /* The console emits 8 samples per pixel and 12 per turn of the color wave. */
 enum { PER_PIXEL = 8, PER_TURN = 12, MARGIN = 48, LINE_MOST = WIDE_W * PER_PIXEL, PER_OUT = PER_PIXEL / SIGNAL_DOTS };
 
@@ -51,6 +53,33 @@ static void prepare_flat(void) {
         }
 }
 
+/* An SNES color, which has no wave of its own: the same three, from its red, green and blue. mix below undoes it. */
+static void flat_of(Dot dot, float out[3]) {
+    static const float FROM[3][3] = { { 0.29999671f, 0.59000451f, 0.10999878f }, { 0.5989937f, -0.27728399f, -0.32170972f }, { 0.21298292f, -0.52508707f, 0.31210415f } };
+    const uint32_t c = dot_color(dot);
+    for (int i = 0; i < 3; i++) out[i] = (FROM[i][0] * (float)(c >> 16) + FROM[i][1] * (float)(c >> 8 & 255) + FROM[i][2] * (float)(c & 255)) / 255;
+}
+
+/* A line's colors, as brightness and hue, and as the wave. */
+typedef struct { const float *flat, *wave; float own_flat[3], own_wave[PER_TURN]; } Sent;
+
+static void send(const Dot *line, int w, bool as_wave, Sent *out) {
+    for (int x = 0; x < w; x++) {
+        Sent *s = &out[x];
+        if (!(line[x] & SNES_COLOR)) {
+            s->flat = flat[line[x] & 63], s->wave = wave[line[x] & 63];
+            continue;
+        }
+        if (x && line[x] == line[x - 1]) {
+            s->flat = out[x - 1].flat, s->wave = out[x - 1].wave;
+            continue;
+        }
+        flat_of(line[x], s->own_flat);
+        for (int p = 0; as_wave && p < PER_TURN; p++) s->own_wave[p] = s->own_flat[0] + (s->own_flat[1] * carrier_i[p] + s->own_flat[2] * carrier_q[p]) / SATURATION;
+        s->flat = s->own_flat, s->wave = s->own_wave;
+    }
+}
+
 static uint32_t channel(float v) {
     return v <= 0 ? 0 : v >= 1 ? 255 : (uint32_t)(v * 255 + 0.5f);
 }
@@ -65,7 +94,10 @@ static void decode_rgb(const WidePicture *picture, uint32_t *out, int pitch) {
     for (int i = 0; i < 64; i++) color[i] = mix(flat[i][0], flat[i][1], flat[i][2]);
     for (int y = 0; y < VIEW_H; y++) {
         uint32_t *row = (uint32_t *)((uint8_t *)out + y * pitch);
-        for (int x = 0; x < picture->w * SIGNAL_DOTS; x++) row[x] = color[picture->dot[y][x / SIGNAL_DOTS] & 63];
+        for (int x = 0; x < picture->w * SIGNAL_DOTS; x++) {
+            const Dot dot = picture->dot[y][x / SIGNAL_DOTS];
+            row[x] = dot & SNES_COLOR ? 0xFF000000u | dot_color(dot) : color[dot & 63];
+        }
     }
 }
 
@@ -93,14 +125,15 @@ void signal_decode(const WidePicture *picture, SignalQuality quality, unsigned t
     for (int y = 0; y < VIEW_H; y++) {
         /* Running totals, so that any filter width costs two lookups. */
         static float sum_y[LINE_MOST + MARGIN * 2 + 1], sum_i[LINE_MOST + MARGIN * 2 + 1], sum_q[LINE_MOST + MARGIN * 2 + 1];
-        const uint8_t *line = picture->dot[y];
+        static Sent line[WIDE_W];
+        send(picture->dot[y], picture->w, !apart, line);
         float total_y = 0, total_i = 0, total_q = 0;
         int phase = (int)((unsigned)y * 4 + (tick & 1) * 4) % PER_TURN;
         const int waver = antenna ? (int)(noise(&seed) * 3) : 0;
         for (int s = 0; s < picture->w * PER_PIXEL + MARGIN * 2; s++) {
             const int x = SDL_clamp((s + waver - MARGIN) >> 3, 0, picture->w - 1);
             if (apart) {
-                const float *c = flat[line[x] & 63];
+                const float *c = line[x].flat;
                 sum_y[s] = total_y;
                 sum_i[s] = total_i;
                 sum_q[s] = total_q;
@@ -109,10 +142,10 @@ void signal_decode(const WidePicture *picture, SignalQuality quality, unsigned t
                 total_q += c[2] / 2;
                 continue;
             }
-            float v = wave[line[x] & 63][phase];
+            float v = line[x].wave[phase];
             if (antenna) {
                 const int late = SDL_clamp((s + waver - MARGIN - ECHO_LATE) >> 3, 0, picture->w - 1);
-                v = v * (1 - ECHO) + wave[line[late] & 63][phase] * ECHO + noise(&seed) * SNOW;
+                v = v * (1 - ECHO) + line[late].wave[phase] * ECHO + noise(&seed) * SNOW;
             }
             sum_y[s] = total_y;
             sum_i[s] = total_i;
