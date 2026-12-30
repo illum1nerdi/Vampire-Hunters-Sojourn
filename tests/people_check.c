@@ -1,18 +1,17 @@
-/* Checks the shading of Simon, the people and his weapons: outlines stay, nobody needs more than two palettes,
- * all others and what flashes are left to the original's drawing, and the painting is the approved one, by a
- * checksum of all of it.
+/* Checks the painting of Simon, the people and his weapons: outlines stay, nobody needs more than the 15 colors of
+ * an SNES palette, all others are left alone, and the painting is the approved one, by a checksum of all of it.
  *
- * usage: people_check ROM [FILE]     writes every figure of the first town and the river: figure, blink, place, then its picture */
+ * usage: people_check ROM [FILE]     writes every figure of the first town and the river: figure, blink, place, then its picture
+ * of 128 by 128 dots, two bytes each */
 #include <stdio.h>
 #include <string.h>
 
 #include "game/people.h"
 #include "platform/romfile.h"
-#include "numbers.h"
 
 enum { X = 128, Y = 120, NOTHING = 0xFF, KNIFE = 0xAD, RIVER = 6 };
 /* Of all that is added up below, as it was when it matched the approved mockups. */
-static const uint32_t APPROVED = 0x6614EE81;
+static const uint32_t APPROVED = 0x44979EA9;
 
 static Rom rom;
 static int bad;
@@ -27,17 +26,21 @@ static bool same_outline(const Picture *a, const Picture *b) {
     return true;
 }
 
-/* Simon's two palettes, or the first and the one for brown. */
-static bool two_palettes(const Picture *p) {
-    static const uint8_t WITH[2][6] = { { 0x0F, 0x16, 0x20, 0x06, 0x00, 0x10 }, { 0x0F, 0x16, 0x20, 0x07, 0x17, 0x10 } };
-    bool fits[2] = { true, true };
+/* An SNES palette has 15 colors besides the see-through one. No NES color may be left. */
+static bool one_palette(const Picture *p) {
+    enum { MOST = 15 };
+    Dot seen[MOST];
+    int n = 0;
     for (int i = 0; i < VIEW_W * VIEW_H; i++) {
         const Dot dot = p->dot[i / VIEW_W][i % VIEW_W];
         if (dot == NOTHING) continue;
-        for (int w = 0; w < 2; w++)
-            if (!memchr(WITH[w], dot, 6)) fits[w] = false;
+        int at = 0;
+        while (at < n && seen[at] != dot) at++;
+        if (at < n) continue;
+        if (n == MOST || !(dot & SNES_COLOR)) return false;
+        seen[n++] = dot;
     }
-    return fits[0] || fits[1];
+    return true;
 }
 
 int main(int argc, char **argv) {
@@ -55,16 +58,18 @@ int main(int argc, char **argv) {
                 uint8_t colors[32];
                 world_colors(&rom, kind, area, 0, night, colors);
                 for (int figure = 0; figure < 256; figure++)
-                    for (int blink = 0; blink < 4; blink++) {
+                    for (int blink = 0; blink < 12; blink++) {
+                        const bool weapon = people_has_weapon((uint8_t)figure);
+                        if (blink > 3 && (figure != KNIFE || (blink < PEOPLE_GOLD && blink != (PEOPLE_SILVER | 1)))) continue;
                         picture_clear(&after, NOTHING);
                         const bool drawn = people_figure(&after, &rom, tiles, (uint8_t)figure, false, blink, X, Y);
-                        check(drawn == (people_has((uint8_t)figure) && (!blink || (figure == KNIFE && blink == 1))), "wrongly drawn or left out", kind, area, figure, blink);
+                        check(drawn == (people_has((uint8_t)figure) || weapon), "wrongly drawn or left out", kind, area, figure, blink);
                         if (!drawn) continue;
                         painted++;
                         picture_clear(&before, NOTHING);
-                        picture_figure(&before, &rom, tiles, colors, (uint8_t)figure, false, blink, X, Y);
+                        picture_figure(&before, &rom, tiles, colors, (uint8_t)figure, false, blink & 3, X, Y);
                         check(same_outline(&before, &after), "another outline", kind, area, figure, blink);
-                        check(two_palettes(&after), "more than two palettes", kind, area, figure, blink);
+                        check(one_palette(&after), "more than one palette", kind, area, figure, blink);
                         for (int i = 0; i < VIEW_W * VIEW_H; i++) sum = (sum ^ after.dot[i / VIEW_W][i % VIEW_W]) * 16777619u;
                         picture_clear(&turned, NOTHING);
                         people_figure(&turned, &rom, tiles, (uint8_t)figure, true, blink, X, Y);
@@ -75,14 +80,14 @@ int main(int argc, char **argv) {
                         if (file && !night && ((kind == KIND_TOWN && !area) || (kind == KIND_WOODS && area == RIVER))) {
                             const uint8_t head[4] = { (uint8_t)figure, (uint8_t)blink, (uint8_t)kind, (uint8_t)area };
                             fwrite(head, 1, sizeof head, file);
-                            for (int y = Y - 64; y < Y + 64; y++) fwrite(picture_numbers(&after) + y * VIEW_W + X - 64, 1, 128, file);
+                            for (int y = Y - 64; y < Y + 64; y++) fwrite(after.dot[y] + X - 64, sizeof(Dot), 128, file);
                         }
                         /* At every edge it must wrap as the original does. */
                         for (int edge = 0; edge < 4; edge++) {
                             const int x = edge == 0 ? 3 : edge == 1 ? 250 : X, y = edge == 2 ? 4 : edge == 3 ? 236 : Y;
                             picture_clear(&before, NOTHING);
                             picture_clear(&turned, NOTHING);
-                            picture_figure(&before, &rom, tiles, colors, (uint8_t)figure, edge & 1, blink, x, y);
+                            picture_figure(&before, &rom, tiles, colors, (uint8_t)figure, edge & 1, blink & 3, x, y);
                             people_figure(&turned, &rom, tiles, (uint8_t)figure, edge & 1, blink, x, y);
                             check(same_outline(&before, &turned), "another outline at the edge", kind, area, figure, blink);
                         }

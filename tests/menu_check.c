@@ -72,13 +72,19 @@ static void own_all(void) {
     game.hearts = 248, game.experience = 120, game.level = 3, game.day = 5;
 }
 
-/* The pictures behind keep 13 colors at most, all of the darkest row, and the box has its own. */
+/* What an SNES color can still have of each light behind the box: 3 parts of 8. */
+static bool dimmed(Dot dot) {
+    enum { MOST = 31 * 3 / 8 };
+    return (dot >> 10 & 31) <= MOST && (dot >> 5 & 31) <= MOST && (dot & 31) <= MOST;
+}
+
+/* The pictures behind keep 13 of the NES's colors at most, all of the darkest row, and dim ones of the SNES's. The box has its own. */
 static void colors_fit(int number) {
     for (int y = 0; y < VIEW_H; y++)
         for (int x = 0; x < VIEW_W; x++) {
-            const uint8_t c = frame.dot[y][x];
+            const Dot c = frame.dot[y][x];
             const bool inside = x >= 16 && x < 240 && y >= 16 && y < 224;
-            if (inside ? c == BLACK || c == 0x11 || c == 0x15 || c == 0x20 || c == 0x10 || c == 0x00 || c == 0x16 : c < 0x10) continue;
+            if (inside ? c == BLACK || c == 0x11 || c == 0x15 || c == 0x20 || c == 0x10 || c == 0x00 || c == 0x16 : c & SNES_COLOR ? dimmed(c) : c < 0x10) continue;
             check(false, inside ? "a color that the box hasn't" : "a bright color behind it", number << 8 | c);
             return;
         }

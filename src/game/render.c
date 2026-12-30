@@ -67,12 +67,22 @@ void render_life_bar(const Game *g, const Rom *rom, Tiles tiles, const uint8_t c
     }
 }
 
-typedef struct { uint8_t figure, blink; bool right; int x, y; } Shown;
+typedef struct { uint8_t figure, blink; bool right; int x, y; uint8_t weapon; /* Simon's own, or 0 */ } Shown;
 
-/* Enemies in their look; Simon, the people and his weapons with their shading if that is on. */
+enum { WHIPS = 0xFF };
+
+/* Simon, the people and his weapons, if their painting is on. A knife that is nobody's yet is the golden one. */
+static bool draw_people(const Game *g, const Rom *rom, Tiles tiles, Shown s, Picture *out) {
+    enum { KNIFE = 0xAD };
+    if (!change_on(g, CHANGE_PEOPLE) || (!s.weapon && people_has_weapon(s.figure))) return false;
+    const int knife = s.figure != KNIFE || s.weapon == WEAPON_DAGGER ? 0 : s.weapon == WEAPON_SILVER_KNIFE ? PEOPLE_SILVER : PEOPLE_GOLD;
+    return people_figure(out, rom, tiles, s.figure, s.right, s.blink | knife, s.x, s.y);
+}
+
+/* Enemies in their look, all others as painted. */
 static void draw_look(const Game *g, const Rom *rom, Tiles tiles, const uint8_t colors[32], Shown s, Look look, Picture *out) {
     const Place place = { g->kind, g->area, g->section & 0x7F, g->night };
-    if (change_on(g, CHANGE_PEOPLE) && people_figure(out, rom, tiles, s.figure, s.right, s.blink, s.x, s.y)) return;
+    if (draw_people(g, rom, tiles, s, out)) return;
     look_figure(out, rom, tiles, colors, place, look, s.figure, s.right, s.blink, s.x, s.y);
 }
 
@@ -111,15 +121,15 @@ static void draw_actors(const Game *g, const Rom *rom, Tiles tiles, const uint8_
     for (int i = ACTORS - 1; i >= 0; i--) {
         const Actor *a = &g->actors[i];
         const uint8_t hidden = out->open ? a->away & (uint8_t)~(AWAY_X | AWAY_SIDE) : a->away;
-        if (a->type && !hidden) draw_figure(g, rom, tiles, colors, (Shown){ a->figure, a->blink, a->right, actor_x(a) - from, a->y }, (Look)g->enemy_look, out);
+        if (a->type && !hidden) draw_figure(g, rom, tiles, colors, (Shown){ a->figure, a->blink, a->right, actor_x(a) - from, a->y, 0 }, (Look)g->enemy_look, out);
     }
     for (int i = THROWN - 1; i >= 0; i--) {
         const Actor *a = &g->thrown[i];
-        if (a->type && !a->away) draw_figure(g, rom, tiles, colors, (Shown){ a->figure, a->blink, a->right, a->x - from, a->y }, LOOK_ORIGINAL, out);
+        if (a->type && !a->away) draw_figure(g, rom, tiles, colors, (Shown){ a->figure, a->blink, a->right, a->x - from, a->y, a->type }, LOOK_ORIGINAL, out);
     }
     for (int i = 1; i >= 0; i--) {
         const WhipMove *w = &g->whip_move;
-        if (w->out && !w->part[i].aside) draw_figure(g, rom, tiles, colors, (Shown){ w->part[i].figure, w->blink, w->right, w->part[i].x - from, w->part[i].y }, LOOK_ORIGINAL, out);
+        if (w->out && !w->part[i].aside) draw_figure(g, rom, tiles, colors, (Shown){ w->part[i].figure, w->blink, w->right, w->part[i].x - from, w->part[i].y, WHIPS }, LOOK_ORIGINAL, out);
     }
     if (lines) memcpy(out->dot[bog], scene, (size_t)lines * sizeof *scene);
 }
@@ -166,7 +176,7 @@ static void draw_world(const Game *g, const Rom *rom, const View *v, int from, P
     draw_scene(g, rom, v->tiles, v->colors, v->x + from + (g->mode == MODE_SHAKES && g->mode_wait < SHAKES_FOR ? g->clock % 2 * 2 : 0), v->y, out);
     if (box_hides(g, v)) return;
     draw_actors(g, rom, v->tiles, v->colors, from, out);
-    draw_figure(g, rom, v->tiles, v->colors, (Shown){ g->simon.figure, g->simon.blink, g->simon.right, g->simon.x - from, g->simon.y }, LOOK_ORIGINAL, out);
+    draw_figure(g, rom, v->tiles, v->colors, (Shown){ g->simon.figure, g->simon.blink, g->simon.right, g->simon.x - from, g->simon.y, 0 }, LOOK_ORIGINAL, out);
 }
 
 /* What stands at a place in the original's view. */
