@@ -14,7 +14,7 @@ typedef struct {
     uint8_t text, pad;  /* as the menu has them: TEXT_NORMAL, PAD_AUTO */
 } Settings;
 
-#define SETTINGS_USUAL ((Settings){ .crt = true, .signal = SIGNAL_RCA, .wide = true, .art = true, .music = true, .play = true, .enemies = LOOK_DARK, .text = TEXT_NORMAL })
+#define SETTINGS_USUAL ((Settings){ .crt = true, .signal = SIGNAL_RCA, .wide = true, .art = true, .music = true, .play = true, .enemies = LOOK_SNES, .text = TEXT_NORMAL })
 
 /* Another file in place of the usual one. NULL: nothing is read or kept, as in tests. */
 void settings_at(const char *path);

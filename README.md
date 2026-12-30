@@ -35,8 +35,8 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
   Merchants say what a thing does and costs, and don't sell him what he has or a whip worse than his.
   `src/game/changes.def` lists every way in which it differs from the
   original, each with its own switch.
-  `src/game/looks.c` shades the enemies in two more looks, True colors and Darker, worked out from your
-  ROM while the game runs. `src/game/people.c` paints Simon, the people and his weapons in the SNES's colors,
+  `src/game/looks.c` shades the enemies in three more looks, True colors, Darker and SNES colors, worked out
+  from your ROM while the game runs; `src/game/snes.c` paints the last one. `src/game/people.c` paints Simon, the people and his weapons in the SNES's colors,
   up to 15 for each figure, and `src/game/scenery.c` shades the scenes behind them, with round lamplight in the towns at night.
   `src/game/arrange.c` reads the tunes from your ROM and makes the fuller music when the game starts;
   `src/game/tunes.c` says what each tune gets.
@@ -80,11 +80,11 @@ holds the original's code, so don't share it.
 | Title: choose, go on | Backspace (Up and Down too if a game is saved), Enter | Select, Start |
 | Password: choose a sign, type it, take it back | arrows, jump, whip | the same |
 
-F1 switches between the new game's changes and the original's way, F2 goes through the enemies' three
-looks (the game starts with Darker), F10 switches the CRT television on and off, F9 goes through its
+F1 switches between the new game's changes and the original's way, F2 goes through the enemies' four
+looks (the game starts with SNES colors), F10 switches the CRT television on and off, F9 goes through its
 signals, F5 goes back to the title, F11 fills the
 screen and Escape quits. Options: a ROM file, `--original` (starts with all changes off),
-`--fullscreen`, `--look N` (the enemies' look, 0 to 2), `--no-crt` (starts with plain pixels), `--no-wide` (starts in the original's shape),
+`--fullscreen`, `--look N` (the enemies' look, 0 to 3), `--no-crt` (starts with plain pixels), `--no-wide` (starts in the original's shape),
 `--signal RF` (or `RCA`, `SVHS`, `RGB`), `--options FILE` (keeps the options there), `--saves FOLDER` (keeps the saved games there), and for tests `--mute`, `--hidden`, `--steps N` and `--shot FILE.bmp`.
 
 ## The picture

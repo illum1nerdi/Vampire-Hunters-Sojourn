@@ -1,9 +1,11 @@
 #include "looks.h"
 
+#include "snes.h"
+
 #include <math.h>
 #include <string.h>
 
-const char *const look_name[LOOK_COUNT] = { "Original", "True colors", "Darker" };
+const char *const look_name[LOOK_COUNT] = { "Original", "True colors", "Darker", "SNES colors" };
 
 /* The letters of the recipes, by their number in the sprites' 16 colors: black, red and white; dark
  * red and two greys, both shared with Simon and the people; then the enemies' two ramps, from dark
@@ -17,7 +19,6 @@ typedef struct { uint8_t from; const char *to; double lift; } Tone;
 enum { TONES = 6 };
 /* whole: how much the light on the whole figure counts beside that on each part, 0 for a half.
  * ink: what black lines inside it turn into where the light is over ink_from. */
-typedef struct Figure Figure;
 typedef struct { Tone tone[TONES]; double whole; char ink; double ink_from; void (*after)(const Figure *f, uint8_t *out); } Recipe;
 /* after: what is set by hand at the end, for figures that have only their usual palette.
  * A second recipe without tones is the same as the first. */
@@ -279,52 +280,6 @@ bool look_colors(const uint8_t colors[32], Place place, Look look, uint8_t out[1
     return true;
 }
 
-/* A figure while it is painted: the original's colors, 0 where there is nothing, and one more dot of
- * nothing on every side. */
-enum { MOST_W = 64, MOST_H = 96, WIDE = MOST_W + 2, SIZE = WIDE * (MOST_H + 2) };
-struct Figure { int w, h; uint8_t dot[SIZE]; };
-static const int NEXT[8] = { 1, -1, WIDE, -WIDE, 1 + WIDE, 1 - WIDE, WIDE - 1, -1 - WIDE };
-enum { SIDES = 4, AROUND = 8 };
-
-#define EACH_DOT(f, i) for (int y_ = 1; y_ <= (f)->h; y_++) for (int i = y_ * WIDE + 1, end_ = i + (f)->w; i < end_; i++)
-
-static int count(const bool *in, int at, int ways) {
-    int n = 0;
-    for (int i = 0; i < ways; i++) n += in[at + NEXT[i]];
-    return n;
-}
-
-/* The shape puffed up like a cushion and lit from the upper left: 0 is dark, 1 is bright. */
-static void light(const Figure *f, const bool *in, double *out) {
-    static double height[2][SIZE], cushion[SIZE];
-    const int longer = f->w > f->h ? f->w : f->h, times = longer * 3 > 60 ? longer * 3 : 60;
-    memset(height, 0, sizeof height);
-    for (int t = 0; t < times; t++) {
-        const double *from = height[t & 1];
-        double *to = height[~t & 1];
-        EACH_DOT(f, i) if (in[i]) to[i] = (from[i - WIDE] + from[i + WIDE] + from[i - 1] + from[i + 1]) / 4 + .25;
-    }
-    memset(cushion, 0, sizeof cushion);
-    EACH_DOT(f, i) cushion[i] = sqrt(height[times & 1][i] * 2);
-    EACH_DOT(f, i) {
-        const double gx = (cushion[i + 1] - cushion[i - 1]) / 2, gy = (cushion[i + WIDE] - cushion[i - WIDE]) / 2;
-        out[i] = ((gx * .55 + gy * .62) + .56) / sqrt(gx * gx + gy * gy + 1);
-    }
-}
-
-/* Marks the dots that touch this one, also at a corner, and returns how many there are. */
-static int gather(const bool *in, bool *seen, int from, int *list) {
-    int n = 1;
-    list[0] = from;
-    seen[from] = true;
-    for (int i = 0; i < n; i++)
-        for (int j = 0; j < AROUND; j++) {
-            const int at = list[i] + NEXT[j];
-            if (in[at] && !seen[at]) seen[at] = true, list[n++] = at;
-        }
-    return n;
-}
-
 static int code(char letter) { return (int)(strchr(LETTERS, letter) - LETTERS); }
 /* The original's black in each palette; palette 1 has none. */
 static bool is_black(int color) { return color == 1 || color == 11 || color == 15; }
@@ -409,29 +364,15 @@ static void light_dracula(const Figure *f, uint8_t *out) {
     }
 }
 
-/* The steel of Death's sickle in his hands, its red pole, his skull and his eye. His two figures hold
- * it in different places. */
+/* The steel of Death's sickle in his hands, its red pole, his skull and his eye. */
 static void finish_death(const Figure *f, uint8_t *out) {
     enum { DARK = 13, LIGHT = 14 };
-    const bool above = f->dot[WIDE + 1 + 22] == LIGHT; /* the blade is over his head */
     EACH_DOT(f, i) {
-        const int x = i % WIDE - 1, y = i / WIDE - 1;
+        const DeathPart p = death_part(f, i);
         const bool light = f->dot[i] == LIGHT, dark = f->dot[i] == DARK;
-        bool blade, pole, skull, eye;
-        if (above) {
-            blade = (y < 5 && x >= 17 && !(x < 23 && y > 0)) || (y < 6 && x < 10);
-            pole = y > 13 && y < 22 && x < 13 && x + y < 33 && !(x > 9 && y > 17);
-            skull = y > 5 && y < 13 && x > 11 && x < 18;
-            eye = y == 8 && x == 14;
-        } else {
-            blade = y > 16 && y < 32 && x >= 24;
-            pole = y > 14 && y < 18 && x < 3;
-            skull = y > 5 && y < 13 && x > 5 && x < 12;
-            eye = y == 8 && x == 8;
-        }
-        if ((skull || blade) && light) out[i] = (uint8_t)code('Q');
-        if (pole && light) out[i] = (uint8_t)code('P');
-        if (eye || ((blade || pole) && dark)) out[i] = (uint8_t)code('C');
+        if ((p.skull || p.blade) && light) out[i] = (uint8_t)code('Q');
+        if (p.pole && light) out[i] = (uint8_t)code('P');
+        if (p.eye || ((p.blade || p.pole) && dark)) out[i] = (uint8_t)code('C');
     }
 }
 
@@ -444,12 +385,12 @@ static void polish_sickle(const Figure *f, uint8_t *out) {
     memset(red, 0, sizeof red);
     memset(wide, 0, sizeof wide);
     EACH_DOT(f, i) white[i] = f->dot[i] == WHITE, red[i] = f->dot[i] == RED;
-    EACH_DOT(f, i) wide[i] = white[i] && ((white[i - 1] && white[i + 1]) || (white[i - WIDE] && white[i + WIDE]) || count(white, i, AROUND) >= 4);
+    EACH_DOT(f, i) wide[i] = white[i] && ((white[i - 1] && white[i + 1]) || (white[i - WIDE] && white[i + WIDE]) || count_beside(white, i, AROUND) >= 4);
     EACH_DOT(f, i) {
         if (!white[i]) continue;
-        const bool blade = wide[i] || count(wide, i, SIDES);
+        const bool blade = wide[i] || count_beside(wide, i, SIDES);
         if (!blade) out[i] = (uint8_t)code('B');
-        else if (count(red, i, SIDES)) out[i] = (uint8_t)code('P');
+        else if (count_beside(red, i, SIDES)) out[i] = (uint8_t)code('P');
     }
 }
 
@@ -479,11 +420,11 @@ static void paint(const Figure *f, const Recipe *usual, uint8_t *out) {
         dark[i] = is_black(c) || strspn(tone[c].to, "k") == strlen(tone[c].to);
         body[i] = !dark[i];
     }
-    light(f, all, whole);
-    light(f, body, inner);
+    light_shape(f, all, whole);
+    light_shape(f, body, inner);
     for (int c = 1; c < 16; c++) {
         if (!here[c]) continue;
-        light(f, in[c], part);
+        light_shape(f, in[c], part);
         EACH_DOT(f, i) if (in[c][i]) own[i] = part[i];
     }
     EACH_DOT(f, i) lit[i] = share * whole[i] + (1 - share) * (.5 * own[i] + .5 * (body[i] ? inner[i] : own[i]));
@@ -492,21 +433,48 @@ static void paint(const Figure *f, const Recipe *usual, uint8_t *out) {
     if (recipe.after && known) recipe.after(f, out);
     if (!recipe.ink) return;
     EACH_DOT(f, i)
-        if (dark[i] && out[i] == BLACK_CODE && lit[i] > recipe.ink_from && count(all, i, AROUND) == AROUND && count(body, i, SIDES) >= 2) out[i] = (uint8_t)code(recipe.ink);
+        if (dark[i] && out[i] == BLACK_CODE && lit[i] > recipe.ink_from && count_beside(all, i, AROUND) == AROUND && count_beside(body, i, SIDES) >= 2) out[i] = (uint8_t)code(recipe.ink);
 }
 
-/* Painting takes a moment, so the last ones are kept. */
-typedef struct { Tiles tiles; uint8_t figure, blink, look; bool used; uint8_t left, top; uint8_t dot[SIZE]; } Painted;
+static SnesWay snes_way(uint8_t figure) {
+    switch (figure) {
+    case 0x33: case 0x34: return SNES_DRACULA;
+    case 0x44: case 0x45: return SNES_DEATH;
+    case 0xCF: case 0xD0: case 0xD1: case 0xD2: return SNES_SCYTHE;
+    case 0x7A: case 0x7B: case 0x7C: case 0x7D: return SNES_SICKLE; /* what Dracula throws */
+    case 0x9D: case 0x9E: case 0x29: case 0xE9: case 0xEA: case 0xEB: case 0xEC: case 0x78: case 0x79: case 0xD3: case 0xD4: case 0xD5: case 0xD6: return SNES_FIRE;
+    default: return SNES_PLAIN;
+    }
+}
+
+/* What the hand has set, for the SNES's colors. */
+static void find_made(const Figure *f, const Enemy *enemy, SnesWay way, uint8_t *out) {
+    static uint8_t letter[SIZE];
+    paint(f, &enemy->look[0], letter);
+    EACH_DOT(f, i) switch (LETTERS[f->dot[i] ? letter[i] : 0]) {
+    case 'c': out[i] = MADE_DARK; break;
+    case 'R': out[i] = MADE_RED; break;
+    case 'C': out[i] = way == SNES_DRACULA ? MADE_GREY : MADE_RED; break;
+    case 'B': out[i] = MADE_GREY; break;
+    case 'P': out[i] = MADE_LIGHT; break;
+    case 'Q': out[i] = way == SNES_DRACULA ? MADE_LIGHT : MADE_WHITE; break;
+    case 'W': out[i] = MADE_WHITE; break;
+    default: out[i] = MADE_NOTHING;
+    }
+}
+
+/* Painting takes a moment, so the last ones are kept. The dots are letters of the recipes, or the SNES's colors. */
+typedef struct { Tiles tiles; uint8_t figure, blink, look; bool used; uint8_t left, top; uint8_t colors[16]; Dot dot[SIZE]; } Painted;
 enum { KEPT = 96 };
 
 /* NULL if it is too large. */
-static const Painted *painted(Tiles tiles, const Enemy *enemy, uint8_t figure, uint8_t blink, Look look, const FigurePart *part, int parts) {
+static const Painted *painted(Tiles tiles, const uint8_t colors[32], const Enemy *enemy, uint8_t figure, uint8_t blink, Look look, const FigurePart *part, int parts) {
     static Painted kept[KEPT];
     static int next;
     static Figure f;
     for (int i = 0; i < KEPT; i++) {
         const Painted *k = &kept[i];
-        if (k->used && k->figure == figure && k->blink == blink && k->look == look && k->tiles.scene == tiles.scene && k->tiles.sprites == tiles.sprites) return k;
+        if (k->used && k->figure == figure && k->blink == blink && k->look == look && k->tiles.scene == tiles.scene && k->tiles.sprites == tiles.sprites && (look != LOOK_SNES || !memcmp(k->colors, colors + 16, sizeof k->colors))) return k;
     }
     int left = 127, top = 127, right = -128, bottom = -128;
     for (int i = 0; i < parts; i++) {
@@ -525,20 +493,29 @@ static const Painted *painted(Tiles tiles, const Enemy *enemy, uint8_t figure, u
     Painted *k = &kept[next];
     next = (next + 1) % KEPT;
     *k = (Painted){ .tiles = tiles, .figure = figure, .blink = blink, .look = (uint8_t)look, .used = true, .left = (uint8_t)left, .top = (uint8_t)top };
+    static uint8_t set[SIZE];
+    if (look == LOOK_SNES) {
+        memcpy(k->colors, colors + 16, sizeof k->colors);
+        const SnesWay way = snes_way(figure);
+        if (way == SNES_DRACULA || way == SNES_SCYTHE) find_made(&f, enemy, way, set);
+        snes_paint(&f, way, k->colors, set, k->dot);
+        return k;
+    }
     const Recipe *own = &enemy->look[look - LOOK_TRUE];
-    paint(&f, own->tone[0].to ? own : &enemy->look[0], k->dot);
+    paint(&f, own->tone[0].to ? own : &enemy->look[0], set);
+    EACH_DOT(&f, i) k->dot[i] = set[i];
     return k;
 }
 
 void look_figure(Picture *out, const Rom *rom, Tiles tiles, const uint8_t colors[32], Place place, Look look, uint8_t figure, bool right, int blink, int x, int y) {
     FigurePart part[FIGURE_MOST];
     uint8_t mine[16];
-    const Enemy *enemy = look == LOOK_TRUE || look == LOOK_DARK ? find(figure) : NULL;
+    const Enemy *enemy = look > LOOK_ORIGINAL && look < LOOK_COUNT ? find(figure) : NULL;
     const Painted *k = NULL;
     int parts = 0;
-    if (enemy && look_colors(colors, place, look, mine)) {
+    if (enemy && (look == LOOK_SNES || look_colors(colors, place, look, mine))) {
         parts = figure_parts(rom, figure, blink, part);
-        k = painted(tiles, enemy, figure, blink & 3, look, part, parts);
+        k = painted(tiles, colors, enemy, figure, blink & 3, look, part, parts);
     }
     if (!k) {
         picture_figure(out, rom, tiles, colors, figure, right, blink, x, y);
@@ -546,7 +523,7 @@ void look_figure(Picture *out, const Rom *rom, Tiles tiles, const uint8_t colors
     }
     /* Where palette 2 is the people's, the first ramp is in 3 and the greys everyone shares stand in
      * for the second. */
-    if (has_people(place)) {
+    if (look != LOOK_SNES && has_people(place)) {
         static const uint8_t GREYS[3] = { 0x00, 0x10, 0x10 };
         memcpy(mine + RAMP, mine + RAMP_2, 3);
         memcpy(mine + RAMP_2, GREYS, 3);
@@ -554,11 +531,11 @@ void look_figure(Picture *out, const Rom *rom, Tiles tiles, const uint8_t colors
     /* Sprite by sprite, because each one wraps around at the picture's edge by itself. */
     for (int i = parts - 1; i >= 0; i--) {
         const FigurePart at = figure_part_at(out, part[i], right, x, y);
-        const uint8_t *from = k->dot + ((uint8_t)(part[i].y - k->top) + 1) * WIDE + (uint8_t)(part[i].x - k->left) + 1;
+        const Dot *from = k->dot + ((uint8_t)(part[i].y - k->top) + 1) * WIDE + (uint8_t)(part[i].x - k->left) + 1;
         for (int row = 0; row < 16 && at.y + 1 + row < VIEW_H; row++)
             for (int col = 0; col < 8 && at.x + col < VIEW_W; col++) {
                 const int in = right ? 7 - col : col;
-                if (at.x + col >= 0 && picture_sprite_dot(tiles, part[i], in, row)) out->dot[at.y + 1 + row][at.x + col] = mine[from[row * WIDE + in]];
+                if (at.x + col >= 0 && picture_sprite_dot(tiles, part[i], in, row)) out->dot[at.y + 1 + row][at.x + col] = look == LOOK_SNES ? from[row * WIDE + in] : mine[from[row * WIDE + in]];
             }
     }
 }

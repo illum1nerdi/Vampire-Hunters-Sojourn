@@ -1,17 +1,16 @@
 /* Checks the enemies' looks: outlines stay, only the look's own colors show, every place's colors have shades,
  * the original look is the original's, and the painting is the approved one, by a checksum of all of it.
  *
- * usage: looks_check ROM [FILE]     writes every painted figure: figure, blink, look, set of tiles, place, then its picture */
+ * usage: looks_check ROM [FILE]     writes every painted figure: figure, blink, look, place, palettes, then its picture, 16 bits a dot */
 #include <stdio.h>
 #include <string.h>
 
 #include "game/looks.h"
 #include "platform/romfile.h"
-#include "numbers.h"
 
-enum { X = 128, Y = 120 };
+enum { X = 128, Y = 120, NUMBERS = VIEW_W * VIEW_H };
 /* Of all that is added up below, as it was when it matched the approved mockups. */
-static const uint32_t APPROVED = 0x9EF2C935;
+static const uint32_t APPROVED = 0x9EF2C935, APPROVED_SNES = 0x1706119D;
 
 static Rom rom;
 static int bad;
@@ -20,9 +19,29 @@ static void check(bool good, const char *what, Place at, int figure, int look) {
     if (!good && bad++ < 10) printf("BAD: %s (kind %d, area %d, section %d, figure %02X, look %d)\n", what, at.kind, at.area, at.section, figure, look);
 }
 
-static uint32_t sum = 2166136261u;
-static void add(const void *data, size_t size) {
-    for (const uint8_t *p = data; size--; p++) sum = (sum ^ *p) * 16777619u;
+static uint32_t sum = 2166136261u, snes_sum = 2166136261u;
+static void add(const Picture *p, int look) {
+    uint32_t *to = look == LOOK_SNES ? &snes_sum : &sum;
+    for (int i = 0; i < NUMBERS; i++) *to = (*to ^ p->dot[i / VIEW_W][i % VIEW_W]) * 16777619u;
+}
+
+/* The SNES's sprites have 15 colors for each palette, and here as many palettes as the original gives the figure. */
+static bool fits_snes(const Picture *p, uint8_t figure, int blink) {
+    static Dot seen[NUMBERS];
+    FigurePart part[FIGURE_MOST];
+    bool palette[4] = { false };
+    int most = 0, n = 0;
+    for (int i = figure_parts(&rom, figure, blink, part) - 1; i >= 0; i--) palette[part[i].flags & 3] = true;
+    for (int i = 0; i < 4; i++) most += palette[i] * 15;
+    for (int i = 0; i < NUMBERS; i++) {
+        const Dot dot = p->dot[i / VIEW_W][i % VIEW_W];
+        int j = 0;
+        while (j < n && seen[j] != dot) j++;
+        if (dot == 0xFF || j < n) continue;
+        if (!(dot & SNES_COLOR)) return false;
+        seen[n++] = dot;
+    }
+    return n <= most;
 }
 
 int main(int argc, char **argv) {
@@ -60,8 +79,8 @@ int main(int argc, char **argv) {
                             look_figure(&after, &rom, tiles, colors, at, LOOK_ORIGINAL, (uint8_t)figure, false, blink, X, Y);
                             check(!memcmp(&before, &after, sizeof before), "the original look isn't the original's", at, figure, 0);
                             for (int look = LOOK_TRUE; look < LOOK_COUNT; look++, painted++) {
-                                uint8_t own[16];
-                                check(look_colors(colors, at, look, own), "a color without shades", at, figure, look);
+                                uint8_t own[16] = { 0 };
+                                check(look == LOOK_SNES || look_colors(colors, at, look, own), "a color without shades", at, figure, look);
                                 picture_clear(&after, 0xFF);
                                 picture_clear(&turned, 0xFF);
                                 look_figure(&after, &rom, tiles, colors, at, look, (uint8_t)figure, false, blink, X, Y);
@@ -72,19 +91,19 @@ int main(int argc, char **argv) {
                                         const Dot dot = after.dot[y][x];
                                         outline &= (dot == 0xFF) == (before.dot[y][x] == 0xFF);
                                         mirror &= dot == turned.dot[y][VIEW_W - 1 - x];
-                                        bool in = dot == 0xFF;
+                                        bool in = dot == 0xFF || look == LOOK_SNES;
                                         for (int i = 1; i < 16; i++) in |= i % 4 && own[i] == dot;
                                         allowed &= in;
                                     }
                                 check(outline, "another outline", at, figure, look);
                                 check(mirror, "not the same when it turns", at, figure, look);
-                                check(allowed, "a color that the look doesn't have", at, figure, look);
-                                add(picture_numbers(&after), NUMBERS);
+                                check(allowed && (look != LOOK_SNES || fits_snes(&after, (uint8_t)figure, blink)), "a color that the look doesn't have", at, figure, look);
+                                add(&after, look);
                                 if (file) {
                                     const uint8_t head[8] = { (uint8_t)figure, (uint8_t)blink, (uint8_t)look, at.kind, at.area, at.section, at.night, 0 };
                                     fwrite(head, 1, sizeof head, file);
                                     fwrite(colors + 16, 1, 16, file);
-                                    for (int y = Y - 64; y < Y + 64; y++) fwrite(picture_numbers(&after) + y * VIEW_W + X - 64, 1, 128, file);
+                                    for (int y = Y - 64; y < Y + 64; y++) fwrite(after.dot[y] + X - 64, sizeof(Dot), 128, file);
                                 }
                                 /* At every edge it must wrap as the original does. */
                                 for (int edge = 0; edge < 4 && !blink; edge++) {
@@ -104,6 +123,7 @@ int main(int argc, char **argv) {
         }
     if (file) fclose(file);
     if (sum != APPROVED) printf("BAD: the painting is not the approved one: %08X\n", (unsigned)sum), bad++;
-    printf("%d figures painted in %d sets of colors, checksum %08X, %d bad\n", painted, palettes, (unsigned)sum, bad);
+    if (snes_sum != APPROVED_SNES) printf("BAD: the painting in the SNES's colors is not the approved one: %08X\n", (unsigned)snes_sum), bad++;
+    printf("%d figures painted in %d sets of colors, checksums %08X and %08X, %d bad\n", painted, palettes, (unsigned)sum, (unsigned)snes_sum, bad);
     return bad > 0;
 }

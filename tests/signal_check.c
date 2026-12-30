@@ -73,7 +73,7 @@ int main(int argc, char **argv) {
     settings_at(argv[1]);
     SDL_RemovePath(argv[1]);
     Settings s = settings_load();
-    check(s.crt && s.signal == SIGNAL_RCA && s.enemies == LOOK_DARK, "without a file: the CRT with RCA, and the darker enemies");
+    check(s.crt && s.signal == SIGNAL_RCA && s.enemies == LOOK_SNES, "without a file: the CRT with RCA, and enemies in the SNES's colors");
     bool all = true;
     for (int i = 0; i < SIGNAL_COUNT * 2; i++) all = keeps((Settings){ .crt = i & 1, .signal = (SignalQuality)(i / 2) }) && all;
     for (int i = 0; i < 24; i++)
@@ -82,7 +82,7 @@ int main(int argc, char **argv) {
     static const char nonsense[] = "crt\n=\nsignal=blue\ncrt=perhaps\ntext=\nenemies=blue\n\nother=1";
     SDL_SaveFile(argv[1], nonsense, sizeof nonsense - 1);
     s = settings_load();
-    check(s.crt && s.signal == SIGNAL_RCA && s.text == TEXT_NORMAL && s.wide && s.enemies == LOOK_DARK && s.art, "nonsense is passed over");
+    check(s.crt && s.signal == SIGNAL_RCA && s.text == TEXT_NORMAL && s.wide && s.enemies == LOOK_SNES && s.art, "nonsense is passed over");
     SDL_RemovePath(argv[1]);
     settings_at(NULL);
     s = (Settings){ .crt = false, .signal = SIGNAL_RF };

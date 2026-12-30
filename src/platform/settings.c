@@ -19,7 +19,7 @@ static char *file_path(void) {
 }
 
 static const char *const SWITCH[] = { "off", "on", NULL }, *const TEXTS[] = { "fast", "normal", "slow", NULL }, *const PADS[] = { "auto", "xbox", "playstation", "switch", NULL };
-static const char *const LOOKS[] = { "original", "true", "darker", NULL }, *const SCREENS[] = { "window", "fullscreen", NULL };
+static const char *const LOOKS[] = { "original", "true", "darker", "snes", NULL }, *const SCREENS[] = { "window", "fullscreen", NULL };
 _Static_assert(SDL_arraysize(LOOKS) == LOOK_COUNT + 1 && SDL_arraysize(TEXTS) == TEXT_SPEEDS + 1 && SDL_arraysize(PADS) == PAD_COUNT + 1, "a word for each");
 
 /* The value's place among the words, or what it was. */
