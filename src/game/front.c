@@ -5,6 +5,7 @@
 #include "game.h"
 #include "letters.h"
 #include "tale.h"
+#include "title.h"
 
 /* The numbers of the texts in the ROM. Those of colors are texts there, too. */
 enum {
@@ -365,11 +366,25 @@ static void draw_cursor(const Game *g, const Rom *rom, uint8_t figure, int x, in
 
 /* The title's choices when there are three, a line and a half apart. */
 enum { WORDS_Y = 0x7C, WORDS_APART = 15 };
-static void draw_words(const Front *f, const Rom *rom, Picture *out) {
-    enum { LEFT = 0x60, WHITE = 0x20 };
+static void draw_words(const Front *f, const Rom *rom, bool painted, Picture *out) {
+    enum { LEFT = 0x60, WHITE = 0x20, TOP = 1 };
+    static Picture alone;
     static const char *const WORDS[] = { "GAME START", "PASSWORD", "SAVED GAME" };
-    const Sheet s = { rom, screen_tiles(&f->screen, rom), 0, 0, out, NULL };
+    const Sheet s = { rom, screen_tiles(&f->screen, rom), 0, 0, painted ? &alone : out, NULL };
+    if (painted) picture_clear(&alone, TITLE_NOTHING);
     for (int i = 0; i < 3; i++) put_text(&s, WORDS[i], LEFT, WORDS_Y + i * WORDS_APART, WHITE);
+    for (int i = 0; i < 3 && painted; i++) title_draw_words(&alone, WORDS_Y + i * WORDS_APART + TOP, out);
+}
+
+/* The title and the start menu in the SNES's colors; not while a picture is only half there. */
+static bool draw_painted(const Game *g, const Rom *rom, Picture *out) {
+    enum { MENU_THERE = 3 };
+    const Front *f = &g->front;
+    if (!change_on(g, CHANGE_TITLE)) return false;
+    if (f->part == FRONT_TITLE) title_draw(&f->screen, rom, f->x, out);
+    else if (f->part == FRONT_STARTS || (f->part == FRONT_MENU && f->at >= MENU_THERE)) title_draw_menu(&f->screen, rom, out);
+    else return false;
+    return true;
 }
 
 void front_draw(const Game *g, const Rom *rom, Picture *out) {
@@ -382,15 +397,19 @@ void front_draw(const Game *g, const Rom *rom, Picture *out) {
         menu_load_draw(g, rom, out);
         return;
     }
-    screen_draw(&f->screen, rom, f->x, out);
+    const bool painted = draw_painted(g, rom, out);
+    if (!painted) screen_draw(&f->screen, rom, f->x, out);
     if (f->part == FRONT_ENTER) {
         static const uint8_t place_x[ROW] = { 0x60, 0x68, 0x70, 0x78, 0x88, 0x90, 0x98, 0xA0 };
         if (f->points) draw_cursor(g, rom, f->points, 0x30 + f->col * 16, 0x97 + f->row * 16, out);
         if (f->under) draw_cursor(g, rom, f->under, place_x[f->place % ROW], 0x67 + f->place / ROW * 16, out);
     } else if (f->points) {
         const bool over = f->part == FRONT_OVER;
-        if (f->offers) draw_words(f, rom, out);
-        draw_cursor(g, rom, f->points, over ? 0x60 : 0x58, over ? (f->beside ? 0xA0 : 0x88) : f->offers ? WORDS_Y + f->beside * WORDS_APART : (f->beside ? 0x98 : 0x80), out);
+        static Picture alone;
+        if (f->offers) draw_words(f, rom, painted, out);
+        if (painted) picture_clear(&alone, TITLE_NOTHING);
+        draw_cursor(g, rom, f->points, over ? 0x60 : 0x58, over ? (f->beside ? 0xA0 : 0x88) : f->offers ? WORDS_Y + f->beside * WORDS_APART : (f->beside ? 0x98 : 0x80), painted ? &alone : out);
+        if (painted) title_draw_cursor(&alone, out);
     }
 }
 

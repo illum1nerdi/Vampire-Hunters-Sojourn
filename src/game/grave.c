@@ -77,14 +77,12 @@ static int goes_at(int x, int y) {
     return 1 + ((int)chance(x, y) + down) * STEPS / (256 + HIGH);
 }
 
-void grave_ash(Picture *out, const Picture *simon, int stage) {
+void grave_ash_of(Picture *out, const Picture *simon, const Picture *shown, Dot young, Dot old, int stage) {
     enum { DRIFTS = 4, ONE_IN = 12 };
     const int step = stage < ASH_FALLS ? 0 : stage - ASH_GRAY;
     for (int y = 0; y < VIEW_H; y++)
-        for (int x = 0; x < VIEW_W; x++) {
-            const Dot color = simon->dot[y][x];
-            if (color != GRAVE_NOTHING && step < goes_at(x, y)) out->dot[y][x] = paler(color, stage);
-        }
+        for (int x = 0; x < VIEW_W; x++)
+            if (simon->dot[y][x] != GRAVE_NOTHING && step < goes_at(x, y)) out->dot[y][x] = shown->dot[y][x];
     /* A few dots drift up before they are gone. */
     for (int y = 0; y < VIEW_H && step; y++)
         for (int x = 0; x < VIEW_W; x++) {
@@ -92,8 +90,15 @@ void grave_ash(Picture *out, const Picture *simon, int stage) {
             const unsigned way = chance(y, x);
             if (simon->dot[y][x] == GRAVE_NOTHING || simon->dot[y][x] == BLACK || age < 0 || age >= DRIFTS || way % ONE_IN) continue;
             const int to_x = x + (age + 1) * (way & 16 ? 2 : 1), to_y = y - (age + 1) * (3 + (int)(way >> 5) % 3);
-            if (to_x < VIEW_W && to_y >= 0) out->dot[to_y][to_x] = age < DRIFTS / 2 ? STONE : SHADE;
+            if (to_x < VIEW_W && to_y >= 0) out->dot[to_y][to_x] = age < DRIFTS / 2 ? young : old;
         }
+}
+
+void grave_ash(Picture *out, const Picture *simon, int stage) {
+    static Picture shown;
+    for (int y = 0; y < VIEW_H; y++)
+        for (int x = 0; x < VIEW_W; x++) shown.dot[y][x] = paler(simon->dot[y][x], stage);
+    grave_ash_of(out, simon, &shown, STONE, SHADE, stage);
 }
 
 void grave_hand(Picture *out, const Picture *hand) {

@@ -37,11 +37,11 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
   original, each with its own switch.
   `src/game/looks.c` shades the enemies in three more looks, True colors, Darker and SNES colors, worked out
   from your ROM while the game runs; `src/game/snes.c` paints the last one. `src/game/people.c` paints Simon, the people and his weapons in the SNES's colors, `src/game/items.c` what lies around and the small pictures in the menus and shops,
-  up to 15 for each figure, `src/game/hud.c` draws the HUD and the sky window in them too, and `src/game/scenery.c` shades the scenes behind them, with round lamplight in the towns at night.
+  up to 15 for each figure, `src/game/hud.c` draws the HUD and the sky window in them too, and `src/game/scenery.c` shades the scenes behind them, with round lamplight in the towns at night. `src/game/title.c` paints the title and the start menu in the SNES's colors, and `src/game/meadow.c` the grave at the lake in the new endings, both with the help of `src/game/easel.c`.
   `src/game/arrange.c` reads the tunes from your ROM and makes the fuller music when the game starts;
   `src/game/tunes.c` says what each tune gets.
 - `tools/art/road.py`: draws the picture above, which also stands behind the first start's box (`src/game/road.c`).
-- `tests/`: checks that play the new game beside the original, and checks of the first start, the 16:9 picture, the HUD, the talk and shop box, the menus and saved games, the journal's clues, the enemies' looks, the CRT's signal, Simon's and the people's painting, the painted scenes, the sound, and the fuller music.
+- `tests/`: checks that play the new game beside the original, and checks of the first start, the 16:9 picture, the HUD, the talk and shop box, the menus and saved games, the journal's clues, the enemies' looks, the CRT's signal, Simon's and the people's painting, the painted scenes, the painted title and endings, the sound, and the fuller music.
 
 ## Building
 
@@ -193,6 +193,7 @@ an outline changes, a color isn't the look's, or the result isn't the approved o
 build/looks_check.exe "game-data/your ROM.zip"
 build/people_check.exe "game-data/your ROM.zip"
 build/scenery_check.exe "game-data/your ROM.zip"
+build/title_check.exe "game-data/your ROM.zip"
 ```
 
 The new box for people and merchants has one too. It reads every text to its end, makes every trade with the

@@ -10,6 +10,7 @@ CHANGE(SKY, "sky", GRAPHICS, "A window at the top right shows the sun or the moo
 CHANGE(SCENERY, "scenery", GRAPHICS, "Towns, roads, mansions and the castle are lit from above, with round lamplight in the towns at night, stars, calm water and faint walls in the dark. The original colors each part evenly.")
 CHANGE(PEOPLE, "people", GRAPHICS, "Simon, the people and his weapons are painted in the SNES's colors. The original has three to a palette.")
 CHANGE(ITEMS, "items", GRAPHICS, "Hearts, books, the orb, blocks and other things are painted in the SNES's colors, and so are the small pictures of what he has in the menus and the shops. The original has three to a palette.")
+CHANGE(TITLE, "title", GRAPHICS, "The title, the start menu and the new endings are painted in the SNES's colors, with a glossy strip of film, shaded letters and a meadow of real blades. The original has three to a palette, and patterns of dots.")
 CHANGE(MUSIC, "music", MUSIC, "The original's tunes with more parts around them, as a late cartridge with the MMC5 chip could play them. The original has two squares, a triangle and simple drums.")
 CHANGE(CRT, "crt", ITSELF, "The picture of a CRT television (F10).")
 CHANGE(WIDE, "wide", ITSELF, "On a 16:9 screen more of the world shows at both sides, and enemies come in at the new edges. His weapons fly no farther.")

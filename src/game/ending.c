@@ -4,6 +4,7 @@
 
 #include "game.h"
 #include "grave.h"
+#include "meadow.h"
 #include "tale.h"
 
 enum { BANK = 4 };
@@ -264,13 +265,18 @@ static void draw_figures(const Front *f, const Rom *rom, int from, int to, Pictu
 void ending_draw(const Game *g, const Rom *rom, Picture *out) {
     static Picture alone;
     const Front *f = &g->front;
-    screen_draw(&f->screen, rom, 0, out);
     if (!f->ending.anew) {
+        screen_draw(&f->screen, rom, 0, out);
         draw_figures(f, rom, 0, ENDING_FIGURES - 1, out);
         return;
     }
     picture_clear(&alone, GRAVE_NOTHING);
     draw_figures(f, rom, 0, ENDING_FIGURES - 1, &alone);
+    if (change_on(g, CHANGE_TITLE)) {
+        meadow_draw(&f->screen, rom, f->ending.which, &alone, f->ending.ash, out);
+        return;
+    }
+    screen_draw(&f->screen, rom, 0, out);
     if (f->ending.which) {
         if (f->ending.which == 1) grave_earth(out);
         grave_ash(out, &alone, f->ending.ash);
