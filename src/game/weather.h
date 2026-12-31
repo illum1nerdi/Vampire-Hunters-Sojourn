@@ -1,4 +1,4 @@
-/* What moves in the painted scenes: water, grass and ivy in the wind, clouds, fog, candles, drips, bubbles, falling
+/* What moves in the painted scenes: water, grass and ivy in the wind, clouds, fog, candles, waterfalls, drips, bubbles, falling
  * leaves and dust. All of it follows from the room and the time alone, so any part of the picture can be drawn by itself. */
 #pragma once
 #include "scenery.h"

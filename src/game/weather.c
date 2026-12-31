@@ -3,21 +3,22 @@
 #include <math.h>
 #include <string.h>
 
-enum { TILE = 8, SCREEN_H = 224, DRIPS_MOST = 64, BUBBLES_MOST = 64, SHAFTS_MOST = 16, COLS_MOST = 4 * SCREEN_COLS, LAMP_FAR = 76 };
+enum { TILE = 8, SCREEN_H = 224, DRIPS_MOST = 64, BUBBLES_MOST = 64, SHAFTS_MOST = 16, FALLS_MOST = 16, FALL_W = 16, COLS_MOST = 4 * SCREEN_COLS, LAMP_FAR = 76 };
 
 typedef struct { float r, g, b; } Paint; /* 0 to 255 each */
 
 /* What moves in the room, found once for each painting. */
 static struct {
     unsigned number;
-    bool grass, ivy, clouds, fog, leaves, falls;
+    bool grass, ivy, clouds, fog, leaves;
     Paint leaf[2];               /* the light and the middle shade of the trees' leaves */
     int horizon;                 /* the first line of the mountains */
     int ground[COLS_MOST];       /* the first line of blocks or water under the open air */
-    int drips, bubbles, shafts;
+    int drips, bubbles, shafts, falls;
     struct { int x, from, to; bool wet; } drip[DRIPS_MOST];
     struct { int from, to, y; } bubble[BUBBLES_MOST];
     struct { int x, top; } shaft[SHAFTS_MOST];
+    struct { int x, top, foot; } fall[FALLS_MOST];
 } plan;
 
 /* The part of the room that is being drawn. */
@@ -137,6 +138,20 @@ static void plan_dust(const Scenery *s) {
     }
 }
 
+/* Falling water, two tiles wide, from its first line to the water under it. */
+static bool falls_at(const Scenery *s, int row, int col) {
+    const int at = row * s->cols + col;
+    return row < s->rows && s->slot[at] == 2 && s->tile[at] >= 0xB8 && s->tile[at] <= 0xBB;
+}
+static void plan_falls(const Scenery *s) {
+    for (int col = 0; col + 1 < s->cols; col += 2)
+        for (int row = 0; row < s->rows; row++) {
+            const int top = row;
+            while (falls_at(s, row, col)) row++;
+            if (row > top && plan.falls < FALLS_MOST) plan.fall[plan.falls].x = col * TILE, plan.fall[plan.falls].top = top * TILE, plan.fall[plan.falls++].foot = row * TILE;
+        }
+}
+
 /* Leaves fall in the colors that the trees above them are painted in. */
 static void plan_leaves(const Scenery *s) {
     enum { TREETOPS = 6 /* rows */, LIGHTS = 256 };
@@ -192,7 +207,7 @@ static void make_plan(const Scenery *s) {
     plan.fog = sky && s->kind != KIND_WOODS && !lake;
     plan.grass = open && !in_caves(s) && !in_ruins(s);
     plan.leaves = s->kind == KIND_WOODS && !sky && !in_caves(s);
-    plan.falls = in_ruins(s);
+    if (in_ruins(s)) plan_falls(s);
     plan.ivy = s->kind == KIND_CASTLE && !s->section;
     if (in_caves(s) || in_ruins(s) || under_hanging_moss(s)) plan_drips(s);
     if (plan.ivy) plan_dust(s);
@@ -230,20 +245,6 @@ static void draw_scene(const Scenery *s, bool moves) {
             if (by && room_x >= 0 && room_x < s->w) now.out->dot[y][x] = from[room_y * s->w + room_x];
         }
     }
-    if (!moves || !plan.falls) return;
-    /* Falling water: its tiles repeat after 16 lines. */
-    const int down = (int)floor(now.t * 1.5) % 16;
-    for (int col = now.left / TILE; col <= (now.left + VIEW_W) / TILE && col < s->cols; col++)
-        for (int row = 0, top = -1; row < s->rows; row++) {
-            const int at = row * s->cols + col;
-            if (s->slot[at] != 2 || s->tile[at] < 0xB8 || s->tile[at] > 0xBB) { top = -1; continue; }
-            if (top < 0) top = row * TILE;
-            for (int i = 0; i < TILE * TILE; i++) {
-                const int x = col * TILE + i % TILE, y = row * TILE + i / TILE, up = y - down < top ? y - down + 16 : y - down;
-                Dot *dot = dot_at(x, y);
-                if (dot) *dot = from[up * s->w + x];
-            }
-        }
 }
 
 /* ---- What lies over it ---- */
@@ -363,6 +364,48 @@ static void draw_drip(int n) {
     }
 }
 
+/* A smooth line of chance. */
+static float along(int n, double y) {
+    const int j = (int)floor(y);
+    const float u = ease((float)(y - j));
+    return chance(n, j) * (1 - u) + chance(n, j + 1) * u;
+}
+
+/* Long strands of falling water, thin ones over broad ones and faster, then the foam, the short waves and the drops where it lands. */
+static void draw_fall(int n) {
+    static const Paint SHADE[7] = { { 8, 33, 107 }, { 24, 57, 173 }, { 57, 90, 222 }, { 107, 132, 239 }, { 173, 189, 247 }, { 222, 231, 255 }, { 255, 255, 255 } };
+    enum { WIDER = 24 /* how far the drops fly */ };
+    const int left = plan.fall[n].x, top = plan.fall[n].top, foot = plan.fall[n].foot, seed = left / FALL_W;
+    const float middle = (float)left + 7.5f;
+    const double flow = now.t * 3.2;
+    if (left + FALL_W + WIDER < now.left || left - WIDER >= now.left + VIEW_W) return;
+    for (int y = top > now.top ? top : now.top; y < foot && y < now.top + VIEW_H; y++)
+        for (int x = 0; x < FALL_W; x++) {
+            const float broad = along(seed * 97 + x / 2 + 500, (y - flow) / 13), thin = along(seed * 131 + x, (y - flow * 1.3) / 8);
+            if ((x == 0 || x == FALL_W - 1) && thin < .5f) continue;
+            float light = .5f * broad + .5f * thin + .10f - (float)x * .014f;
+            if (foot - y < 7) light += (float)(7 - foot + y) * .05f;
+            if (y - top < 2) light += .18f;
+            const int shade = (int)floorf((light - .14f) * 8.6f);
+            lay(left + x, y, SHADE[shade < 0 ? 0 : shade > 6 ? 6 : shade], 1);
+        }
+    for (int x = -6; x < FALL_W + 6; x++)
+        for (int y = 0; y < 4; y++) {
+            const float foam = along(seed * 53 + (x + 6) / 2 + 900, now.t * .42 + y * 1.7) * (1 - fabsf((float)x - 7.5f) / 14) * 1.5f - (float)y * .17f;
+            if (foam > .38f) lay(left + x, foot + y, foam > .62f ? SHADE[6] : (Paint){ 190, 206, 250 }, .9f);
+        }
+    for (int k = 0; k < 4; k++) {
+        const float u = (float)fmod(now.t + k * 11 + seed * 5, 22), way = k % 2 ? 1 : -1;
+        for (int i = 0; i < 4; i++) lay(nearest(middle + way * (10 + u * .7f + (float)i)), foot + 3 + k / 2 * 2, (Paint){ 200, 214, 252 }, .75f * (1 - u / 22));
+    }
+    for (int k = 0; k < 8; k++) {
+        int turn;
+        const float u = since(seed * 17 + k, 11, 8, 1, &turn), way = chance(k * 7 + seed, turn) * 2 - 1;
+        const float y = (float)(foot - 1) - u * (.9f + chance(k * 11 + seed, turn) * .6f) + .085f * u * u;
+        if (y < (float)foot) lay(nearest(middle + way * (6 + u * .62f)), nearest(y), k % 3 ? SHADE[5] : SHADE[6], .95f);
+    }
+}
+
 /* The swamp is purple by day and blue at night, and so are its bubbles. */
 static void slime(int x, int y, float r, float g, float b, float part) {
     lay(x, y, now.s->night ? (Paint){ r * .42f, g * .95f, b } : (Paint){ r, g, b }, part);
@@ -432,6 +475,7 @@ void weather_draw(const Scenery *s, uint32_t steps, bool moves, int left, int to
     const int reach = s->area < 7 ? LAMP_FAR : 48;
     for (int n = 0; n < s->lamps; n++)
         if (in_picture(s->lamp[n].x, s->lamp[n].y, reach)) draw_candle(n, s->lamp[n].x, s->lamp[n].y, reach);
+    for (int n = 0; n < plan.falls; n++) draw_fall(n);
     for (int n = 0; n < plan.drips; n++) draw_drip(n);
     for (int n = 0; n < plan.bubbles; n++) draw_bubble(n);
     for (int n = 0; plan.leaves && n < s->w / DOTS_FOR_LEAF; n++) draw_leaf(s, n);
