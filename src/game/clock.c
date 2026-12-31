@@ -99,9 +99,13 @@ uint8_t clock_darker(const Game *g, uint8_t color) {
     return darker < color ? darker : color;
 }
 
-Dot clock_darker_dot(const Game *g, Dot dot) {
+int clock_light(const Game *g) {
     static const uint8_t LEFT[BRIGHTEST + 1] = { 3, 5, 7, 8 };
-    return dot & SNES_COLOR ? dot_dim(dot, LEFT[g->fade > BRIGHTEST ? BRIGHTEST : g->fade]) : clock_darker(g, (uint8_t)dot);
+    return LEFT[g->fade > BRIGHTEST ? BRIGHTEST : g->fade];
+}
+
+Dot clock_darker_dot(const Game *g, Dot dot) {
+    return dot & SNES_COLOR ? dot_dim(dot, clock_light(g)) : clock_darker(g, (uint8_t)dot);
 }
 
 void clock_fade(const Game *g, uint8_t colors[32]) {

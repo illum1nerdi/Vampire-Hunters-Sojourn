@@ -12,6 +12,8 @@ bool clock_step(struct Game *game);
 void clock_change_step(struct Game *game, const Rom *rom);
 
 uint8_t clock_darker(const struct Game *game, uint8_t color);
+/* How many of 8 parts of their light the SNES's colors have left while they fade. */
+int clock_light(const struct Game *game);
 /* The same for a dot of a finished picture. */
 Dot clock_darker_dot(const struct Game *game, Dot dot);
 

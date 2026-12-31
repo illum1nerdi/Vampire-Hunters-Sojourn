@@ -56,6 +56,12 @@ static void check_paint(const Scenery *s, const Room *room, double sum[3]) {
         for (int c = 0; c < 3; c++) sum[c] += s->frame[0][i] >> (10 - 5 * c) & 31;
 }
 
+/* All that moves, the fog last. */
+static void draw_weather(const Scenery *s, uint32_t steps, int left, int top, Picture *out) {
+    weather_draw(s, steps, true, left, top, out);
+    weather_draw_fog(s, steps, 8, left, top, out);
+}
+
 /* Returns how many dots of the views changed in the time. */
 static int check_weather(const Scenery *s, double *longest) {
     enum { STEPS = 5000, LATER = 40, ASIDE = 91, UP = 6 };
@@ -70,13 +76,13 @@ static int check_weather(const Scenery *s, double *longest) {
                 for (int x = 0; x < VIEW_W; x++)
                     if (top + y >= 0 && top + y < s->h && left + x < s->w) check(still.dot[y][x] == s->frame[0][(top + y) * s->w + left + x], "moves though it should not", s);
             const clock_t from = clock();
-            weather_draw(s, STEPS, true, left, top, &first);
+            draw_weather(s, STEPS, left, top, &first);
             const double took = (double)(clock() - from) / CLOCKS_PER_SEC;
             if (took > *longest) *longest = took;
-            weather_draw(s, STEPS, true, left, top, &again);
+            draw_weather(s, STEPS, left, top, &again);
             check(!memcmp(&first, &again, sizeof first), "moves while the time stands still", s);
-            weather_draw(s, STEPS + LATER, true, left, top, &later);
-            weather_draw(s, STEPS, true, left - ASIDE, top - UP, &aside);
+            draw_weather(s, STEPS + LATER, left, top, &later);
+            draw_weather(s, STEPS, left - ASIDE, top - UP, &aside);
             for (int y = 0; y < VIEW_H; y++)
                 for (int x = 0; x < VIEW_W; x++) {
                     moved += first.dot[y][x] != later.dot[y][x];

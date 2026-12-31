@@ -3,6 +3,8 @@
 #include <math.h>
 #include <string.h>
 
+#include "platform/colors.h"
+
 enum { TILE = 8, SCREEN_H = 224, DRIPS_MOST = 64, BUBBLES_MOST = 64, SHAFTS_MOST = 16, FALLS_MOST = 16, FALL_W = 16, COLS_MOST = 4 * SCREEN_COLS, LAMP_FAR = 76 };
 
 typedef struct { float r, g, b; } Paint; /* 0 to 255 each */
@@ -45,7 +47,13 @@ static float noise(double x, float y, int n) {
 
 /* ---- Dots ---- */
 
-static Paint paint_of(Dot dot) { return (Paint){ (float)(dot >> 10 & 31) * 255 / 31, (float)(dot >> 5 & 31) * 255 / 31, (float)(dot & 31) * 255 / 31 }; }
+static Paint paint_of(Dot dot) {
+    if (!(dot & SNES_COLOR)) {
+        const uint32_t c = nes_color[dot & 63];
+        return (Paint){ (float)(c >> 16 & 255), (float)(c >> 8 & 255), (float)(c & 255) };
+    }
+    return (Paint){ (float)(dot >> 10 & 31) * 255 / 31, (float)(dot >> 5 & 31) * 255 / 31, (float)(dot & 31) * 255 / 31 };
+}
 static int part_of(float v) { return v <= 0 ? 0 : v >= 255 ? 31 : (int)(v * 31 / 255 + .5f); }
 static Dot dot_of(Paint p) { return (Dot)(SNES_COLOR | part_of(p.r) << 10 | part_of(p.g) << 5 | part_of(p.b)); }
 
@@ -64,6 +72,7 @@ static void lay(int x, int y, Paint p, float part) {
     const Paint is = paint_of(*dot);
     *dot = dot_of((Paint){ is.r + (p.r - is.r) * part, is.g + (p.g - is.g) * part, is.b + (p.b - is.b) * part });
 }
+static Paint dimmed(Paint p, float light) { return (Paint){ p.r * light, p.g * light, p.b * light }; }
 static int nearest(float v) { return (int)floorf(v + .5f); }
 
 /* ---- The plan ---- */
@@ -267,9 +276,9 @@ static void draw_clouds(const Scenery *s) {
     }
 }
 
-static void draw_fog(const Scenery *s) {
+static void draw_fog(const Scenery *s, float light) {
     enum { FIRST = 137, GROUND = 192, LINES_ABOVE = 13 };
-    const Paint color = s->night ? (Paint){ 62 * .62f, 74 * .62f, 168 * .62f } : (Paint){ 128 * .72f, 138 * .72f, 164 * .72f };
+    const Paint color = s->night ? dimmed((Paint){ 62, 74, 168 }, .62f * light) : dimmed((Paint){ 128, 138, 164 }, .72f * light);
     for (int y = FIRST > now.top ? FIRST : now.top; y < GROUND && y < now.top + VIEW_H; y++) {
         const float line = (float)(y + LINES_ABOVE), off = (float)(y - 184) / 19, height = expf(-off * off) * least(1, (float)(GROUND - y) / 3);
         for (int x = now.left < 0 ? 0 : now.left; x < now.left + VIEW_W && x < s->w; x++) {
@@ -285,17 +294,17 @@ static void draw_fog(const Scenery *s) {
 }
 
 /* Fog in front of the mansions, over the whole picture. It hides what is behind it, and drifts in three layers. */
-static void draw_veil(const Scenery *s) {
+static void draw_veil(const Scenery *s, float light) {
     enum { STEPS = 32, LINES_ABOVE = 13 };
     const float cover = .54f, drift = .42f, denser_below = .16f;
-    const Paint dim = s->night ? (Paint){ 30, 37, 92 } : (Paint){ 84, 92, 112 }, pale = s->night ? (Paint){ 84, 98, 184 } : (Paint){ 176, 184, 202 };
+    const Paint dim = dimmed(s->night ? (Paint){ 30, 37, 92 } : (Paint){ 84, 92, 112 }, light), pale = dimmed(s->night ? (Paint){ 84, 98, 184 } : (Paint){ 176, 184, 202 }, light);
     for (int y = now.top < 0 ? 0 : now.top; y < s->h && y < now.top + VIEW_H; y++) {
         const float line = (float)(y + LINES_ABOVE);
         for (int x = now.left < 0 ? 0 : now.left; x < now.left + VIEW_W && x < s->w; x++) {
             const float n = noise((x + now.tick * .30) / 84, line / 22, 12) * .45f + noise((x - now.tick * .17) / 43, line / 12 + 9, 24) * .33f + noise((x + now.tick * .48) / 19, line / 6 + 31, 54) * .22f;
             const float hides = floorf(most(0, least(.94f, cover + (n - .5f) * drift + (float)(y - SCREEN_H / 2) / SCREEN_H * denser_below)) * STEPS) / STEPS;
-            const float light = most(0, least(1, (n - .12f) * 1.15f));
-            lay(x, y, (Paint){ dim.r + (pale.r - dim.r) * light, dim.g + (pale.g - dim.g) * light, dim.b + (pale.b - dim.b) * light }, hides);
+            const float part = most(0, least(1, (n - .12f) * 1.15f));
+            lay(x, y, (Paint){ dim.r + (pale.r - dim.r) * part, dim.g + (pale.g - dim.g) * part, dim.b + (pale.b - dim.b) * part }, hides);
         }
     }
 }
@@ -481,16 +490,24 @@ static void draw_mote(int n) {
     if (n % 5 == 0) lay(nearest(x) + 1, nearest(y), (Paint){ 150, 142, 134 }, part * .8f);
 }
 
-void weather_draw(const Scenery *s, uint32_t steps, bool moves, int left, int top, Picture *out) {
-    enum { DOTS_FOR_LEAF = 53, MOTES_FOR_SHAFT = 9 };
+static void look_at(const Scenery *s, uint32_t steps, int left, int top, Picture *out) {
     if (plan.number != s->number) make_plan(s);
     now.s = s, now.out = out, now.left = left, now.top = top;
     now.t = steps * 2. / 9, now.tick = (int)now.t;
+}
+
+void weather_draw_fog(const Scenery *s, uint32_t steps, int eighths, int left, int top, Picture *out) {
+    look_at(s, steps, left, top, out);
+    if (plan.fog) draw_fog(s, (float)eighths / 8);
+    if (plan.veil) draw_veil(s, (float)eighths / 8);
+}
+
+void weather_draw(const Scenery *s, uint32_t steps, bool moves, int left, int top, Picture *out) {
+    enum { DOTS_FOR_LEAF = 53, MOTES_FOR_SHAFT = 9 };
+    look_at(s, steps, left, top, out);
     draw_scene(s, moves);
     if (!moves) return;
     if (plan.clouds) draw_clouds(s);
-    if (plan.fog) draw_fog(s);
-    if (plan.veil) draw_veil(s);
     const int reach = s->area < 7 ? LAMP_FAR : 48;
     for (int n = 0; n < s->lamps; n++)
         if (in_picture(s->lamp[n].x, s->lamp[n].y, reach)) draw_candle(n, s->lamp[n].x, s->lamp[n].y, reach);

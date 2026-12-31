@@ -37,6 +37,13 @@ static bool draw_scenery(const Game *g, const Rom *rom, int view_x, int view_y, 
     return true;
 }
 
+/* The fog lies in front of everyone. */
+static void draw_fog(const Game *g, const Rom *rom, int view_x, int view_y, Picture *out) {
+    if (!change_on(g, CHANGE_SCENERY) || !change_on(g, CHANGE_WEATHER)) return;
+    const Scenery *s = scenery_paint(rom, &g->room, g->kind, g->area, g->section & 0x7F, g->night);
+    if (s) weather_draw_fog(s, g->scene_steps, fades(g) ? clock_light(g) : 8, view_x, view_y - TOP, out);
+}
+
 static void draw_scene(const Game *g, const Rom *rom, Tiles tiles, const uint8_t colors[32], int view_x, int view_y, Picture *out) {
     static const Flip none;
     picture_clear(out, colors[0]);
@@ -186,10 +193,13 @@ static bool box_hides(const Game *g, const View *v) { return v->only_text || ((g
 
 /* The scene and all in it, from so many dots beside the view on. */
 static void draw_world(const Game *g, const Rom *rom, const View *v, int from, Picture *out) {
-    draw_scene(g, rom, v->tiles, v->colors, v->x + from + (g->mode == MODE_SHAKES && g->mode_wait < SHAKES_FOR ? g->clock % 2 * 2 : 0), v->y, out);
-    if (box_hides(g, v)) return;
-    draw_actors(g, rom, v->tiles, v->colors, from, out);
-    draw_figure(g, rom, v->tiles, v->colors, (Shown){ g->simon.figure, g->simon.blink, g->simon.right, g->simon.x - from, g->simon.y, 0 }, LOOK_ORIGINAL, out);
+    const int left = v->x + from + (g->mode == MODE_SHAKES && g->mode_wait < SHAKES_FOR ? g->clock % 2 * 2 : 0);
+    draw_scene(g, rom, v->tiles, v->colors, left, v->y, out);
+    if (!box_hides(g, v)) {
+        draw_actors(g, rom, v->tiles, v->colors, from, out);
+        draw_figure(g, rom, v->tiles, v->colors, (Shown){ g->simon.figure, g->simon.blink, g->simon.right, g->simon.x - from, g->simon.y, 0 }, LOOK_ORIGINAL, out);
+    }
+    draw_fog(g, rom, left, v->y, out);
 }
 
 /* What stands at a place in the original's view. */
