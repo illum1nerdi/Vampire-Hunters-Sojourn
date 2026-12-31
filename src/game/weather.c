@@ -382,7 +382,6 @@ static void draw_fall(int n) {
     for (int y = top > now.top ? top : now.top; y < foot && y < now.top + VIEW_H; y++)
         for (int x = 0; x < FALL_W; x++) {
             const float broad = along(seed * 97 + x / 2 + 500, (y - flow) / 13), thin = along(seed * 131 + x, (y - flow * 1.3) / 8);
-            if ((x == 0 || x == FALL_W - 1) && thin < .5f) continue;
             float light = .5f * broad + .5f * thin + .10f - (float)x * .014f;
             if (foot - y < 7) light += (float)(7 - foot + y) * .05f;
             if (y - top < 2) light += .18f;
