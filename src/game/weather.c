@@ -11,6 +11,7 @@ typedef struct { float r, g, b; } Paint; /* 0 to 255 each */
 static struct {
     unsigned number;
     bool grass, ivy, clouds, fog, leaves, falls;
+    Paint leaf[2];               /* the light and the middle shade of the trees' leaves */
     int horizon;                 /* the first line of the mountains */
     int ground[COLS_MOST];       /* the first line of blocks or water under the open air */
     int drips, bubbles, shafts;
@@ -136,6 +137,35 @@ static void plan_dust(const Scenery *s) {
     }
 }
 
+/* Leaves fall in the colors that the trees above them are painted in. */
+static void plan_leaves(const Scenery *s) {
+    enum { TREETOPS = 6 /* rows */, LIGHTS = 256 };
+    int dots[4] = { 0 }, slot = 0, count[LIGHTS] = { 0 }, all = 0;
+    Paint sum[LIGHTS] = { { 0 } };
+    /* What is most up there are the leaves. The rest is rock or trunks, in another of the original's palettes. */
+    for (int y = 0; y < TREETOPS * TILE; y++)
+        for (int x = 0; x < s->w; x++)
+            if (lit(s, x, y) && !(is_at(s, x, y) & IS_BLOCK)) dots[s->slot[y / TILE * s->cols + x / TILE]]++;
+    for (int i = 1; i < 4; i++)
+        if (dots[i] > dots[slot]) slot = i;
+    for (int y = 0; y < TREETOPS * TILE; y++)
+        for (int x = 0; x < s->w; x++) {
+            if (s->slot[y / TILE * s->cols + x / TILE] != slot || !lit(s, x, y) || is_at(s, x, y) & IS_BLOCK) continue;
+            const Paint is = paint_of(s->frame[0][y * s->w + x]);
+            const int light = (int)(is.r * .299f + is.g * .587f + is.b * .114f);
+            sum[light].r += is.r, sum[light].g += is.g, sum[light].b += is.b;
+            count[light]++, all++;
+        }
+    /* The lightest eighth, and the half under it. */
+    for (int i = 0, light = LIGHTS - 1; i < 2; i++) {
+        const int wanted = i ? all / 2 : all / 8;
+        Paint is = { 0 };
+        int n = 0;
+        for (; light >= 0 && n <= wanted; light--) is.r += sum[light].r, is.g += sum[light].g, is.b += sum[light].b, n += count[light];
+        if (n) plan.leaf[i] = (Paint){ is.r / (float)n, is.g / (float)n, is.b / (float)n };
+    }
+}
+
 static void make_plan(const Scenery *s) {
     enum { AIR = 5 /* rows */ };
     memset(&plan, 0, sizeof plan);
@@ -161,6 +191,7 @@ static void make_plan(const Scenery *s) {
     plan.ivy = s->kind == KIND_CASTLE && !s->section;
     if (in_caves(s) || in_ruins(s) || under_hanging_moss(s)) plan_drips(s);
     if (plan.ivy) plan_dust(s);
+    if (plan.leaves) plan_leaves(s);
     plan_bubbles(s);
 }
 
@@ -360,8 +391,7 @@ static void draw_leaf(const Scenery *s, int n) {
     const float u = since(n, 190, 90, 4, &turn);
     const int x = nearest(8 + chance(n * 3 + 5, turn) * (float)(s->w - 16) + (float)sin(u * .085 + n) * 9 + u * .10f), y = nearest(FROM + u * .72f);
     if (!in_picture(x, y, 4) || x < 0 || x >= s->w || y > LAST || y >= plan.ground[x / TILE]) return;
-    Paint c = n % 3 ? (Paint){ 214, 150, 40 } : (Paint){ 196, 92, 30 };
-    if (s->night) c = (Paint){ c.r * .45f, c.g * .65f, c.b + 90 };
+    const Paint c = plan.leaf[n % 3 == 0];
     lay(x, y, c, 1);
     switch ((int)(u / 5 + (float)n) % 4) {
     case 0: lay(x + 1, y, c, 1), lay(x + 2, y - 1, c, .8f); break;
