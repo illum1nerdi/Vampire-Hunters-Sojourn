@@ -1,15 +1,28 @@
-/* The scene with more light and depth: the original's drawing in nearly its own colors, lit from above, with
- * round lamplight in the towns at night. All of it is worked out from the player's ROM while the game
- * runs, and stays within four palettes of three colors and black for a room, one for each tile. */
+/* The scene in the SNES's colors: the original's drawing with shades between its own, lit from the upper left, with
+ * round candlelight in the towns at night and in their houses. All of it is worked out from the player's ROM while
+ * the game runs, and stays within eight palettes of 15 colors and black for a room, one for each tile. */
 #pragma once
-#include "picture.h"
+#include "palettes.h"
+
+/* What a tile is, as far as paint and weather care. */
+enum { IS_SKY = 1, IS_PEAK = 2, IS_WATER = 4, IS_SWAMP = 8 /* and water */, IS_BLOCK = 16, IS_OPEN = 32, IS_SHAFT = 64, IS_EMPTY = 128 };
+
+enum { WATER_FRAMES = 4, LAMPS_MOST = 64 };
 
 typedef struct {
-    int w, h;                      /* in dots; h goes a row of tiles below the room, as the original's scene does */
-    const uint8_t *dots;           /* row by row: a color in bits 0-5, and in bits 6-7 which of its tile's colors the original has there */
-    const uint8_t (*palettes)[3];  /* the room's four, each with black */
+    int kind, area, section, cols, rows;
+    int w, h;                    /* in dots; h goes a row of tiles below the room, as the original's scene does */
+    bool night;
+    const Dot *frame[WATER_FRAMES]; /* row by row; they differ only in the water */
+    const uint8_t *value;        /* which of its tile's colors the original has at each dot, 0 to 3 */
+    const uint8_t *tile, *slot, *is; /* of each tile: the original's number, its palette, and what it is */
+    int lamps;                   /* pairs of burning candles */
+    struct { int x, y; } lamp[LAMPS_MOST];
+    const Dot (*palettes)[PALETTE_COLORS];
+    double off;                  /* how far a dot is from what was painted before it had to fit the palettes, in 32 steps */
+    unsigned number;             /* another one for each painting */
 } Scenery;
 
 /* The room painted. It is kept until another is asked for, or the room, the time or its broken blocks change.
- * False for places that nobody can go to: they have no paint. */
-bool scenery_paint(const Rom *rom, const Room *room, int kind, int area, int section, bool night, Scenery *out);
+ * NULL for places that nobody can go to: they have no paint. */
+const Scenery *scenery_paint(const Rom *rom, const Room *room, int kind, int area, int section, bool night);

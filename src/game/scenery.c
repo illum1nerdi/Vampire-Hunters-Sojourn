@@ -6,590 +6,685 @@
 #include "platform/colors.h"
 
 enum { TILE = 8, COLS_MOST = 4 * SCREEN_COLS, ROWS_MOST = 4 * SCREEN_ROWS + 1, W_MOST = COLS_MOST * TILE, H_MOST = ROWS_MOST * TILE };
+enum { TOWNS = 7, FIRST_HOUSE = 8, FRONTS = 5, UNUSED_MANSION = 5 };
 
-/* Three colors from dark to light, and which of them a dot has: 1, 2 or 3, or 0 for black. Light and shadow go
- * a step up and down, and never to black. */
-typedef struct { uint8_t color[3], at; } Ramp;
-typedef uint8_t Three[3];
+#define TAU 6.28318530718f
 
-typedef enum { VOID_BLACK, VOID_BRICKS, VOID_ROCK } Void; /* what shows faintly in the black behind it all */
-enum { SKY_STEPS = 8 };
+typedef struct { float r, g, b; } Color;
 
-typedef struct {
-    Three palette[4];
-    Ramp ramp[4][3]; /* for the original's four palettes, and the three colors in each */
-    Three water;     /* the water, its lines and its light */
-    bool has_sky, has_stars, has_lamps, bands;
-    uint8_t sky[SKY_STEPS]; /* from the top down */
-    uint8_t seen, star;     /* sky between the peaks; bright stars */
-    uint8_t frame;          /* the frames of the towns' windows */
-    Void behind;
-    uint8_t open_rows; /* so many rows at the top are out in the open: nothing shows in the black there */
-} Paint;
-
-/* The room as it is painted. */
+/* The room, and what has to be known of all of it before a part can be painted. */
 static struct {
-    int cols, rows, w, h, kind;
-    uint8_t tile[ROWS_MOST][COLS_MOST], slot[ROWS_MOST][COLS_MOST];
-    uint8_t value[H_MOST][W_MOST];      /* which of its tile's colors the original has */
-    int8_t light[H_MOST][W_MOST];       /* steps up or down */
-    uint8_t dot[H_MOST][W_MOST];
-    uint8_t packed[H_MOST * W_MOST];
+    int cols, rows, w, h, kind, area, section;
+    bool night, indoors, has_sky, has_swamp, has_rock;
+    uint8_t tile[ROWS_MOST * COLS_MOST], slot[ROWS_MOST * COLS_MOST], is[ROWS_MOST * COLS_MOST];
+    uint8_t value[H_MOST * W_MOST];
+    Dot dot[WATER_FRAMES][H_MOST * W_MOST];
+    Color own[16];               /* the original's colors here */
+    uint8_t number[16];
+    Color sky[H_MOST];           /* each line's */
+    uint8_t depth[H_MOST][W_MOST]; /* water above */
+    uint8_t wet[ROWS_MOST * COLS_MOST]; /* water, also where the original has a waterfall's foot in it */
+    float foam[W_MOST];
+    int peak_top, peak_end, woods_end; /* lines of the mountains, and the end of the trees and grass under them */
+    float shaft_ring[4], shaft_groove[32];
+    int shaft_from, shaft_to;
+    Dot palette[PALETTES][PALETTE_COLORS];
 } r;
-
-/* ---- What each place is painted with ---- */
-
-#define ONE(c) { { c, c, c }, 1 }
-#define GREYS(at) { { 0x0C, 0x00, 0x10 }, at }
-#define PLAIN { GREYS(1), GREYS(2), GREYS(3) }
-#define STONE(dark, middle, light) { { { dark, middle, light }, 2 }, { { dark, middle, light }, 3 }, { { dark, middle, light }, 1 } }
-#define WATER_COLORS { 0x11, 0x21, 0x30 }
-
-enum { TOWNS = 7, CHURCH = 7, FRONTS = 5, UNUSED_MANSION = 5, FIRST_MANSION = 6 };
-
-/* The towns by day: stone, then bricks and their light. */
-static const struct { Three stone, brick; uint8_t bright; } TOWN[TOWNS] = {
-    { { 0x0C, 0x00, 0x10 }, { 0x06, 0x07, 0x17 }, 0x27 },
-    { { 0x0C, 0x00, 0x10 }, { 0x04, 0x08, 0x18 }, 0x28 },
-    { { 0x0C, 0x00, 0x10 }, { 0x08, 0x0C, 0x1C }, 0x2C },
-    { { 0x0C, 0x00, 0x10 }, { 0x04, 0x04, 0x14 }, 0x24 },
-    { { 0x01, 0x00, 0x10 }, { 0x01, 0x07, 0x17 }, 0x27 },
-    { { 0x01, 0x00, 0x10 }, { 0x07, 0x07, 0x17 }, 0x27 },
-    { { 0x0C, 0x00, 0x20 }, { 0x00, 0x00, 0x10 }, 0x20 },
-};
-
-static void set(uint8_t *to, uint8_t a, uint8_t b, uint8_t c) { to[0] = a, to[1] = b, to[2] = c; }
-static Ramp ramp(const uint8_t c[3], int at) { return (Ramp){ { c[0], c[1], c[2] }, (uint8_t)at }; }
-
-static Paint town_by_day(int area) {
-    Paint p = {
-        .palette = { { 0 }, { 0 }, { 0 }, { 0x0C, 0x04, 0x14 } },
-        .water = { 0x0C, 0x04, 0x14 }, .has_sky = true, .sky = { 0x0C, 0x0C, 0x0C, 0x0C, 0x04, 0x04, 0x04, 0x04 },
-    };
-    const uint8_t *stone = TOWN[area].stone, *brick = TOWN[area].brick;
-    memcpy(p.palette[0], stone, 3);
-    memcpy(p.palette[1], brick, 3);
-    set(p.palette[2], brick[1], brick[2], TOWN[area].bright);
-    static const uint8_t STONE_AT[3] = { 2, 3, 1 }, BRICK_AT[2] = { 1, 3 };
-    for (int i = 0; i < 3; i++) {
-        p.ramp[0][i] = ramp(stone, STONE_AT[i]);
-        p.ramp[1][i] = i < 2 ? ramp(brick, BRICK_AT[i]) : ramp(stone, 2);
-        p.ramp[2][i] = p.ramp[3][i] = ramp(stone, i + 1);
-    }
-    p.frame = stone[0];
-    return p;
-}
-
-/* The last palette is for the lamplight's edge: warm inside and blue outside in one tile. */
-static const Paint TOWN_NIGHT = {
-    .palette = { { 0x0C, 0x00, 0x10 }, { 0x0C, 0x02, 0x04 }, { 0x07, 0x17, 0x27 }, { 0x0C, 0x07, 0x17 } },
-    .ramp = {
-        { GREYS(1), GREYS(2), GREYS(0) },
-        { { { 0x0C, 0x02, 0x04 }, 1 }, { { 0x0C, 0x02, 0x04 }, 2 }, GREYS(2) },
-        { GREYS(1), GREYS(2), GREYS(2) },
-        { ONE(0x0C), ONE(0x02), ONE(0x02) },
-    },
-    .water = { 0x0C, 0x02, 0x02 }, .has_sky = true, .has_stars = true, .has_lamps = true,
-    .sky = { BLACK, BLACK, BLACK, 0x0C, 0x0C, 0x0C, 0x0C, 0x0C }, .star = 0x10, .frame = 0x0C,
-};
-
-static const Paint IN_CHURCH = {
-    .palette = { { 0x01, 0x00, 0x10 }, { 0x02, 0x12, 0x20 }, { 0x00, 0x10, 0x20 }, { 0x0C, 0x00, 0x10 } },
-    .ramp = {
-        STONE(0x01, 0x00, 0x10),
-        { { { 0x02, 0x12, 0x20 }, 1 }, { { 0x02, 0x12, 0x12 }, 2 }, { { 0x02, 0x12, 0x20 }, 3 } },
-        { { { 0x00, 0x10, 0x20 }, 1 }, { { 0x00, 0x10, 0x20 }, 2 }, { { 0x00, 0x10, 0x20 }, 3 } },
-        PLAIN,
-    },
-    .behind = VOID_BRICKS,
-};
-
-static const Paint IN_HOUSE = {
-    .palette = { { 0x0C, 0x00, 0x3C }, { 0x03, 0x13, 0x33 }, { 0x00, 0x21, 0x20 }, { 0x0C, 0x00, 0x10 } },
-    .ramp = {
-        STONE(0x0C, 0x00, 0x3C),
-        { { { 0x03, 0x13, 0x33 }, 1 }, { { 0x03, 0x13, 0x13 }, 2 }, { { 0x03, 0x13, 0x33 }, 3 } },
-        { { { 0x00, 0x21, 0x20 }, 1 }, { { 0x00, 0x21, 0x20 }, 3 }, { { 0x00, 0x21, 0x20 }, 2 } },
-        PLAIN,
-    },
-    .behind = VOID_BRICKS,
-};
-
-/* The mansions: the wall's two colors and its light, then the frames; before the gate a third palette. */
-static const struct { uint8_t stone; Three wall, frame, gate; bool bands; } MANSION[] = {
-    { 0x05, { 0x01, 0x16, 0x27 }, { 0x08, 0x18, 0x27 }, { 0x06, 0x16, 0x36 }, true },
-    { 0x0B, { 0x0A, 0x17, 0x27 }, { 0x0C, 0x00, 0x10 }, { 0x06, 0x09, 0x37 }, true },
-    { 0x0C, { 0x0C, 0x06, 0x17 }, { 0x07, 0x17, 0x27 }, { 0x05, 0x0B, 0x34 }, false },
-    { 0x09, { 0x02, 0x18, 0x28 }, { 0x0A, 0x1A, 0x2A }, { 0x05, 0x00, 0x34 }, true },
-    { 0x01, { 0x0C, 0x00, 0x10 }, { 0x00, 0x10, 0x20 }, { 0x05, 0x00, 0x10 }, true },
-};
-
-static Paint mansion(int number, bool front) {
-    Paint p = {
-        .palette = { { 0 }, { 0 }, { 0 }, { 0x0C, 0x00, 0x10 } }, .ramp = { { { { 0 }, 0 } }, { { { 0 }, 0 } }, PLAIN, { ONE(0x11), ONE(0x21), ONE(0x30) } },
-        .water = WATER_COLORS, .behind = front ? VOID_BLACK : VOID_BRICKS, .bands = !front && MANSION[number].bands,
-    };
-    const uint8_t stone[3] = { MANSION[number].stone, 0x00, 0x10 }, *wall = MANSION[number].wall, *frame = MANSION[number].frame, *gate = MANSION[number].gate;
-    memcpy(p.palette[0], stone, 3);
-    memcpy(p.palette[1], wall, 3);
-    memcpy(p.palette[2], front ? gate : frame, 3);
-    if (front) memcpy(p.palette[3], frame, 3);
-    p.ramp[0][0] = ramp(stone, 2), p.ramp[0][1] = ramp(stone, 3), p.ramp[0][2] = ramp(stone, 1);
-    p.ramp[1][0] = (Ramp)ONE(wall[0]);
-    p.ramp[1][1] = ramp(wall, 2);
-    p.ramp[1][2] = ramp(frame, 2);
-    if (!front) return p;
-    for (int i = 0; i < 3; i++) p.ramp[2][i] = (Ramp)ONE(gate[i]);
-    /* The first gate's three reds go together. */
-    if (!number) p.ramp[2][0] = ramp(gate, 1), p.ramp[2][1] = (Ramp){ { gate[0], gate[1], gate[1] }, 2 }, p.ramp[2][2] = ramp(gate, 3);
-    return p;
-}
-
-static const Paint FRONT_NIGHT = {
-    .palette = { { 0x03, 0x0C, 0x1C }, { 0x01, 0x11, 0x21 }, { 0x01, 0x11, 0x13 }, { 0x03, 0x13, 0x23 } },
-    .ramp = {
-        STONE(0x03, 0x0C, 0x1C),
-        { { { 0x01, 0x11, 0x21 }, 1 }, { { 0x01, 0x11, 0x21 }, 2 }, { { 0x03, 0x13, 0x23 }, 2 } },
-        { { { 0x01, 0x11, 0x11 }, 1 }, { { 0x01, 0x11, 0x11 }, 2 }, ONE(0x13) },
-        PLAIN,
-    },
-};
-
-static const Paint IN_CAVE = {
-    .palette = { { 0x03, 0x00, 0x23 }, { 0x0C, 0x1C, 0x2C }, { 0x01, 0x11, 0x05 }, { 0x01, 0x11, 0x21 } },
-    .ramp = {
-        STONE(0x03, 0x00, 0x23),
-        { { { 0x0C, 0x1C, 0x2C }, 2 }, ONE(0x0C), ONE(0x0C) },
-        { ONE(0x01), { { 0x01, 0x11, 0x11 }, 2 }, ONE(0x05) },
-        PLAIN,
-    },
-    .water = { 0x01, 0x11, 0x21 }, .behind = VOID_ROCK,
-};
-
-static const Paint IN_RUINS = { /* the halls below the marsh */
-    .palette = { { 0x05, 0x00, 0x10 }, { 0x0C, 0x1C, 0x0A }, { 0x01, 0x11, 0x21 }, WATER_COLORS },
-    .ramp = {
-        STONE(0x05, 0x00, 0x10),
-        { { { 0x0C, 0x1C, 0x1C }, 2 }, ONE(0x0A), ONE(0x0C) },
-        { ONE(0x01), { { 0x01, 0x11, 0x21 }, 2 }, ONE(0x30) }, /* the last are the waterfalls */
-        { ONE(0x11), ONE(0x30), ONE(0x21) },
-    },
-    .water = WATER_COLORS,
-};
-
-static const Paint IN_CASTLE = {
-    .palette = { { 0x13, 0x00, 0x10 }, { 0x00, 0x10, 0x20 }, { 0x00, 0x09, 0x22 }, { 0x0C, 0x00, 0x10 } },
-    .ramp = {
-        { { { 0x00, 0x00, 0x10 }, 2 }, { { 0x00, 0x00, 0x10 }, 3 }, { { 0x13, 0x00, 0x10 }, 1 } }, /* purple only where the original has it */
-        { { { 0x00, 0x10, 0x20 }, 1 }, { { 0x00, 0x10, 0x20 }, 2 }, ONE(0x22) },
-        { ONE(0x00), ONE(0x09), ONE(0x22) },
-        PLAIN,
-    },
-    .behind = VOID_BRICKS, .open_rows = SCREEN_ROWS,
-};
-
-/* Under the sky or in the woods: the place's own colors, in their order from dark to light. */
-static Paint outdoors(const uint8_t own[16], bool night, bool has_sky, bool has_swamp, bool has_water) {
-    enum { WHITE = 0x20, PALE = 0x30, DARKER = 0x10, DUSK = 0x04 };
-    Paint p = { .palette = { { own[3], own[1], own[2] }, { own[7], own[5], own[6] }, { own[9], own[10], own[11] } }, .has_sky = has_sky };
-    p.ramp[0][0] = ramp(p.palette[0], 2), p.ramp[0][1] = ramp(p.palette[0], 3), p.ramp[0][2] = ramp(p.palette[0], 1);
-    p.ramp[1][0] = (Ramp){ { own[7], own[5], own[5] }, 2 };
-    for (int i = 1; i < 3; i++) p.ramp[1][i] = (Ramp)ONE(own[5 + i]);
-    for (int i = 0; i < 3; i++) p.ramp[2][i] = (Ramp)ONE(own[9 + i]), p.ramp[3][i] = (Ramp)GREYS((uint8_t)(i + 1));
-    uint8_t *last = p.palette[3];
-    if (night) {
-        if (has_swamp) set(last, 0x05, 0x15, 0x31);
-        else set(last, 0x01, 0x11, 0x31);
-    } else if (has_swamp) set(last, 0x04, 0x14, 0x24);
-    else set(last, 0x11, 0x21, 0x30);
-    if (has_sky && !night) {
-        /* Low in the sky it has the original's color, or a darker one where that is nearly white. */
-        const bool pale = own[9] >= PALE;
-        const uint8_t low = pale ? DUSK + DARKER : own[9], high = low - DARKER;
-        p.palette[2][0] = p.seen = low;
-        p.ramp[2][0] = (Ramp)ONE(low);
-        if (!has_swamp) set(last, 0x11, high, low);
-        for (int i = 0; i < SKY_STEPS; i++) p.sky[i] = i < 5 ? high : low;
-    } else if (has_sky) {
-        static const uint8_t NIGHT[SKY_STEPS] = { BLACK, BLACK, BLACK, 0x0C, 0x0C, 0x02, 0x02, 0x02 };
-        memcpy(p.sky, NIGHT, sizeof NIGHT);
-        p.seen = own[9], p.star = 0x31, p.has_stars = true;
-    } else if (own[10] != WHITE && (night || own[9] >= WHITE)) {
-        /* The woods: leaves with shadows, and by night a little light on the bark. */
-        const uint8_t leaf = night ? own[10] : own[6], shade = leaf & 0x0F;
-        if (night) {
-            set(p.palette[1], own[7], own[5], own[5] + DARKER);
-            p.ramp[1][0] = p.ramp[1][1] = ramp(p.palette[1], 2);
-            set(p.palette[2], own[9], own[10], own[11]);
-            p.ramp[2][1] = (Ramp){ { 0x0B, leaf, leaf }, 2 };
-            p.ramp[2][2] = (Ramp){ { own[11], own[11], own[5] }, 1 };
-            if (!has_water && !has_swamp) set(last, 0x0C, 0x0B, leaf);
-        } else {
-            p.palette[2][0] = own[9] - DARKER;
-            p.ramp[2][0] = (Ramp)ONE(p.palette[2][0]);
-            p.ramp[1][1] = (Ramp){ { shade, leaf, leaf }, 2 };
-            if (own[11] == leaf) p.ramp[2][2] = p.ramp[1][1];
-            if (!has_water && !has_swamp) set(last, 0x08, shade, leaf);
-        }
-    }
-    memcpy(p.water, last, 3);
-    return p;
-}
+static Scenery made;
 
 /* ---- Tiles that are something ---- */
 
-static bool among(uint8_t tile, const uint8_t *list, size_t count) { return memchr(list, tile, count) != NULL; }
-#define AMONG(tile, ...) among(tile, (const uint8_t[]){ __VA_ARGS__ }, sizeof((const uint8_t[]){ __VA_ARGS__ }))
+#define AMONG(tile, ...) (memchr((const uint8_t[]){ __VA_ARGS__ }, tile, sizeof((const uint8_t[]){ __VA_ARGS__ })) != NULL)
 
-static bool is_sky(int row, int col) {
-    const uint8_t t = r.tile[row][col];
-    return r.slot[row][col] == 2 && (r.kind == KIND_TOWN ? t == 0xA0 : r.kind != KIND_MANSION && r.kind != KIND_CASTLE && AMONG(t, 0x95, 0x89, 0x8A, 0x8B));
-}
-
-static bool is_swamp(int row, int col) {
-    const uint8_t t = r.tile[row][col];
-    return r.slot[row][col] == 3 && ((r.kind == KIND_WOODS && t >= 0xDA && t <= 0xDC) || (r.kind == KIND_MARSH && t >= 0xE0 && t <= 0xE2));
-}
-
-static bool is_water(int row, int col) {
-    const uint8_t t = r.tile[row][col];
-    if (r.slot[row][col] != 3 || r.kind == KIND_CASTLE) return false;
-    if (r.kind == KIND_TOWN) return t == 0xDA || t == 0xDB;
-    if (r.kind == KIND_MANSION) return t >= 0xDD && t <= 0xE0;
-    return (t >= 0x96 && t <= 0x99) || is_swamp(row, col);
-}
-
-static bool is_block(int row, int col) {
-    const uint8_t t = r.tile[row][col];
-    if (r.slot[row][col]) return false;
-    return (t >= 0xF6 && t <= 0xF9) || (r.kind == KIND_MANSION && ((t >= 0xD9 && t <= 0xDC) || (t >= 0xFB && t <= 0xFE)));
-}
+static bool between(uint8_t tile, uint8_t first, uint8_t last) { return tile >= first && tile <= last; }
+static bool in_the_open(void) { return r.kind == KIND_WOODS || r.kind == KIND_MARSH || r.kind == KIND_LATER_WOODS; }
 
 /* Behind a mansion's window it stays black: its frame is on both sides. */
 static bool is_opening(int row, int col) {
-    if (r.kind != KIND_MANSION) return false;
     for (int left = col - 2; left < col; left++) {
         if (left < 0 || left + 3 >= r.cols) continue;
-        const uint8_t *t = r.tile[row] + left;
+        const uint8_t *t = r.tile + row * r.cols + left;
         if ((t[0] == 0x94 || t[0] == 0xA3) && !t[1] && !t[2] && (t[3] == 0x94 || t[3] == 0xC1)) return true;
     }
     return false;
 }
 
-static bool is_window(uint8_t t) {
-    return (t >= 0x83 && t <= 0x8D) || AMONG(t, 0x80, 0xCA, 0xCB, 0xDC, 0xDD, 0xD5, 0x94, 0x9A, 0xC7, 0x97, 0xD4, 0x9B, 0x9D, 0xD8, 0xD9, 0xCE, 0xAD);
+static uint8_t what_is(int row, int col) {
+    const uint8_t t = r.tile[row * r.cols + col];
+    const int slot = r.slot[row * r.cols + col];
+    uint8_t is = 0;
+    if (slot == 0 && (between(t, 0xF6, 0xF9) || (r.kind == KIND_MANSION && (between(t, 0xD9, 0xDC) || between(t, 0xFB, 0xFE))))) is |= IS_BLOCK;
+    if (slot == 0 && (r.kind == KIND_CASTLE ? between(t, 0xB0, 0xBD) : r.kind == KIND_MANSION && r.area >= FRONTS && between(t, 0xB0, 0xB3))) is |= IS_SHAFT;
+    if (slot == 2 && (r.kind == KIND_TOWN ? t == 0xA0 : in_the_open() && AMONG(t, 0x95, 0x89, 0x8A, 0x8B))) is |= IS_SKY;
+    if (slot == 3) {
+        if ((r.kind == KIND_WOODS && between(t, 0xDA, 0xDC)) || (r.kind == KIND_MARSH && between(t, 0xE0, 0xE2))) is |= IS_SWAMP | IS_WATER;
+        else if (r.kind == KIND_TOWN ? between(t, 0xDA, 0xDB) : r.kind == KIND_MANSION ? between(t, 0xDD, 0xE0) : r.kind != KIND_CASTLE && between(t, 0x96, 0x99)) is |= IS_WATER;
+    }
+    if (r.kind == KIND_MANSION && is_opening(row, col)) is |= IS_OPEN;
+    return is;
 }
 
-static bool is_town_frame(uint8_t t) {
-    return (t >= 0x83 && t <= 0x8D) || (t >= 0xB4 && t <= 0xB9) || AMONG(t, 0x80, 0xBD, 0xBE, 0xCA, 0xCB, 0xDC, 0xDD);
-}
-
-/* ---- Painting ---- */
-
-static void read_room(const Rom *rom, const Room *room, int kind, Tiles tiles) {
-    r.kind = kind;
+static void read_room(const Rom *rom, const Room *room, Tiles tiles) {
     r.cols = room->width * SCREEN_COLS, r.rows = room->height * SCREEN_ROWS + 1;
     r.w = r.cols * TILE, r.h = r.rows * TILE;
+    r.has_sky = r.has_swamp = r.has_rock = false;
     for (int row = 0; row < r.rows; row++)
         for (int col = 0; col < r.cols; col++) {
             int slot;
-            r.tile[row][col] = world_tile(rom, room, col, row, &slot);
-            r.slot[row][col] = (uint8_t)slot;
-            const uint8_t *from = tiles.scene + r.tile[row][col] * 16;
+            const uint8_t tile = world_tile(rom, room, col, row, &slot);
+            r.tile[row * r.cols + col] = tile, r.slot[row * r.cols + col] = (uint8_t)slot;
+            const uint8_t *from = tiles.scene + tile * 16;
             for (int i = 0; i < TILE * TILE; i++) {
                 const int bit = 7 - i % TILE;
-                r.value[row * TILE + i / TILE][col * TILE + i % TILE] = (uint8_t)((from[i / TILE] >> bit & 1) | (from[i / TILE + 8] >> bit & 1) << 1);
+                r.value[(row * TILE + i / TILE) * r.w + col * TILE + i % TILE] = (uint8_t)((from[i / TILE] >> bit & 1) | (from[i / TILE + 8] >> bit & 1) << 1);
             }
         }
-}
-
-/* Dots and fine lattice are the original's shading: no edges are lit in there. */
-static bool is_noisy(int row, int col) {
-    enum { CHANGES = 22 };
-    int changes = 0;
-    for (int y = row * TILE; y < (row + 1) * TILE; y++)
-        for (int x = col * TILE; x < (col + 1) * TILE; x++) changes += (x && r.value[y][x - 1]) != (r.value[y][x] != 0);
-    return changes >= CHANGES;
-}
-
-/* Edges that look up are lit, those that look down are in shadow, and so is what is under a ledge. */
-static void find_light(const Paint *p) {
-    enum { SHADOW = 10 };
-    static uint8_t below[W_MOST]; /* dots since the last ledge */
-    memset(below, SHADOW, sizeof below);
     for (int row = 0; row < r.rows; row++)
         for (int col = 0; col < r.cols; col++) {
-            const bool noisy = is_noisy(row, col), block = is_block(row, col);
-            const int slot = r.slot[row][col];
-            const bool darkens = slot && !(slot == 2 && r.kind > KIND_MANSION);
-            const bool column = p->bands && !slot && r.tile[row][col] >= 0xB0 && r.tile[row][col] <= 0xB3;
-            for (int y = row * TILE; y < (row + 1) * TILE; y++)
-                for (int x = col * TILE; x < (col + 1) * TILE; x++) {
-                    const bool here = r.value[y][x], up = y && r.value[y - 1][x], down = y + 1 < r.h && r.value[y + 1][x];
-                    int light = noisy || !here ? 0 : !up ? 1 : !down ? -1 : 0;
-                    if (block) below[x] = 0;
-                    else if (below[x] < SHADOW) below[x]++, light -= darkens;
-                    if (column && light < 0) light = 0;
-                    if (p->bands && slot == 1 && y % 16 > 10) light--;
-                    r.light[y][x] = (int8_t)light;
-                }
+            const int at = row * r.cols + col;
+            r.is[at] = what_is(row, col);
+            r.has_sky |= r.is[at] & IS_SKY, r.has_swamp |= r.is[at] & IS_SWAMP;
+            r.has_rock |= r.slot[at] == 2 && ((r.kind == KIND_WOODS && between(r.tile[at], 0xB7, 0xB9)) || (r.kind == KIND_MARSH && between(r.tile[at], 0xB8, 0xBB)));
+            bool empty = !(r.is[at] & (IS_SKY | IS_OPEN));
+            for (int i = 0; empty && i < TILE * TILE; i++) empty = !r.value[(row * TILE + i / TILE) * r.w + col * TILE + i % TILE];
+            if (empty) r.is[at] |= IS_EMPTY;
         }
+    for (int i = 0; in_the_open() && r.has_sky && i < r.rows * r.cols; i++)
+        if (r.slot[i] == 2 && between(r.tile[i], 0x7A, 0x88)) r.is[i] |= IS_PEAK;
 }
 
-static uint8_t tone(const Ramp *ramp, int light) {
-    const int least = ramp->at ? 1 : 0;
-    int at = ramp->at + light;
-    at = at < least ? least : at > 3 ? 3 : at;
-    return at ? ramp->color[at - 1] : BLACK;
-}
+/* ---- Colors ---- */
 
-static void color_dots(const Paint *p) {
-    for (int y = 0; y < r.h; y++)
-        for (int x = 0; x < r.w; x++) {
-            const uint8_t value = r.value[y][x], slot = r.slot[y / TILE][x / TILE], tile = r.tile[y / TILE][x / TILE];
-            uint8_t color = value ? tone(&p->ramp[slot][value - 1], r.light[y][x]) : BLACK;
-            if (p->frame && slot == 1 && value == 1 && is_town_frame(tile)) color = p->frame;
-            r.dot[y][x] = color;
-        }
+static Color color_of(uint8_t number) {
+    const uint32_t c = nes_color[number & 0x3F];
+    return (Color){ (float)(c >> 16) / 255, (float)(c >> 8 & 255) / 255, (float)(c & 255) / 255 };
 }
-
-static void color_water(const Paint *p) {
-    enum { DEEP = 16 };
-    for (int col = 0; col < r.cols; col++) {
-        int depth = DEEP;
-        for (int row = 0; row < r.rows; row++) {
-            if (!is_water(row, col)) continue;
-            if (!row || !is_water(row - 1, col)) depth = 0;
-            for (int y = row * TILE; y < (row + 1) * TILE; y++, depth += depth < DEEP)
-                for (int x = col * TILE; x < (col + 1) * TILE; x++) {
-                    const int wave = (x + y / 4 * 11) % 32, reach = depth < DEEP ? 19 - depth / 2 : -30;
-                    r.dot[y][x] = !depth ? p->water[2] : y % 4 == 1 && wave < reach ? p->water[1] : y % 8 == 5 && wave > 24 && depth < 9 ? p->water[2] : p->water[0];
-                }
-        }
-    }
+static float light_of(Color c) { return .299f * c.r + .587f * c.g + .114f * c.b; }
+static Color scaled(Color c, float k) { return (Color){ c.r * k, c.g * k, c.b * k }; }
+static Color sum(Color a, Color b) { return (Color){ a.r + b.r, a.g + b.g, a.b + b.b }; }
+static Color times(Color a, Color b) { return (Color){ a.r * b.r, a.g * b.g, a.b * b.b }; }
+static Color mix(Color a, Color b, float part) { return sum(scaled(a, 1 - part), scaled(b, part)); }
+static float clip(float v, float least, float most) { return v < least ? least : v > most ? most : v; }
+static float rise(float v, float from, float to) {
+    const float t = clip((v - from) / (to - from), 0, 1);
+    return t * t * (3 - 2 * t);
 }
+/* 1 and turned a little to another color: white with so much of it. */
+static Color turned(Color to, float part) { return (Color){ 1 + (to.r - 1) * part, 1 + (to.g - 1) * part, 1 + (to.b - 1) * part }; }
 
-/* From one color to the next in more and more whole lines: a checkerboard would flicker on a television. */
-static void color_sky(const Paint *p) {
-    enum { SKY_HEIGHT = 112, PEAKS = 88, FIRST_PEAK = 0x76, LAST_PEAK = 0x8F };
-    const bool town = r.kind == KIND_TOWN;
-    const int height = town ? SCREEN_HEIGHT : SKY_HEIGHT;
+/* ---- What all of the room tells ---- */
+
+/* From the sky's upper color to its lower one the original goes in stripes. They stay, each a step on the way. */
+static void plan_sky(void) {
+    int number[H_MOST], upper = -1, first_other = -1, last_upper = 0, last = 0;
+    const Color base = r.own[9];
+    if (!r.has_sky || r.kind == KIND_TOWN) return;
     for (int y = 0; y < r.h; y++) {
-        const int line = town ? y % SCREEN_HEIGHT : y;
-        const double at = (double)line / height * (SKY_STEPS - 1);
-        const int step = at > SKY_STEPS - 1 ? SKY_STEPS - 1 : (int)at;
-        const double part = at - step;
-        const bool next = (part > .3 && line % 8 == 0) || (part > .45 && line % 4 == 0) || (part > .6 && line % 2 == 0) || (part > .78 && line % 4 != 3) || part > .92;
-        const uint8_t color = !town && y >= PEAKS ? p->seen : p->sky[step + next < SKY_STEPS ? step + next : SKY_STEPS - 1];
+        int count[4] = { 0 }, best = 0;
+        bool any = false;
         for (int x = 0; x < r.w; x++) {
-            const int row = y / TILE, col = x / TILE;
-            const uint8_t tile = r.tile[row][col];
-            if (is_sky(row, col)) {
-                if (!town || r.value[y][x] == 3) r.dot[y][x] = color;
-            } else if (!town && r.slot[row][col] == 2 && tile >= FIRST_PEAK && tile <= LAST_PEAK && r.value[y][x] == 1) r.dot[y][x] = p->seen;
+            const uint8_t is = r.is[y / TILE * r.cols + x / TILE], value = r.value[y * r.w + x];
+            if (is & IS_SKY) count[value]++, any = true;
+            if (is & IS_SKY || (is & IS_PEAK && value == 1)) last = y;
         }
+        for (int i = 1; i < 4; i++)
+            if (count[i] > count[best]) best = i;
+        number[y] = any ? r.number[8 + best] : -1;
+        if (number[y] >= 0 && upper < 0) upper = number[y];
+        if (number[y] >= 0 && number[y] == upper) last_upper = y + 1;
+        if (number[y] >= 0 && number[y] != upper && first_other < 0) first_other = y;
+    }
+    if (first_other < 0) first_other = last_upper;
+    const Color top = color_of((uint8_t)upper);
+    const Color deep = r.night ? sum(base, (Color){ .03f, .05f, .12f }) : times(base, (Color){ .80f, .76f, .90f });
+    for (int y = 0; y < r.h; y++) {
+        Color c = top;
+        if (y >= first_other) {
+            const float left = 1 - powf(clip((float)(y - first_other) / (float)(last_upper - first_other + 26), 0, 1), .8f);
+            c = mix(base, top, left * .30f);
+        }
+        c = mix(c, deep, clip((float)(y - last_upper - 10) / (float)(last - last_upper - 10 > 0 ? last - last_upper - 10 : 1), 0, 1));
+        if (number[y] == upper && y >= first_other) c = mix(top, c, .3f * (float)(y - first_other) / (float)(last_upper - first_other));
+        r.sky[y] = c;
     }
 }
 
-static void color_stars(const Paint *p) {
-    enum { ROOM_FOR_ONE = 2600 };
-    uint32_t random = 4;
-    const int h = r.h - TILE, reach = r.kind == KIND_TOWN ? h : h * 2 / 5;
-    for (int i = 0; i < r.w * h / ROOM_FOR_ONE; i++) {
-        uint32_t n[3];
-        for (int j = 0; j < 3; j++) n[j] = (random = random * 1664525u + 1013904223u) >> 12;
-        const int x = (int)(n[0] % (unsigned)r.w), y = (int)(n[1] % (unsigned)reach);
-        if (is_sky(y / TILE, x / TILE) && r.dot[y][x] == BLACK) r.dot[y][x] = n[2] % 5 < 2 ? p->star : 0x0C;
+static void plan_mountains(void) {
+    r.peak_top = r.h, r.peak_end = r.woods_end = 0;
+    for (int row = 0; row < r.rows; row++)
+        for (int col = 0; col < r.cols; col++) {
+            const int at = row * r.cols + col;
+            if (r.is[at] & IS_PEAK) {
+                if (row * TILE < r.peak_top) r.peak_top = row * TILE;
+                r.peak_end = (row + 1) * TILE;
+            }
+            if (in_the_open() && row < SCREEN_ROWS && r.slot[at] == 2 && between(r.tile[at], 0x76, 0x8F)) r.woods_end = (row + 1) * TILE;
+        }
+}
+
+/* A column's part across, in fours of tiles, and where the original has its grooves and rings. */
+static int shaft_across(uint8_t tile, int x) {
+    static const uint8_t PART[14] = { 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 1, 2, 3 };
+    return PART[tile - 0xB0] * TILE + x % TILE;
+}
+
+static void plan_shafts(void) {
+    float lit[32] = { 0 }, ring[4] = { 0 };
+    int seen[32] = { 0 }, ringed[4] = { 0 };
+    for (int at = 0; at < r.rows * r.cols; at++) {
+        if (!(r.is[at] & IS_SHAFT) || r.tile[at] > 0xB3) continue;
+        for (int i = 0; i < TILE * TILE; i++) {
+            const int y = at / r.cols * TILE + i / TILE, x = at % r.cols * TILE + i % TILE, across = shaft_across(r.tile[at], x);
+            const uint8_t value = r.value[y * r.w + x];
+            seen[across]++, lit[across] += value != 0;
+            ringed[y % 4]++, ring[y % 4] += value ? light_of(r.own[value]) : 0;
+        }
     }
+    r.shaft_from = 32, r.shaft_to = 0;
+    for (int i = 0; i < 32; i++) {
+        const bool on = seen[i] && lit[i] / (float)seen[i] > .02f;
+        r.shaft_groove[i] = on ? 1 : .72f;
+        if (on && i < r.shaft_from) r.shaft_from = i;
+        if (on) r.shaft_to = i + 1;
+    }
+    float least = 1e9f, most = 0;
+    for (int i = 0; i < 4; i++) {
+        if (ringed[i]) ring[i] /= (float)ringed[i];
+        if (ring[i] < least) least = ring[i];
+        if (ring[i] > most) most = ring[i];
+    }
+    for (int i = 0; i < 4; i++) r.shaft_ring[i] = most - least > 1e-6f ? .55f + .33f * (ring[i] - least) / (most - least) : 1;
 }
 
 enum { LAMP = 0xD6, LAMP_FOOT = 0xD7 };
 
-/* By day the lamps are cold iron. */
-static void color_cold_lamps(const Paint *p) {
-    const uint8_t iron[4] = { BLACK, p->palette[0][1], p->palette[0][0], p->palette[0][2] };
-    for (int y = 0; y < r.h; y++)
-        for (int x = 0; x < r.w; x++) {
-            const uint8_t tile = r.tile[y / TILE][x / TILE];
-            if ((tile == LAMP || tile == LAMP_FOOT) && r.slot[y / TILE][x / TILE] == 1) r.dot[y][x] = iron[r.value[y][x]];
-        }
-}
-
-/* Round light on the walls and the windows' frames; the glass stays dark. */
-static void color_lamplight(void) {
-    enum { REACH = 60 };
-    static const Three WARM = { 0x07, 0x17, 0x27 };
-    enum { OUTSIDE, LIT };
-    static uint8_t lit[H_MOST][W_MOST];
-    static float glow[H_MOST][W_MOST];
-    static bool lamp[ROWS_MOST][COLS_MOST];
-    memset(lit, OUTSIDE, sizeof lit);
-    memset(glow, 0, sizeof glow);
-    memset(lamp, 0, sizeof lamp);
-    for (int row = 0; row + 2 < r.rows; row++)
+/* The candles in the houses always burn, those outside only at night. */
+static void find_lamps(void) {
+    made.lamps = 0;
+    if (r.kind != KIND_TOWN || !(r.area >= FIRST_HOUSE || (r.area < TOWNS && r.night))) return;
+    for (int row = 0; row + 1 < r.rows; row++)
         for (int col = 0; col + 1 < r.cols; col++) {
-            if (r.tile[row][col] != LAMP || r.tile[row][col + 1] != LAMP || r.tile[row + 1][col] != LAMP_FOOT) continue;
-            lamp[row][col] = true;
-            const int cx = (col + 1) * TILE, cy = (row + 1) * TILE;
-            for (int y = cy > REACH ? cy - REACH : 0; y < r.h && y < cy + REACH; y++)
-                for (int x = cx > REACH ? cx - REACH : 0; x < r.w && x < cx + REACH; x++) {
-                    const float dx = (float)(x - cx), dy = (float)(y - cy) * 1.15f, g = 1 - sqrtf(dx * dx + dy * dy) / REACH;
-                    if (g > glow[y][x]) glow[y][x] = g;
+            const uint8_t *t = r.tile + row * r.cols + col;
+            if (t[0] != LAMP || t[1] != LAMP || t[r.cols] != LAMP_FOOT || made.lamps == LAMPS_MOST) continue;
+            made.lamp[made.lamps].x = (col + 1) * TILE, made.lamp[made.lamps++].y = (row + 1) * TILE;
+        }
+}
+
+static void plan_water(void) {
+    enum { FOOT = 0xC0, DEEPEST = 60, SPREADS = 9 };
+    static uint8_t foot[COLS_MOST];
+    uint8_t run[W_MOST] = { 0 };
+    memset(foot, 0, sizeof foot);
+    for (int at = 0; at < r.rows * r.cols; at++) {
+        const bool falls = r.kind == KIND_MARSH && !r.has_swamp && r.slot[at] == 3 && r.tile[at] == FOOT;
+        r.wet[at] = falls || r.is[at] & IS_WATER;
+        foot[at % r.cols] |= falls;
+    }
+    for (int y = 0; y < r.h; y++) {
+        memcpy(r.depth[y], run, (size_t)r.w);
+        for (int x = 0; x < r.w; x++) run[x] = !r.wet[y / TILE * r.cols + x / TILE] ? 0 : run[x] < DEEPEST ? run[x] + 1 : DEEPEST;
+        /* A pool is as deep everywhere as at its deepest. */
+        for (int from = 0, to; from < r.w; from = to + 1) {
+            uint8_t most = 0;
+            for (to = from; to < r.w && run[to]; to++)
+                if (run[to] > most) most = run[to];
+            memset(run + from, most, (size_t)(to - from));
+        }
+    }
+    float all = 0;
+    for (int i = -SPREADS; i <= SPREADS; i++) all += expf(-(float)(i * i) / 12.5f);
+    for (int x = 0; x < r.w; x++) {
+        r.foam[x] = 0;
+        for (int i = -SPREADS; i <= SPREADS; i++) {
+            const int from = x + i < 0 ? 0 : x + i >= r.w ? r.w - 1 : x + i;
+            if (foot[from / TILE]) r.foam[x] += expf(-(float)(i * i) / 12.5f) / all;
+        }
+    }
+}
+
+/* ---- Painting ---- */
+
+/* The room is painted in parts, each with so much around it as its edges need. */
+enum { EDGE = 24, PART_W = SCREEN_WIDTH, PART_H = SCREEN_HEIGHT, ACROSS = PART_W + 2 * EDGE, DOWN = PART_H + 2 * EDGE, DOTS = ACROSS * DOWN };
+typedef float Plane[DOTS];
+typedef struct { Plane r, g, b; } Planes;
+
+static Color get(const Planes *p, int i) { return (Color){ p->r[i], p->g[i], p->b[i] }; }
+static void put(Planes *p, int i, Color c) { p->r[i] = c.r, p->g[i] = c.g, p->b[i] = c.b; }
+
+static void blur(const float *restrict from, float *restrict to, float spread) {
+    enum { MOST = 12 };
+    static float half[DOTS];
+    float k[MOST + 1], all = 0;
+    const int n = (int)(spread * 3.5f + 1);
+    for (int i = 0; i <= n; i++) k[i] = expf(-(float)(i * i) / (2 * spread * spread)), all += i ? 2 * k[i] : k[i];
+    for (int i = 0; i <= n; i++) k[i] /= all;
+    for (int y = 0; y < DOWN; y++) {
+        float *restrict out = half + y * ACROSS;
+        const float *restrict in = from + y * ACROSS;
+        for (int x = 0; x < ACROSS; x++) out[x] = in[x] * k[0];
+        for (int i = 1; i <= n; i++) {
+            const float *up = from + (y - i < 0 ? 0 : y - i) * ACROSS, *down = from + (y + i >= DOWN ? DOWN - 1 : y + i) * ACROSS;
+            for (int x = 0; x < ACROSS; x++) out[x] += (up[x] + down[x]) * k[i];
+        }
+    }
+    for (int y = 0; y < DOWN; y++) {
+        float line[ACROSS + 2 * MOST];
+        const float *in = half + y * ACROSS;
+        float *restrict out = to + y * ACROSS;
+        memcpy(line + n, in, ACROSS * sizeof *in);
+        for (int i = 0; i < n; i++) line[i] = in[0], line[n + ACROSS + i] = in[ACROSS - 1];
+        for (int x = 0; x < ACROSS; x++) out[x] = line[n + x] * k[0];
+        for (int i = 1; i <= n; i++)
+            for (int x = 0; x < ACROSS; x++) out[x] += (line[n + x - i] + line[n + x + i]) * k[i];
+    }
+}
+
+static void blur_all(const Planes *from, Planes *to, float spread) {
+    blur(from->r, to->r, spread), blur(from->g, to->g, spread), blur(from->b, to->b, spread);
+}
+
+/* How many dots in a row are solid from here on in one direction, nine at most. */
+enum { REACH = 9 };
+static void count_solid(const bool *solid, uint8_t *out, int dx, int dy) {
+    const int next = dy * ACROSS + dx;
+    const bool back = next > 0;
+    for (int n = 0; n < DOTS; n++) {
+        const int i = back ? DOTS - 1 - n : n, x = i % ACROSS + dx, y = i / ACROSS + dy;
+        const int beyond = x < 0 || x >= ACROSS || y < 0 || y >= DOWN ? 0 : out[i + next];
+        out[i] = (uint8_t)(!solid[i] ? 0 : beyond < REACH ? beyond + 1 : REACH);
+    }
+}
+
+/* The part's own planes. */
+static struct {
+    uint8_t value[DOTS], number[DOTS], is[DOTS], tile[DOTS];
+    bool lit[DOTS], solid[DOTS], filled[DOTS];
+    uint8_t up[DOTS], down[DOTS], left[DOTS], right[DOTS];
+    Planes own, lit_own, soft, near, color, out;
+    Plane lone, dots, cover, light, near_part, shade, ledge, pool, glow, work;
+} p;
+
+typedef struct { int x, y; } Spot; /* the room's dot at the part's corner */
+
+static int inside(int v, int size) { return v < 0 ? 0 : v >= size ? size - 1 : v; }
+
+static void read_part(Spot at) {
+    for (int y = 0; y < DOWN; y++) {
+        const int from_y = inside(at.y + y, r.h);
+        for (int x = 0; x < ACROSS; x++) {
+            const int from_x = inside(at.x + x, r.w), i = y * ACROSS + x, tile = from_y / TILE * r.cols + from_x / TILE;
+            const uint8_t value = r.value[from_y * r.w + from_x], color = (uint8_t)(r.slot[tile] * 4 + value);
+            p.value[i] = value, p.is[i] = r.is[tile], p.tile[i] = r.tile[tile];
+            p.number[i] = value ? r.number[color] : BLACK;
+            put(&p.own, i, value ? r.own[color] : (Color){ 0 });
+            p.lit[i] = value && !(p.is[i] & IS_SKY);
+            put(&p.lit_own, i, p.lit[i] ? get(&p.own, i) : (Color){ 0 });
+        }
+    }
+}
+
+/* The original's dots and lattices stood for shades between its colors: here they become those shades. Only a real
+ * checkerboard counts; ragged bricks and leaves keep their edges. */
+static void mix_dots(void) {
+    const int kin_for_one = r.kind == KIND_WOODS || r.kind == KIND_MARSH ? 2 : 3;
+    static Plane lit, soft_lit, near_lit;
+    for (int i = 0; i < DOTS; i++) {
+        const int x = i % ACROSS, y = i / ACROSS, l = x ? -1 : 0, rt = x + 1 < ACROSS, u = y ? -ACROSS : 0, d = y + 1 < DOWN ? ACROSS : 0;
+        const uint8_t n = p.value[i] ? p.number[i] : 0;
+#define SAME(at) ((p.value[at] ? p.number[at] : 0) == n)
+        const int lone = !SAME(i + l) + !SAME(i + rt) + !SAME(i + u) + !SAME(i + d);
+        const int kin = SAME(i + u + l) + SAME(i + u + rt) + SAME(i + d + l) + SAME(i + d + rt);
+#undef SAME
+        p.lone[i] = (float)lone;
+        p.work[i] = lone >= 3 && kin >= kin_for_one;
+        lit[i] = p.lit[i];
+    }
+    blur(p.work, p.dots, 1.6f);
+    blur_all(&p.lit_own, &p.soft, 1.25f);
+    blur(lit, soft_lit, 1.25f);
+    blur_all(&p.lit_own, &p.near, .8f);
+    blur(lit, near_lit, .8f);
+    for (int i = 0; i < DOTS; i++) {
+        const bool sky = p.is[i] & IS_SKY;
+        float dots = sky ? 0 : rise(p.dots[i], .12f, .38f);
+        if (p.lone[i] >= 4 && p.lit[i] && dots < .45f) dots = .45f;
+        const float cover = lit[i] * (1 - dots) + soft_lit[i] * dots;
+        const Color soft = scaled(get(&p.soft, i), dots);
+        Color c = sum(scaled(get(&p.own, i), 1 - dots), soft);
+        /* A little of what is beside it, so that two colors side by side turn into a ramp. */
+        if (p.lit[i]) c = sum(scaled(c, .60f), scaled(get(&p.near, i), .40f * fmaxf(cover, .9f) / fmaxf(near_lit[i], 1e-3f)));
+        p.filled[i] = !p.lit[i] && dots > .05f && !sky && !(p.is[i] & IS_OPEN);
+        if (p.filled[i]) c = soft;
+        put(&p.color, i, c);
+        p.solid[i] = cover > .45f && !sky;
+        p.work[i] = light_of(c);
+    }
+}
+
+static float edge_light(int count, float soft) { return expf(-(float)((count > 1 ? count : 1) - 1) / soft); }
+
+/* Shadows under ledges, over the whole height of what throws them. */
+static void find_ledges(Spot at) {
+    enum { SEEN_ABOVE = 40, FAR = 99, N = 6 };
+    int since[ACROSS];
+    float under[FAR + 1], k[N + 1], all = 0;
+    for (int i = 0; i <= FAR; i++) under[i] = !i || i >= SEEN_ABOVE ? 1 : 1 - .52f * expf(-(float)i / 9);
+    for (int i = 0; i <= N; i++) k[i] = expf(-(float)(i * i) / 4.5f), all += i ? 2 * k[i] : k[i];
+    for (int i = 0; i <= N; i++) k[i] /= all;
+    for (int x = 0; x < ACROSS; x++) since[x] = FAR;
+    for (int y = -SEEN_ABOVE; y < DOWN; y++) {
+        float line[ACROSS + 2 * N];
+        const int room_y = at.y + y;
+        for (int x = 0; x < ACROSS; x++) {
+            const bool block = room_y >= 0 && r.is[inside(room_y, r.h) / TILE * r.cols + inside(at.x + x, r.w) / TILE] & IS_BLOCK;
+            since[x] = block ? 0 : since[x] < FAR ? since[x] + 1 : FAR;
+        }
+        if (y < 0) continue;
+        for (int x = 0; x < ACROSS + 2 * N; x++) line[x] = under[since[inside(x - N, ACROSS)]];
+        float *restrict out = p.ledge + y * ACROSS;
+        for (int x = 0; x < ACROSS; x++) out[x] = line[N + x] * k[0];
+        for (int i = 1; i <= N; i++)
+            for (int x = 0; x < ACROSS; x++) out[x] += (line[N + x - i] + line[N + x + i]) * k[i];
+    }
+}
+
+/* Large pools of light and dark. */
+static void find_pools(Spot at) {
+    float a[ACROSS], b[ACROSS], c[ACROSS], d[ACROSS];
+    const float q = TAU / 256;
+    for (int x = 0; x < ACROSS; x++) {
+        const float along = (float)(at.x + x) * q;
+        a[x] = sinf(along * 3), b[x] = cosf(along * 3), c[x] = sinf(sinf(along * 2)), d[x] = cosf(sinf(along * 2));
+    }
+    for (int y = 0; y < DOWN; y++) {
+        const float down = (float)(at.y + y) * q, bend = 1.3f * sinf(down * 2), lean = down * 3 + .8f;
+        const float s = sinf(bend), k = cosf(bend), s2 = sinf(lean), k2 = cosf(lean);
+        for (int x = 0; x < ACROSS; x++) p.pool[y * ACROSS + x] = (a[x] * k + b[x] * s) * (s2 * d[x] + k2 * c[x]);
+    }
+}
+
+/* Everything is lit from the upper left: a bright rim up and left, a dark one down and right, and flat between. */
+static void find_shade(Spot at) {
+    float top[REACH + 1], bottom[REACH + 1];
+    for (int i = 0; i <= REACH; i++) top[i] = edge_light(i, .9f), bottom[i] = edge_light(i, 1.5f);
+    blur(p.work, p.light, .7f);
+    count_solid(p.solid, p.up, 0, -1), count_solid(p.solid, p.down, 0, 1), count_solid(p.solid, p.left, -1, 0), count_solid(p.solid, p.right, 1, 0);
+    find_ledges(at);
+    find_pools(at);
+    const float pools = .13f * (r.kind < KIND_WOODS || r.kind == KIND_CASTLE ? 1 : .5f);
+    for (int i = 0; i < DOTS; i++) {
+        const int x = i % ACROSS, y = i / ACROSS;
+        const float across = (p.light[x + 1 < ACROSS ? i + 1 : i] - p.light[x ? i - 1 : i]) / 2, along = (p.light[y + 1 < DOWN ? i + ACROSS : i] - p.light[y ? i - ACROSS : i]) / 2;
+        const float grain = clip((along * .85f + across * .5f) * 1.5f, -.35f, .35f);
+        const float up = p.up[i], down = p.down[i], left = p.left[i], right = p.right[i];
+        const float tilt = ((down - up) / (down + up + 1e-6f) * .6f + (right - left) / (right + left + 1e-6f) * .4f) * .10f;
+        float shade = 1 + .27f * (top[p.up[i]] + .55f * top[p.left[i]]) - .27f * (bottom[p.down[i]] + .65f * bottom[p.right[i]]) + grain * .8f + tilt;
+        shade = fmaxf(shade, .42f) * p.ledge[i] * (1 + pools * p.pool[i]);
+        if (p.is[i] & IS_PEAK) {
+            /* Mountains are planes: snow in the light on the left, slopes in shadow, darker toward the foot. */
+            const float foot = clip((float)(at.y + y - r.peak_top) / (float)(r.peak_end - r.peak_top), 0, 1);
+            const bool snow = r.night ? p.value[i] == 3 : light_of(get(&p.own, i)) > .6f;
+            shade = snow ? 1.04f - .0375f * fminf(left, 8) : 1.14f - .48f * foot + .16f * top[p.up[i]] + .08f * top[p.left[i]] - .20f * edge_light(p.down[i], 1.2f) - .12f * edge_light(p.right[i], 1.2f);
+            put(&p.color, i, get(&p.own, i));
+        }
+        if (p.is[i] & IS_BLOCK) {
+            const float in_x = (float)((at.x + x) & 15) / 15, in_y = (float)((at.y + y) & 15) / 15;
+            shade = fminf(shade, 1.5f) * (.92f - .30f * (in_x * .45f + in_y * .75f)) * (r.night ? 1.1f : 1);
+        } else shade = fminf(shade, 1.55f);
+        p.shade[i] = shade;
+    }
+}
+
+/* Shadows turn cool, light turns warm. */
+static void light_up(void) {
+    const Color cool = { .86f, .93f, 1.13f }, warm = r.night ? (Color){ .98f, 1.02f, 1.05f } : (Color){ 1.06f, 1.01f, .90f };
+    for (int i = 0; i < DOTS; i++) {
+        const float s = clip(p.shade[i], .12f, 1.9f), bright = clip((s - 1) * 1.4f, 0, 1);
+        const Color c = get(&p.color, i);
+        Color out = times(times(scaled(c, s), turned(cool, clip((1 - s) * 1.5f, 0, 1))), turned(warm, bright));
+        const float more = bright * .05f * fmaxf(c.r, fmaxf(c.g, c.b));
+        out = sum(out, (Color){ more, more, more });
+        const float grey = light_of(out);
+        put(&p.out, i, scaled(mix((Color){ grey, grey, grey }, out, .93f), .97f));
+    }
+}
+
+/* Columns: one round shaft across their whole width. */
+static void light_shafts(Spot at) {
+    const bool castle = r.kind == KIND_CASTLE;
+    const Color stone = color_of(0x10);
+    Color tone = r.own[1];
+    for (int i = 2; i < 4; i++)
+        if (light_of(r.own[i]) > light_of(tone)) tone = r.own[i];
+    if (castle && !r.night) tone = stone;
+    for (int i = 0; i < DOTS; i++) {
+        if (!(p.is[i] & IS_SHAFT)) continue;
+        const uint8_t tile = p.tile[i];
+        const int across = shaft_across(tile, at.x + EDGE * TILE + i % ACROSS), y = at.y + i / ACROSS;
+        const float side = clip(2 * ((float)across + .5f - (float)r.shaft_from) / (float)(r.shaft_to - r.shaft_from) - 1, -1, 1);
+        const float arc = .13f + .87f * powf(clip(-.60f * side + .80f * sqrtf(1 - side * side), 0, 1), 1.15f);
+        const Color body = times(scaled(tone, arc * 1.10f), turned((Color){ .90f, .95f, 1.12f }, clip(1.1f - arc * 1.6f, 0, 1)));
+        const bool within = tile <= 0xB3 && across >= r.shaft_from && across < r.shaft_to;
+        Color out = { 0 };
+        if (!castle) {
+            if (within) out = scaled(body, r.shaft_ring[y & 3] * r.shaft_groove[across] * (.75f + .25f * p.ledge[i]));
+        } else {
+            const bool here = within || p.lit[i] || p.lone[i] >= 3;
+            const int above = i >= ACROSS ? i - ACROSS : i;
+            const bool here_too = p.is[above] & IS_SHAFT && (p.lit[above] || p.lone[above] >= 3 || p.tile[above] <= 0xB3);
+            float part = between(tile, 0xB4, 0xB7) ? clip(light_of(get(&p.own, i)) / light_of(stone), .45f, 1) : 1;
+            if (tile >= 0xB8 && !here_too) part *= 1.3f;
+            if (here) out = scaled(body, part);
+            p.filled[i] = true;
+        }
+        put(&p.out, i, out);
+    }
+}
+
+/* The original's black stays, but thin cracks take a hint of the stone. */
+static void fill_cracks(void) {
+    static Planes hint;
+    static Plane ring;
+    for (int i = 0; i < DOTS; i++) {
+        const Color c = get(&p.out, i);
+        put(&p.near, i, p.lit[i] ? (Color){ clip(c.r, 0, 1), clip(c.g, 0, 1), clip(c.b, 0, 1) } : (Color){ 0 });
+        p.work[i] = p.lit[i];
+    }
+    blur(p.work, ring, .9f);
+    blur_all(&p.near, &hint, .9f);
+    for (int i = 0; i < DOTS; i++)
+        if (!p.lit[i] && !p.filled[i] && !(p.is[i] & (IS_SKY | IS_OPEN))) put(&p.out, i, scaled(get(&hint, i), .42f * rise(ring[i], .25f, .8f)));
+}
+
+static Color faint(int first, float own, Color rest) {
+    Color c = scaled(sum(sum(r.own[first], r.own[first + 1]), r.own[first + 2]), 1 / 3.f);
+    const float most = fmaxf(fmaxf(c.r, fmaxf(c.g, c.b)), 1e-3f);
+    return sum(scaled(c, own / most), scaled(rest, 1 - own));
+}
+
+static bool in_front(void) { return r.kind == KIND_MANSION && r.area < FRONTS; }
+
+/* The dark behind it all: faint bricks indoors, faint rock in caves, and haze under the mountains. */
+static void paint_behind(Spot at) {
+    const bool town = r.kind == KIND_TOWN && r.area < TOWNS;
+    const bool bricks = r.indoors && !in_front(), rock = in_the_open() && (r.has_rock || r.rows > SCREEN_ROWS + 1);
+    /* Out in the open it starts only under the ground. */
+    const float from = r.kind == KIND_CASTLE && !r.section ? 222 : rock && !r.has_rock ? 230 : -1;
+    for (int i = 0; i < DOTS; i++) p.work[i] = p.is[i] & IS_EMPTY && !town;
+    if (bricks || rock) blur(p.work, p.light, 3);
+    const Color wall = faint(5, .55f, (Color){ .38f, .42f, .6f }), stone = faint(9, .5f, (Color){ .35f, .45f, .62f });
+    Color haze = sum(scaled(r.own[9], .13f), (Color){ .02f, .035f, .09f });
+    if (r.night) haze = sum(scaled(haze, .6f), (Color){ 0, .01f, .05f });
+    const float q = TAU / 64;
+    for (int y = 0; y < DOWN; y++) {
+        const int Y = at.y + y, row = (Y + TILE * EDGE) / TILE - EDGE;
+        const float deep = from < 0 ? 1 : rise((float)Y, from, from + 78);
+        const float lies = r.has_sky && in_the_open() ? rise((float)Y, (float)r.woods_end - 34, (float)r.woods_end + 2) * (1 - rise((float)Y, (float)r.woods_end + 4, (float)r.woods_end + 62)) : 0;
+        for (int x = 0; x < ACROSS; x++) {
+            const int i = y * ACROSS + x, X = at.x + x;
+            Color out = get(&p.out, i);
+            if (lies > 0 && !p.lit[i] && !(p.is[i] & IS_SKY)) {
+                const Color h = scaled(haze, lies);
+                out = (Color){ fmaxf(out.r, h.r), fmaxf(out.g, h.g), fmaxf(out.b, h.b) };
+            }
+            if ((bricks || rock) && p.work[i] > 0 && deep > 0) {
+                float light;
+                if (bricks) {
+                    const int along = X + (row & 1) * 8 + 16 * EDGE, brick = along / 16 - EDGE;
+                    const bool joint = (Y & 7) == 7 || along % 16 == 15, edge = (Y & 7) == 0 || along % 16 == 0;
+                    light = joint ? .02f : .115f + .05f * (float)((((brick * 37 + row * 61) % 17) + 17) % 17) / 17 + .045f * (float)edge;
+                    light *= (.75f + .25f * p.pool[i]) * 1.15f;
+                } else {
+                    /* Boulders, lit from above. */
+                    const float a = (float)X * q, b = (float)Y * q, u = a + 1.7f * sinf(b), v = b * 2 + 1.3f * sinf(a * 2);
+                    const float down = q * (1.7f * cosf(b) * cosf(u) + 2 * cosf(v)), over = q * (cosf(u) + 2.6f * cosf(a * 2) * cosf(v));
+                    light = clip(.075f + .025f * (sinf(u) + sinf(v)) + (down + over * .6f) * .45f, 0, .2f);
                 }
-        }
-    for (int y = 0; y < r.h; y++)
-        for (int x = 0; x < r.w; x++) {
-            const float g = glow[y][x];
-            const uint8_t value = r.value[y][x];
-            if (g <= .12f || !value || r.slot[y / TILE][x / TILE] != 1) continue;
-            const bool near = g > .42f;
-            if (!near && y % 2 && g <= .24f && !is_window(r.tile[y / TILE][x / TILE])) continue;
-            int step = (value == 2 ? 1 : value == 3 ? 2 : 0) + (r.light[y][x] < 0 ? r.light[y][x] : 0);
-            if (step < 0) step = 0;
-            r.dot[y][x] = WARM[near ? step : step == 2];
-            lit[y][x] = LIT;
-        }
-    /* Where the edge runs through a tile it is warm inside and plain blue outside, so that it stays round. */
-    for (int row = 0; row < r.rows; row++)
-        for (int col = 0; col < r.cols; col++) {
-            bool warm = false, cold = false;
-            for (int i = 0; i < TILE * TILE; i++) {
-                const int y = row * TILE + i / TILE, x = col * TILE + i % TILE;
-                if (lit[y][x]) warm = true;
-                else if (r.dot[y][x] != BLACK) cold = true;
+                out = scaled(bricks ? wall : stone, light * p.ledge[i] * deep * rise(p.light[i], .3f, .95f));
             }
-            for (int i = 0; warm && cold && i < TILE * TILE; i++) {
-                const int y = row * TILE + i / TILE, x = col * TILE + i % TILE;
-                if (!lit[y][x] && r.dot[y][x] != BLACK) r.dot[y][x] = 0x0C;
-                if (lit[y][x] && r.dot[y][x] == WARM[2]) r.dot[y][x] = WARM[1];
-            }
+            put(&p.out, i, out);
         }
-    for (int row = 0; row < r.rows; row++)
-        for (int col = 0; col < r.cols; col++) {
-            if (!lamp[row][col]) continue;
-            const int cx = (col + 1) * TILE, cy = (row + 1) * TILE;
-            for (int y = cy - 2; y < cy + 3; y++)
-                r.dot[y][cx - 5] = r.dot[y][cx - 4] = r.dot[y][cx + 3] = r.dot[y][cx + 4] = WARM[2]; /* the flames */
-        }
-}
-
-static bool brick_line(int x, int y) {
-    const int row = y / 8, along = x + row % 2 * 8, brick = along / 16;
-    const bool there = (brick * 5 + row * 3) % 11 < 4 || (brick / 2 + row / 2) % 4 == 0;
-    return there && (y % 8 == 7 || along % 16 == 15);
-}
-
-/* Cracks that repeat every 128 dots. */
-static bool rock_line(int x, int y) {
-    enum { SIZE = 128 };
-    static bool made, line[SIZE][SIZE];
-    for (int i = 0; !made && i < SIZE * SIZE; i++) {
-        const double q = 3.14159265358979323846 / 64, a = i % SIZE * q, b = i / SIZE * q;
-        const double z = sin(a * 2 + 1.7 * sin(b * 2)) + sin(b * 4 + 1.3 * sin(a * 4)) + .6 * sin((i % SIZE + i / SIZE) * q * 6);
-        line[i / SIZE][i % SIZE] = fabs(z - .35) < .05 || fabs(z + .9) < .05;
     }
-    made = true;
-    return line[y % SIZE][x % SIZE];
 }
 
-static void color_behind(Void behind, int first_row) {
-    enum { FAINT = 0x0C };
-    for (int row = first_row; row < r.rows; row++)
-        for (int col = 0; col < r.cols; col++) {
-            if ((r.kind == KIND_TOWN && r.slot[row][col] == 1) || is_opening(row, col)) continue;
-            bool empty = true;
-            for (int i = 0; empty && i < TILE * TILE; i++) empty = !r.value[row * TILE + i / TILE][col * TILE + i % TILE];
-            for (int i = 0; empty && i < TILE * TILE; i++) {
-                const int y = row * TILE + i / TILE, x = col * TILE + i % TILE;
-                if (behind == VOID_ROCK ? rock_line(x, y) : brick_line(x, y)) r.dot[y][x] = FAINT;
-            }
+static void paint_sky(Spot at) {
+    if (!r.has_sky) return;
+    for (int i = 0; i < DOTS; i++) {
+        const int y = inside(at.y + i / ACROSS, r.h);
+        if (!(p.is[i] & IS_SKY) && !(p.is[i] & IS_PEAK && p.value[i] == 1)) continue;
+        if (r.kind != KIND_TOWN) put(&p.out, i, r.sky[y]);
+        else if (r.night) put(&p.out, i, scaled(get(&p.own, i), .9f));
+        else {
+            const float down = (float)(y % SCREEN_HEIGHT) / (SCREEN_HEIGHT - 1);
+            put(&p.out, i, sum(scaled(r.own[11], .80f + .13f * down), (Color){ .07f * down, .07f * down, .07f * down }));
         }
-}
-
-/* How different two colors look: the eye sees green best and blue least. */
-static int32_t distance(uint8_t a, uint8_t b) {
-    const uint32_t p = nes_color[a], q = nes_color[b];
-    const int32_t red = 60 * ((int32_t)(p >> 16) - (int32_t)(q >> 16)), green = 80 * ((int32_t)(p >> 8 & 0xFF) - (int32_t)(q >> 8 & 0xFF)), blue = 45 * ((int32_t)(p & 0xFF) - (int32_t)(q & 0xFF));
-    return (red * red + green * green + blue * blue) / 25;
-}
-
-/* Every tile gets the palette that fits it best, and the nearest of its colors. */
-static void fit_palettes(const Paint *p) {
-    static uint8_t nearest[4][64];
-    static int32_t off[4][64];
-    for (int i = 0; i < 4; i++)
-        for (int c = 0; c < 64; c++) {
-            nearest[i][c] = BLACK, off[i][c] = distance((uint8_t)c, BLACK);
-            for (int j = 0; j < 3; j++) {
-                const int32_t d = distance((uint8_t)c, p->palette[i][j]);
-                if (d < off[i][c]) off[i][c] = d, nearest[i][c] = p->palette[i][j];
-            }
-        }
-    for (int row = 0; row < r.rows; row++)
-        for (int col = 0; col < r.cols; col++) {
-            int best = 0;
-            int64_t least = INT64_MAX;
-            for (int i = 0; i < 4; i++) {
-                int64_t sum = 0;
-                for (int j = 0; j < TILE * TILE; j++) sum += off[i][r.dot[row * TILE + j / TILE][col * TILE + j % TILE]];
-                if (sum < least) least = sum, best = i;
-            }
-            for (int j = 0; j < TILE * TILE; j++) {
-                const int y = row * TILE + j / TILE, x = col * TILE + j % TILE;
-                r.packed[y * r.w + x] = (uint8_t)(nearest[best][r.dot[y][x]] | r.value[y][x] << 6);
-            }
-        }
-}
-
-static bool choose(const Rom *rom, int kind, int area, int section, bool night, Paint *p) {
-    enum { CAVES = 3, LAST_CAVE = 1, LONG_CAVE = 5, RUINS_AREA = 3, RUINS_SECTION = 2 };
-    if (kind == KIND_TOWN) *p = area > CHURCH ? IN_HOUSE : area == CHURCH ? IN_CHURCH : night ? TOWN_NIGHT : town_by_day(area);
-    else if (kind == KIND_MANSION) {
-        if (area == UNUSED_MANSION) return false;
-        *p = area >= FIRST_MANSION ? mansion(area - FIRST_MANSION, false) : night ? FRONT_NIGHT : mansion(area, true);
-        bool wet = false;
-        for (int row = 0; row < r.rows; row++)
-            for (int col = 0; col < r.cols; col++) wet |= is_water(row, col);
-        if (wet) set(p->palette[3], p->water[0], p->water[1], p->water[2]);
-    } else if (kind == KIND_CASTLE) {
-        *p = IN_CASTLE;
-        if (section) p->open_rows = 0; /* Dracula's hall */
     }
-    else if (kind == KIND_WOODS && ((area == CAVES && section <= LAST_CAVE) || (area == LONG_CAVE && !section))) *p = IN_CAVE;
-    else if (kind == KIND_MARSH && area == RUINS_AREA && section == RUINS_SECTION) *p = IN_RUINS;
-    else {
-        uint8_t own[32];
-        world_colors(rom, kind, area, section, night, own);
-        bool sky = false, swamp = false, water = false;
-        for (int row = 0; row < r.rows; row++)
-            for (int col = 0; col < r.cols; col++) sky |= is_sky(row, col), swamp |= is_swamp(row, col), water |= is_water(row, col);
-        *p = outdoors(own, night, sky, swamp, water);
-    }
-    return true;
 }
 
-bool scenery_paint(const Rom *rom, const Room *room, int kind, int area, int section, bool night, Scenery *out) {
+/* Round light on the walls, orange and then ember red; the glass stays dark. */
+static void light_lamps(Spot at) {
+    const float reach = r.area < TOWNS ? 72 : 46;
+    memset(p.glow, 0, sizeof p.glow);
+    for (int n = 0; n < made.lamps; n++) {
+        const int cx = made.lamp[n].x - at.x, cy = made.lamp[n].y - at.y, far = (int)reach;
+        for (int y = cy - far < 0 ? 0 : cy - far; y < DOWN && y < cy + far; y++)
+            for (int x = cx - far < 0 ? 0 : cx - far; x < ACROSS && x < cx + far; x++) {
+                const float dx = (float)(x - cx) + .5f, dy = ((float)(y - cy) + .5f) * 1.1f, g = 1 - sqrtf(dx * dx + dy * dy) / reach;
+                if (g > p.glow[y * ACROSS + x]) p.glow[y * ACROSS + x] = g;
+            }
+    }
+    for (int i = 0; i < DOTS; i++) {
+        const float near = p.glow[i];
+        if (near <= 0 || (r.area >= FIRST_HOUSE && p.is[i] & IS_EMPTY)) continue;
+        const float g = near * sqrtf(near), own = clip(g * 2.4f, 0, 1);
+        Color out = times(get(&p.out, i), (Color){ 1 - .80f * own, 1 - .80f * own, 1 - .93f * own });
+        if (p.lit[i] || p.filled[i]) {
+            const float wall = .10f + .80f * powf(clip(p.shade[i], 0, 1.6f), 1.3f) * (.35f + light_of(get(&p.own, i)) * 1.6f);
+            out = sum(out, scaled(mix((Color){ .78f, .20f, .05f }, (Color){ 1, .52f, .13f }, rise(near, .12f, .85f)), wall * clip(g * 1.75f, 0, 1.2f) * .92f));
+        }
+        put(&p.out, i, out);
+    }
+    for (int n = 0; n < made.lamps; n++)
+        for (int y = -3; y <= 3; y++)
+            for (int x = -7; x < 7; x++) {
+                const float off = fabsf(fabsf((float)x + .5f) - 4);
+                const int px = made.lamp[n].x - at.x + x, py = made.lamp[n].y - at.y + y;
+                if (off >= 2.1f || px < 0 || py < 0 || px >= ACROSS || py >= DOWN) continue;
+                put(&p.out, py * ACROSS + px, off < 1.1f && y > -3 && y < 3 ? (Color){ 1, .95f, .66f } : (Color){ 1, .62f, .16f });
+            }
+}
+
+typedef struct { Color low, middle, high; } WaterColors;
+
+static WaterColors water_colors(void) {
+    Color c[3] = { r.own[13], r.own[14], r.own[15] };
+    for (int i = 0; i < 2; i++)
+        for (int j = 0; j < 2 - i; j++)
+            if (light_of(c[j]) > light_of(c[j + 1])) { const Color swap = c[j]; c[j] = c[j + 1], c[j + 1] = swap; }
+    if (!r.has_swamp) return (WaterColors){ scaled(c[0], .62f), light_of(c[0]) > .001f ? mix(c[0], c[1], .25f) : c[1], c[2] };
+    if (r.night) return (WaterColors){ c[0], mix(c[0], c[1], .5f), c[2] };
+    return (WaterColors){
+        sum(scaled(color_of(0x05), .45f), sum(scaled(color_of(0x02), .45f), scaled(color_of(0x04), .25f))),
+        mix(color_of(0x15), color_of(0x11), .38f), mix(color_of(0x15), color_of(0x25), .55f),
+    };
+}
+
+/* Darker with the depth, with slow waves and a few glints. */
+static Color water_at(const WaterColors *w, int x, int y, int depth, int frame) {
+    static const struct { int x, line, length, phase; } GLINT[3] = { { 2, 3, 7, 0 }, { 27, 7, 6, 3 }, { 17, 11, 10, 0 } };
+    static const int GROWS[4] = { 0, 2, 4, 2 };
+    const float ph = (float)frame * TAU / 4, X = (float)x, Y = (float)y, d = (float)depth;
+    const float wave = .5f * sinf(X * TAU / 32 + Y * .55f + ph) + .5f * sinf(X * TAU / 64 - Y * .9f - ph);
+    const float v = powf(clip(1 - d / 17, 0, 1), 1.15f) + .13f * wave * expf(-d / 14);
+    Color c = v > .62f ? mix(w->middle, w->high, .55f * (v - .62f) / .38f) : mix(w->low, w->middle, v / .62f);
+    for (int i = 0; i < 3; i++) {
+        const int length = GLINT[i].length + GROWS[(frame + GLINT[i].phase) % 4], at = (x - GLINT[i].x + length / 2 + 64) % 32;
+        if (depth % 16 == GLINT[i].line && at < length && depth < 22) c = mix(c, w->high, (at < 1 || at >= length - 1 ? .45f : .95f) * (1 - d / 34));
+        if (depth % 16 == (GLINT[i].line + 1) % 16 && (at + 1) % 32 < length + 2) c = scaled(c, .78f);
+    }
+    if (!depth) c = w->high;
+    if (depth == 1) c = mix(w->high, w->middle, .5f);
+    const float foam = .8f * clip(r.foam[x] * expf(-d / 5) * (.75f + .25f * sinf(X * 1.9f + Y * 1.1f + ph)), 0, 1);
+    return mix(c, (Color){ 1, 1, 1 }, foam);
+}
+
+static Dot dot_of(Color c) {
+    return (Dot)(SNES_COLOR | (int)(clip(c.r, 0, 1) * 31 + .5f) << 10 | (int)(clip(c.g, 0, 1) * 31 + .5f) << 5 | (int)(clip(c.b, 0, 1) * 31 + .5f));
+}
+
+static void paint_part(int left, int top) {
+    const Spot at = { left - EDGE, top - EDGE };
+    read_part(at);
+    mix_dots();
+    find_shade(at);
+    light_up();
+    light_shafts(at);
+    fill_cracks();
+    paint_behind(at);
+    paint_sky(at);
+    if (made.lamps) light_lamps(at);
+    const WaterColors water = water_colors();
+    for (int y = top; y < top + PART_H && y < r.h; y++)
+        for (int x = left; x < left + PART_W && x < r.w; x++) {
+            const bool wet = r.wet[y / TILE * r.cols + x / TILE];
+            const Dot dry = wet ? 0 : dot_of(get(&p.out, (y - at.y) * ACROSS + x - at.x));
+            for (int f = 0; f < WATER_FRAMES; f++) r.dot[f][y * r.w + x] = wet ? dot_of(water_at(&water, x, y, r.depth[y][x], f)) : dry;
+        }
+}
+
+static void paint_room(const Rom *rom, const Room *room, int kind, int area, int section, bool night) {
+    uint8_t own[32];
+    r.kind = kind, r.area = area, r.section = section, r.night = night;
+    r.indoors = kind == KIND_MANSION || kind == KIND_CASTLE || (kind == KIND_TOWN && area >= TOWNS);
+    world_colors(rom, kind, area, section, night, own);
+    for (int i = 0; i < 16; i++) r.number[i] = own[i] & 0x3F, r.own[i] = color_of(own[i]);
+    read_room(rom, room, world_tiles(rom, kind, area));
+    plan_sky();
+    plan_mountains();
+    plan_shafts();
+    plan_water();
+    find_lamps();
+    for (int y = 0; y < r.h; y += PART_H)
+        for (int x = 0; x < r.w; x += PART_W) paint_part(x, y);
+    Dot *const frame[WATER_FRAMES] = { r.dot[0], r.dot[1], r.dot[2], r.dot[3] };
+    const double off = palettes_fit(frame, WATER_FRAMES, r.cols, r.rows, r.palette);
+    made.kind = kind, made.area = area, made.section = section, made.night = night;
+    made.cols = r.cols, made.rows = r.rows, made.w = r.w, made.h = r.h;
+    for (int i = 0; i < WATER_FRAMES; i++) made.frame[i] = r.dot[i];
+    made.value = r.value, made.tile = r.tile, made.slot = r.slot, made.is = r.is;
+    made.palettes = (const Dot (*)[PALETTE_COLORS])r.palette;
+    made.off = off;
+    made.number++;
+}
+
+const Scenery *scenery_paint(const Rom *rom, const Room *room, int kind, int area, int section, bool night) {
     static struct { const Rom *rom; int kind, area, section; bool night; Room room; } kept;
-    static Paint paint;
-    static bool painted;
-    if (room->width * SCREEN_COLS > COLS_MOST || room->height * SCREEN_ROWS >= ROWS_MOST) return false;
+    if (room->width * SCREEN_COLS > COLS_MOST || room->height * SCREEN_ROWS >= ROWS_MOST || (kind == KIND_MANSION && area == UNUSED_MANSION)) return NULL;
     if (kept.rom != rom || kept.kind != kind || kept.area != area || kept.section != section || kept.night != night || memcmp(&kept.room, room, sizeof *room)) {
+        paint_room(rom, room, kind, area, section, night);
         kept.rom = rom, kept.kind = kind, kept.area = area, kept.section = section, kept.night = night;
         memcpy(&kept.room, room, sizeof *room);
-        read_room(rom, room, kind, world_tiles(rom, kind, area));
-        painted = choose(rom, kind, area, section, night, &paint);
-        if (painted) {
-            find_light(&paint);
-            color_dots(&paint);
-            color_water(&paint);
-            if (paint.has_sky) color_sky(&paint);
-            if (paint.has_stars) color_stars(&paint);
-            if (kind == KIND_TOWN && area < TOWNS && !night) color_cold_lamps(&paint);
-            if (paint.has_lamps) color_lamplight();
-            if (paint.behind) color_behind(paint.behind, paint.open_rows);
-            fit_palettes(&paint);
-        }
     }
-    *out = (Scenery){ r.w, r.h, r.packed, (const uint8_t (*)[3])paint.palette };
-    return painted;
+    return &made;
 }

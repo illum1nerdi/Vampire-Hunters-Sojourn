@@ -8,7 +8,7 @@
 #include "items.h"
 #include "looks.h"
 #include "people.h"
-#include "scenery.h"
+#include "weather.h"
 
 /* The scene starts so many lines down, and goes on above and below as far as the room has
  * something there. At the top of a room those lines are black. The original has bits of other rows
@@ -21,14 +21,16 @@ static bool fades(const Game *g) { return g->mode == MODE_FADES || g->mode == MO
 
 /* The scene painted anew. False if the place has no paint. */
 static bool draw_scenery(const Game *g, const Rom *rom, int view_x, int view_y, Picture *out) {
-    Scenery s;
-    if (!scenery_paint(rom, &g->room, g->kind, g->area, g->section & 0x7F, g->night, &s)) return false;
+    const Scenery *s = scenery_paint(rom, &g->room, g->kind, g->area, g->section & 0x7F, g->night);
+    if (!s) return false;
+    weather_draw(s, g->scene_steps, change_on(g, CHANGE_WEATHER), view_x, view_y - TOP, out);
+    if (!g->flash_shows && !fades(g)) return true;
     for (int y = 0; y < VIEW_H; y++) {
         const int from = view_y - TOP + y;
-        if (from < 0 || from >= s.h) continue;
-        for (int x = view_x < 0 ? -view_x : 0; x < VIEW_W && view_x + x < s.w; x++) {
-            const uint8_t dot = s.dots[from * s.w + view_x + x], color = dot & 0x3F;
-            out->dot[y][x] = g->flash_shows && dot >> 6 == 1 ? FLASH_COLOR : fades(g) ? clock_darker(g, color) : color;
+        if (from < 0 || from >= s->h) continue;
+        for (int x = view_x < 0 ? -view_x : 0; x < VIEW_W && view_x + x < s->w; x++) {
+            Dot *dot = &out->dot[y][x];
+            *dot = g->flash_shows && s->value[from * s->w + view_x + x] == 1 ? FLASH_COLOR : fades(g) ? clock_darker_dot(g, *dot) : *dot;
         }
     }
     return true;

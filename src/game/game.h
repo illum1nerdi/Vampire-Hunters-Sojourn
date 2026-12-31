@@ -110,6 +110,7 @@ typedef struct Game {
     Front front; /* the title and the like; while it is on, nothing else happens */
     uint64_t changes; /* a bit for each Change that is on */
     uint32_t clock;   /* counts the steps */
+    uint32_t scene_steps; /* counts those in which water, wind and fire in the scene move */
     uint8_t held, pressed; /* buttons */
     uint8_t whip_button;   /* what is written on the whip's button: a letter or BUTTON_SQUARE; 0 is the key Z */
     uint8_t text_wait;     /* pictures between two signs in the new boxes, 0 for the usual 1, or TEXT_AT_ONCE */

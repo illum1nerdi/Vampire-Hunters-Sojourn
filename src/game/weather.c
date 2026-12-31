@@ -1,0 +1,404 @@
+#include "weather.h"
+
+#include <math.h>
+#include <string.h>
+
+enum { TILE = 8, SCREEN_H = 224, DRIPS_MOST = 64, BUBBLES_MOST = 64, SHAFTS_MOST = 16, COLS_MOST = 4 * SCREEN_COLS, LAMP_FAR = 76 };
+
+typedef struct { float r, g, b; } Paint; /* 0 to 255 each */
+
+/* What moves in the room, found once for each painting. */
+static struct {
+    unsigned number;
+    bool grass, ivy, clouds, fog, leaves, falls;
+    int horizon;                 /* the first line of the mountains */
+    int ground[COLS_MOST];       /* the first line of blocks or water under the open air */
+    int drips, bubbles, shafts;
+    struct { int x, from, to; bool wet; } drip[DRIPS_MOST];
+    struct { int from, to, y; } bubble[BUBBLES_MOST];
+    struct { int x, top; } shaft[SHAFTS_MOST];
+} plan;
+
+/* The part of the room that is being drawn. */
+static struct { const Scenery *s; Picture *out; int left, top; double t; int tick; } now;
+
+/* ---- Chance and smoothness ---- */
+
+static float chance(int a, int b) {
+    uint32_t h = (uint32_t)a * 374761393u + (uint32_t)b * 668265263u;
+    h = (h ^ h >> 13) * 1274126177u;
+    return (float)(h ^ h >> 16) / 4294967296.f;
+}
+static float ease(float x) { return x * x * (3 - 2 * x); }
+static float least(float a, float b) { return a < b ? a : b; }
+static float most(float a, float b) { return a > b ? a : b; }
+static int wrapped(int v, int n) { return (v % n + n) % n; }
+
+/* Smooth noise that repeats after n steps across. */
+static float noise(double x, float y, int n) {
+    const int i = (int)floor(x), j = (int)floorf(y), a = wrapped(i, n), b = wrapped(i + 1, n);
+    const float u = ease((float)(x - i)), v = ease(y - (float)j);
+    return (chance(a, j) * (1 - u) + chance(b, j) * u) * (1 - v) + (chance(a, j + 1) * (1 - u) + chance(b, j + 1) * u) * v;
+}
+
+/* ---- Dots ---- */
+
+static Paint paint_of(Dot dot) { return (Paint){ (float)(dot >> 10 & 31) * 255 / 31, (float)(dot >> 5 & 31) * 255 / 31, (float)(dot & 31) * 255 / 31 }; }
+static int part_of(float v) { return v <= 0 ? 0 : v >= 255 ? 31 : (int)(v * 31 / 255 + .5f); }
+static Dot dot_of(Paint p) { return (Dot)(SNES_COLOR | part_of(p.r) << 10 | part_of(p.g) << 5 | part_of(p.b)); }
+
+/* The picture's dot for one of the room, or NULL. */
+static Dot *dot_at(int x, int y) {
+    if (x < 0 || y < 0 || x >= now.s->w || y >= now.s->h) return NULL;
+    x -= now.left, y -= now.top;
+    return x < 0 || y < 0 || x >= VIEW_W || y >= VIEW_H ? NULL : &now.out->dot[y][x];
+}
+static bool in_picture(int x, int y, int reach) {
+    return x + reach >= now.left && x - reach < now.left + VIEW_W && y + reach >= now.top && y - reach < now.top + VIEW_H;
+}
+static void lay(int x, int y, Paint p, float part) {
+    Dot *dot = dot_at(x, y);
+    if (!dot) return;
+    const Paint is = paint_of(*dot);
+    *dot = dot_of((Paint){ is.r + (p.r - is.r) * part, is.g + (p.g - is.g) * part, is.b + (p.b - is.b) * part });
+}
+static int nearest(float v) { return (int)floorf(v + .5f); }
+
+/* ---- The plan ---- */
+
+static uint8_t is_at(const Scenery *s, int x, int y) { return s->is[y / TILE * s->cols + x / TILE]; }
+static bool lit(const Scenery *s, int x, int y) { return s->value[y * s->w + x] != 0; }
+
+static bool in_caves(const Scenery *s) { return s->kind == KIND_WOODS && ((s->area == 3 && s->section < 2) || (s->area == 5 && !s->section)); }
+static bool in_ruins(const Scenery *s) { return s->kind == KIND_MARSH && s->area == 3 && s->section == 2; }
+static bool under_hanging_moss(const Scenery *s) { return s->kind == KIND_WOODS && s->area == 9 && s->section == 2; }
+
+/* Drops hang where stone or moss ends in a tip with a deep fall under it. */
+static bool is_tip(const Scenery *s, int x, int y) {
+    const int at = y / TILE * s->cols + x / TILE;
+    if (!lit(s, x, y) || s->slot[at] != 2 || s->is[at] & IS_WATER) return false;
+    if (!in_ruins(s) && !memchr("\xB7\xB8\xB9\xA6\xC6\xC8\xC9", s->tile[at], 7)) return false;
+    for (int j = y + 1; j < y + 4; j++)
+        for (int i = x - 1; i < x + 2; i++)
+            if (lit(s, i, j)) return false;
+    return true;
+}
+
+static void plan_drips(const Scenery *s) {
+    enum { TIPS_MOST = 4096, DEEP = 26, DOTS_FOR_ONE = 11000, APART = 18, ABOVE = 60 };
+    static struct { int16_t x, y, to; } tip[TIPS_MOST];
+    int tips = 0;
+    for (int y = TILE; y < s->h - 40; y++)
+        for (int x = 6; x < s->w - 6 && tips < TIPS_MOST; x++) {
+            if (!is_tip(s, x, y)) continue;
+            int to = y + 1;
+            while (to < s->h - 1 && !lit(s, x, to)) to++;
+            if (to - y < DEEP || !(is_at(s, x, to) & (IS_BLOCK | IS_WATER))) continue;
+            tip[tips].x = (int16_t)x, tip[tips].y = (int16_t)y, tip[tips++].to = (int16_t)to;
+        }
+    const int wanted = s->w * s->h / DOTS_FOR_ONE;
+    for (int n = 0; tips && n < wanted * 12 && plan.drips < wanted && plan.drips < DRIPS_MOST; n++) {
+        const int i = (int)(chance(n, 77) * (float)tips) % tips;
+        bool free = true;
+        for (int j = 0; free && j < plan.drips; j++) {
+            const int across = tip[i].x - plan.drip[j].x, down = tip[i].y - plan.drip[j].from;
+            free = across >= APART || across <= -APART || down >= ABOVE || down <= -ABOVE;
+        }
+        if (!free) continue;
+        plan.drip[plan.drips].x = tip[i].x, plan.drip[plan.drips].from = tip[i].y, plan.drip[plan.drips].to = tip[i].to;
+        plan.drip[plan.drips++].wet = is_at(s, tip[i].x, tip[i].to) & IS_WATER;
+    }
+}
+
+static void plan_bubbles(const Scenery *s) {
+    enum { DOTS_FOR_ONE = 32 };
+    for (int row = 1; row < s->rows; row++)
+        for (int col = 0, to; col < s->cols; col = to + 1) {
+            const uint8_t *is = s->is + row * s->cols;
+            for (to = col; to < s->cols && is[to] & IS_SWAMP && !(is[to - s->cols] & IS_SWAMP); to++) {}
+            const int wide = (to - col) * TILE;
+            for (int n = 0; n < (wide + DOTS_FOR_ONE / 2) / DOTS_FOR_ONE && plan.bubbles < BUBBLES_MOST; n++) {
+                plan.bubble[plan.bubbles].from = col * TILE + 6, plan.bubble[plan.bubbles].to = to * TILE - 6;
+                plan.bubble[plan.bubbles++].y = row * TILE;
+            }
+        }
+}
+
+/* The broken columns under the open sky crumble. */
+static void plan_dust(const Scenery *s) {
+    enum { FOOT_ROW = 19 };
+    const uint8_t *is = s->is + FOOT_ROW * s->cols;
+    for (int col = 0; col + 3 < s->cols && plan.shafts < SHAFTS_MOST; col++) {
+        if (!(is[col] & IS_SHAFT) || (col && is[col - 1] & IS_SHAFT)) continue;
+        int row = FOOT_ROW;
+        while (row && s->is[(row - 1) * s->cols + col + 1] & IS_SHAFT) row--;
+        plan.shaft[plan.shafts].x = col * TILE + 16, plan.shaft[plan.shafts++].top = row * TILE;
+    }
+}
+
+static void make_plan(const Scenery *s) {
+    enum { AIR = 5 /* rows */ };
+    memset(&plan, 0, sizeof plan);
+    plan.number = s->number;
+    const bool open = s->kind == KIND_WOODS || s->kind == KIND_MARSH || s->kind == KIND_LATER_WOODS;
+    plan.horizon = s->h;
+    bool sky = false;
+    for (int at = 0; at < s->rows * s->cols; at++) {
+        sky |= open && s->is[at] & IS_SKY;
+        if (s->is[at] & IS_PEAK && at / s->cols * TILE < plan.horizon) plan.horizon = at / s->cols * TILE;
+    }
+    for (int col = 0; col < s->cols; col++) {
+        int row = AIR;
+        while (row < SCREEN_ROWS && !(s->is[row * s->cols + col] & (IS_BLOCK | IS_WATER))) row++;
+        plan.ground[col] = row * TILE;
+    }
+    const bool lake = (s->kind == KIND_MARSH && s->area == 3 && s->section > 2) || (s->kind == KIND_LATER_WOODS && s->section == 1 && s->area != 1);
+    plan.clouds = sky;
+    plan.fog = sky && s->kind != KIND_WOODS && !lake;
+    plan.grass = open && !in_caves(s) && !in_ruins(s);
+    plan.leaves = s->kind == KIND_WOODS && !sky && !in_caves(s);
+    plan.falls = in_ruins(s);
+    plan.ivy = s->kind == KIND_CASTLE && !s->section;
+    if (in_caves(s) || in_ruins(s) || under_hanging_moss(s)) plan_drips(s);
+    if (plan.ivy) plan_dust(s);
+    plan_bubbles(s);
+}
+
+/* ---- The scene itself, with what moves in place ---- */
+
+/* How far a dot sways, and when. */
+static float sway(const Scenery *s, int x, int y, float *late) {
+    enum { IVY_TOP = 33, IVY_LONG = 56 };
+    const int at = y / TILE * s->cols + x / TILE;
+    const uint8_t tile = s->tile[at];
+    if (s->is[at] & (IS_PEAK | IS_SKY | IS_BLOCK | IS_WATER)) return 0;
+    if (plan.grass && s->slot[at] && (tile == 0x76 || tile == 0x78)) return *late = (float)(x / TILE) * .55f, 1.15f * (1 - (float)(y % TILE) / 9);
+    if (plan.ivy && s->slot[at] == 2 && tile >= 0x7E && tile <= 0x82 && y > IVY_TOP) return *late = (float)(x / 32) * .9f, 1.35f * powf(least((float)(y - IVY_TOP) / IVY_LONG, 1), 1.6f);
+    return 0;
+}
+
+static void draw_scene(const Scenery *s, bool moves) {
+    const Dot *from = s->frame[moves ? now.tick / 3 % WATER_FRAMES : 0];
+    const float gust = .62f + .38f * (float)sin(now.t * .045);
+    for (int y = 0; y < VIEW_H; y++) {
+        const int room_y = now.top + y;
+        if (room_y < 0 || room_y >= s->h) continue;
+        for (int x = now.left < 0 ? -now.left : 0; x < VIEW_W && now.left + x < s->w; x++) now.out->dot[y][x] = from[room_y * s->w + now.left + x];
+        if (!moves || !(plan.grass || plan.ivy) || room_y >= SCREEN_H) continue;
+        for (int x = now.left < 0 ? -now.left : 0; x < VIEW_W && now.left + x < s->w; x++) {
+            float late = 0;
+            const float far = sway(s, now.left + x, room_y, &late);
+            if (far < .5f) continue;
+            const int by = nearest(far * gust * ((float)sin(now.t * .15 - late) + .3f * (float)sin(now.t * .33 - late * 1.7)));
+            const int room_x = now.left + x - by;
+            if (by && room_x >= 0 && room_x < s->w) now.out->dot[y][x] = from[room_y * s->w + room_x];
+        }
+    }
+    if (!moves || !plan.falls) return;
+    /* Falling water: its tiles repeat after 16 lines. */
+    const int down = (int)floor(now.t * 1.5) % 16;
+    for (int col = now.left / TILE; col <= (now.left + VIEW_W) / TILE && col < s->cols; col++)
+        for (int row = 0, top = -1; row < s->rows; row++) {
+            const int at = row * s->cols + col;
+            if (s->slot[at] != 2 || s->tile[at] < 0xB8 || s->tile[at] > 0xBB) { top = -1; continue; }
+            if (top < 0) top = row * TILE;
+            for (int i = 0; i < TILE * TILE; i++) {
+                const int x = col * TILE + i % TILE, y = row * TILE + i / TILE, up = y - down < top ? y - down + 16 : y - down;
+                Dot *dot = dot_at(x, y);
+                if (dot) *dot = from[up * s->w + x];
+            }
+        }
+}
+
+/* ---- What lies over it ---- */
+
+static void draw_clouds(const Scenery *s) {
+    enum { FIRST = 37, BELOW = 26, LINES_ABOVE = 13 /* of the picture, over the room */ };
+    const Paint color = s->night ? (Paint){ 96, 88, 220 } : (Paint){ 255, 250, 255 };
+    for (int y = FIRST > now.top ? FIRST : now.top; y < plan.horizon + BELOW && y < now.top + VIEW_H; y++) {
+        const float edge = least(1, (float)(y - FIRST) / 10), line = (float)(y + LINES_ABOVE);
+        for (int x = now.left < 0 ? 0 : now.left; x < now.left + VIEW_W && x < s->w; x++) {
+            const uint8_t is = is_at(s, x, y);
+            if (!(is & IS_SKY) && !(is & IS_PEAK && s->value[y * s->w + x] == 1)) continue;
+            const float n = noise((x + now.tick * .22) / 46, line / 6.5f, 16) * .62f + noise((x + now.tick * .36) / 19, line / 3.5f, 40) * .38f;
+            const float thick = floorf(most(0, n - .52f) * 13) / 4 * edge;
+            if (thick > 0) lay(x, y, color, least(.62f, thick * .5f));
+        }
+    }
+}
+
+static void draw_fog(const Scenery *s) {
+    enum { FIRST = 137, GROUND = 192, LINES_ABOVE = 13 };
+    const Paint color = s->night ? (Paint){ 62 * .62f, 74 * .62f, 168 * .62f } : (Paint){ 128 * .72f, 138 * .72f, 164 * .72f };
+    for (int y = FIRST > now.top ? FIRST : now.top; y < GROUND && y < now.top + VIEW_H; y++) {
+        const float line = (float)(y + LINES_ABOVE), off = (float)(y - 184) / 19, height = expf(-off * off) * least(1, (float)(GROUND - y) / 3);
+        for (int x = now.left < 0 ? 0 : now.left; x < now.left + VIEW_W && x < s->w; x++) {
+            if (y >= plan.ground[x / TILE]) continue;
+            const float n = noise((x + now.tick * .30) / 52, line / 15, 14) * .6f + noise((x - now.tick * .17) / 27, line / 8 + 9, 27) * .4f;
+            const float thick = floorf(most(0, n - .25f) * height * 11) / 8;
+            Dot *dot = thick > 0 ? dot_at(x, y) : NULL;
+            if (!dot) continue;
+            const Paint is = paint_of(*dot);
+            *dot = dot_of((Paint){ is.r + color.r * thick, is.g + color.g * thick, is.b + color.b * thick });
+        }
+    }
+}
+
+/* Fire burns unevenly: slow swells with quick dips. */
+static float wobble(int n, int slow) {
+    const int a = now.tick / slow;
+    const float u = ease((float)(now.tick % slow) / (float)slow);
+    return chance(a, n) * (1 - u) + chance(a + 1, n) * u - .5f;
+}
+
+static void draw_candle(int n, int x, int y, int reach) {
+    static uint8_t near[LAMP_FAR * 2][LAMP_FAR * 2]; /* how much of the light is there, of 255 */
+    static int made_for;
+    if (made_for != reach) {
+        made_for = reach;
+        for (int j = 0; j < reach * 2; j++)
+            for (int i = 0; i < reach * 2; i++) {
+                const float g = 1 - hypotf((float)(i - reach) + .5f, ((float)(j - reach) + .5f) * 1.1f) / (float)reach;
+                near[j][i] = g > 0 ? (uint8_t)(255 * least(1, g * sqrtf(g) * 1.25f)) : 0;
+            }
+    }
+    const float fire = .22f * (float)sin(now.tick * .11 + n * 2.3) + wobble(n * 31, 3) * .5f + least(0, wobble(n * 17, 8) + .2f) * .9f;
+    for (int j = 0; j < reach * 2; j++)
+        for (int i = 0; i < reach * 2; i++) {
+            Dot *dot = near[j][i] ? dot_at(x - reach + i, y - reach + j) : NULL;
+            if (!dot || !(*dot & 0x7FFF)) continue;
+            const Paint is = paint_of(*dot);
+            const float a = 1 + fire * .66f * (float)near[j][i] / 255;
+            *dot = dot_of((Paint){ is.r * a, is.g * a * (1 + fire * .10f), is.b * a });
+        }
+    for (int e = -4; e <= 3; e += 7) {
+        const float high = chance(now.tick / 2, n * 7 + e);
+        const int lean = chance(now.tick / 3, n * 5 + e) > .5f;
+        for (int j = -7; j <= -4; j++)
+            for (int i = -1; i < 3; i++) lay(x + e + i, y + j, (Paint){ 14, 8, 4 }, 1);
+        for (int i = 0; i < 2; i++) lay(x + e + i, y - 4, high > .3f ? (Paint){ 255, 224, 120 } : (Paint){ 255, 150, 40 }, 1);
+        lay(x + e + lean, y - 5, (Paint){ 255, 178, 50 }, 1);
+        if (high > .45f) lay(x + e + lean, y - 6, (Paint){ 250, 118, 24 }, 1);
+        if (high > .82f) lay(x + e + lean, y - 7, (Paint){ 196, 64, 12 }, 1);
+    }
+}
+
+/* Things that come again and again, each in its own time: how far it is, and which time this is. */
+static float since(int n, int from, int more, int seed, int *turn) {
+    const int lasts = from + (int)(chance(n, seed) * (float)more);
+    const double at = now.t + floor(chance(n, seed + 100) * (float)lasts);
+    *turn = (int)(at / lasts);
+    return (float)(at - (double)*turn * lasts);
+}
+
+static void draw_drip(int n) {
+    enum { GROWS = 26 };
+    const float falls = .22f;
+    const Paint blue = { 150, 200, 240 }, pale = { 205, 232, 255 };
+    const int x = plan.drip[n].x, from = plan.drip[n].from, to = plan.drip[n].to;
+    int turn;
+    const float u = since(n, 62, 58, 3, &turn), lands = sqrtf((float)(to - from - 2) / falls);
+    if (x < now.left - 16 || x > now.left + VIEW_W + 16) return;
+    if (u < GROWS) {
+        lay(x, from + 1, blue, .35f + .6f * u / GROWS);
+        if (u > 14) lay(x, from + 2, (Paint){ 205, 236, 255 }, .9f);
+        if (u > 22) lay(x, from + 3, blue, .8f);
+    } else if (u - GROWS < lands) {
+        const float q = u - GROWS;
+        const int y = nearest((float)(from + 3) + falls * q * q);
+        if (y >= to) return;
+        lay(x, y - 1, pale, 1), lay(x, y, (Paint){ 240, 250, 255 }, 1);
+        if (q > 4) lay(x, y - 2, blue, .8f);
+        if (q > 8) lay(x, y - 3, blue, .45f);
+    } else {
+        static const int UP[4] = { 0, 1, 1, 0 }, HIGH[3] = { 1, 2, 1 };
+        const int q = (int)((u - GROWS - lands) / 2);
+        if (plan.drip[n].wet) {
+            for (int e = -1; q < 5 && e <= 1; e += 2) {
+                lay(x + e * (1 + q * 2), to + 1, (Paint){ 220, 236, 255 }, .85f - (float)q * .15f);
+                lay(x + e * q * 2, to + 1, (Paint){ 200, 224, 255 }, .6f - (float)q * .12f);
+            }
+            if (q < 2) lay(x, to - 1 - q, (Paint){ 235, 246, 255 }, 1);
+        } else if (q < 4) {
+            for (int e = -1; e <= 1; e += 2) lay(x + e * (1 + q), to - 1 - UP[q], pale, .95f - (float)q * .18f);
+            if (q < 1) lay(x, to - 1, (Paint){ 235, 248, 255 }, 1);
+            if (q < 3) lay(x + (n % 2 ? 1 : -1) * (q + 2), to - 2 - HIGH[q], pale, .8f);
+        }
+    }
+}
+
+/* The swamp is purple by day and blue at night, and so are its bubbles. */
+static void slime(int x, int y, float r, float g, float b, float part) {
+    lay(x, y, now.s->night ? (Paint){ r * .42f, g * .95f, b } : (Paint){ r, g, b }, part);
+}
+
+static void draw_bubble(int n) {
+    int turn;
+    const float u = since(n, 46, 50, 2, &turn);
+    const int x = plan.bubble[n].from + (int)(chance(n * 13 + 1, turn) * (float)(plan.bubble[n].to - plan.bubble[n].from)), y = plan.bubble[n].y + 3 + (int)(chance(n * 7 + 2, turn) * 13);
+    if (!in_picture(x, y, 8)) return;
+    if (u < 6) slime(x, y, 214, 96, 206, .7f);
+    else if (u < 13) {
+        for (int i = -1; i < 2; i++) slime(x + i, y, 206, 84, 196, .85f);
+        slime(x, y - 1, 236, 140, 226, 1);
+    } else if (u < 30) {
+        for (int i = -2; i < 3; i++) slime(x + i, y, 120, 20, 132, 1);
+        for (int i = -2; i < 3; i += 4) slime(x + i, y - 1, 206, 84, 196, 1);
+        for (int i = -1; i < 2; i++) slime(x + i, y - 2, 226, 116, 214, 1), slime(x + i, y - 1, 158, 40, 160, 1);
+        slime(x - 1, y - 2, 255, 206, 250, 1);
+    } else if (u < 34) {
+        for (int e = -1; e <= 1; e += 2) slime(x + e * 3, y - 1, 240, 160, 232, .9f), slime(x + e * 2, y - 3, 240, 160, 232, .9f);
+    } else if (u < 42) {
+        for (int e = -1; e <= 1; e += 2)
+            for (int i = 0; i < 2; i++) slime(x + e * (2 + (int)(u - 34) / 2 + i), y, 206, 84, 196, .6f);
+    }
+}
+
+static void draw_leaf(const Scenery *s, int n) {
+    enum { FROM = 39, LAST = 190 };
+    int turn;
+    const float u = since(n, 190, 90, 4, &turn);
+    const int x = nearest(8 + chance(n * 3 + 5, turn) * (float)(s->w - 16) + (float)sin(u * .085 + n) * 9 + u * .10f), y = nearest(FROM + u * .72f);
+    if (!in_picture(x, y, 4) || x < 0 || x >= s->w || y > LAST || y >= plan.ground[x / TILE]) return;
+    Paint c = n % 3 ? (Paint){ 214, 150, 40 } : (Paint){ 196, 92, 30 };
+    if (s->night) c = (Paint){ c.r * .45f, c.g * .65f, c.b + 90 };
+    lay(x, y, c, 1);
+    switch ((int)(u / 5 + (float)n) % 4) {
+    case 0: lay(x + 1, y, c, 1), lay(x + 2, y - 1, c, .8f); break;
+    case 1: lay(x + 1, y, c, .9f); break;
+    case 2: lay(x + 1, y + 1, c, 1), lay(x - 1, y, c, .8f); break;
+    default: lay(x, y + 1, c, .8f);
+    }
+}
+
+static void draw_mote(int n) {
+    enum { ROOF = 85, FLOOR = 191 };
+    int turn;
+    const float u = since(n, 120, 120, 4, &turn);
+    const int k = (int)(chance(n, 9) * (float)plan.shafts) % plan.shafts;
+    const bool crumbles = n % 2;
+    const float x = (float)plan.shaft[k].x + (chance(n * 3 + 5, turn) - .5f) * (crumbles ? 34 : 120) + (float)sin(u * .05 + n) * 3;
+    const float y = (float)(crumbles ? plan.shaft[k].top + 7 : ROOF) + u * (.35f + chance(n, 1) * .35f);
+    if (y > FLOOR) return;
+    const float part = least(1, u / 12) * least(1, (FLOOR - y) / 20) * (crumbles ? .95f : .7f);
+    lay(nearest(x), nearest(y), (Paint){ 184, 176, 164 }, part);
+    if (n % 5 == 0) lay(nearest(x) + 1, nearest(y), (Paint){ 150, 142, 134 }, part * .8f);
+}
+
+void weather_draw(const Scenery *s, uint32_t steps, bool moves, int left, int top, Picture *out) {
+    enum { DOTS_FOR_LEAF = 53, MOTES_FOR_SHAFT = 9 };
+    if (plan.number != s->number) make_plan(s);
+    now.s = s, now.out = out, now.left = left, now.top = top;
+    now.t = steps * 2. / 9, now.tick = (int)now.t;
+    draw_scene(s, moves);
+    if (!moves) return;
+    if (plan.clouds) draw_clouds(s);
+    if (plan.fog) draw_fog(s);
+    const int reach = s->area < 7 ? LAMP_FAR : 48;
+    for (int n = 0; n < s->lamps; n++)
+        if (in_picture(s->lamp[n].x, s->lamp[n].y, reach)) draw_candle(n, s->lamp[n].x, s->lamp[n].y, reach);
+    for (int n = 0; n < plan.drips; n++) draw_drip(n);
+    for (int n = 0; n < plan.bubbles; n++) draw_bubble(n);
+    for (int n = 0; plan.leaves && n < s->w / DOTS_FOR_LEAF; n++) draw_leaf(s, n);
+    for (int n = 0; n < plan.shafts * MOTES_FOR_SHAFT; n++) draw_mote(n);
+}

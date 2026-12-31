@@ -534,6 +534,7 @@ void game_step(Game *g, const Rom *rom, uint8_t buttons) {
     }
     if (pauses(g, rom)) return; /* not before the dark is over */
     if (g->dark) g->dark--;
+    if (g->mode == MODE_PLAY || g->mode == MODE_SHAKES) g->scene_steps++;
     switch (g->mode) {
     case MODE_PLAY:
         play(g, rom);
