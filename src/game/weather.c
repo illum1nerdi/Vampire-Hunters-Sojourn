@@ -10,7 +10,7 @@ typedef struct { float r, g, b; } Paint; /* 0 to 255 each */
 /* What moves in the room, found once for each painting. */
 static struct {
     unsigned number;
-    bool grass, ivy, clouds, fog, leaves;
+    bool grass, ivy, clouds, fog, veil, leaves;
     Paint leaf[2];               /* the light and the middle shade of the trees' leaves */
     int horizon;                 /* the first line of the mountains */
     int ground[COLS_MOST];       /* the first line of blocks or water under the open air */
@@ -73,6 +73,8 @@ static bool lit(const Scenery *s, int x, int y) { return s->value[y * s->w + x] 
 
 static bool in_caves(const Scenery *s) { return s->kind == KIND_WOODS && ((s->area == 3 && s->section < 2) || (s->area == 5 && !s->section)); }
 static bool in_ruins(const Scenery *s) { return s->kind == KIND_MARSH && s->area == 3 && s->section == 2; }
+/* The five mansions' first areas are the walls with their gates. The areas after them are the rooms inside. */
+static bool before_mansion(const Scenery *s) { return s->kind == KIND_MANSION && s->area < 5 && !s->section; }
 static bool under_hanging_moss(const Scenery *s) { return s->kind == KIND_WOODS && s->area == 9 && s->section == 2; }
 
 /* Drops hang where stone or moss ends in a tip with a deep fall under it. */
@@ -205,6 +207,7 @@ static void make_plan(const Scenery *s) {
     const bool lake = (s->kind == KIND_MARSH && s->area == 3 && s->section > 2) || (s->kind == KIND_LATER_WOODS && s->section == 1 && s->area != 1);
     plan.clouds = sky;
     plan.fog = sky && s->kind != KIND_WOODS && !lake;
+    plan.veil = before_mansion(s);
     plan.grass = open && !in_caves(s) && !in_ruins(s);
     plan.leaves = s->kind == KIND_WOODS && !sky && !in_caves(s);
     if (in_ruins(s)) plan_falls(s);
@@ -277,6 +280,22 @@ static void draw_fog(const Scenery *s) {
             if (!dot) continue;
             const Paint is = paint_of(*dot);
             *dot = dot_of((Paint){ is.r + color.r * thick, is.g + color.g * thick, is.b + color.b * thick });
+        }
+    }
+}
+
+/* Fog in front of the mansions, over the whole picture. It hides what is behind it, and drifts in three layers. */
+static void draw_veil(const Scenery *s) {
+    enum { STEPS = 32, LINES_ABOVE = 13 };
+    const float cover = .54f, drift = .42f, denser_below = .16f;
+    const Paint dim = s->night ? (Paint){ 30, 37, 92 } : (Paint){ 84, 92, 112 }, pale = s->night ? (Paint){ 84, 98, 184 } : (Paint){ 176, 184, 202 };
+    for (int y = now.top < 0 ? 0 : now.top; y < s->h && y < now.top + VIEW_H; y++) {
+        const float line = (float)(y + LINES_ABOVE);
+        for (int x = now.left < 0 ? 0 : now.left; x < now.left + VIEW_W && x < s->w; x++) {
+            const float n = noise((x + now.tick * .30) / 84, line / 22, 12) * .45f + noise((x - now.tick * .17) / 43, line / 12 + 9, 24) * .33f + noise((x + now.tick * .48) / 19, line / 6 + 31, 54) * .22f;
+            const float hides = floorf(most(0, least(.94f, cover + (n - .5f) * drift + (float)(y - SCREEN_H / 2) / SCREEN_H * denser_below)) * STEPS) / STEPS;
+            const float light = most(0, least(1, (n - .12f) * 1.15f));
+            lay(x, y, (Paint){ dim.r + (pale.r - dim.r) * light, dim.g + (pale.g - dim.g) * light, dim.b + (pale.b - dim.b) * light }, hides);
         }
     }
 }
@@ -471,6 +490,7 @@ void weather_draw(const Scenery *s, uint32_t steps, bool moves, int left, int to
     if (!moves) return;
     if (plan.clouds) draw_clouds(s);
     if (plan.fog) draw_fog(s);
+    if (plan.veil) draw_veil(s);
     const int reach = s->area < 7 ? LAMP_FAR : 48;
     for (int n = 0; n < s->lamps; n++)
         if (in_picture(s->lamp[n].x, s->lamp[n].y, reach)) draw_candle(n, s->lamp[n].x, s->lamp[n].y, reach);

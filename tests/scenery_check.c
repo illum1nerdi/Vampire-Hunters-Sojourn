@@ -86,11 +86,11 @@ static int check_weather(const Scenery *s, double *longest) {
     return moved;
 }
 
-/* Mansions, the church and daylight in the towns are still, but for water. */
+/* Rooms in mansions, the church and daylight in the towns are still, but for water. Fog drifts at the five mansions' gates. */
 static bool stands_still(const Scenery *s) {
     for (int i = 0; i < s->rows * s->cols; i++)
         if (s->is[i] & IS_WATER) return false;
-    return s->kind == KIND_MANSION || (s->kind == KIND_TOWN && !s->lamps) || (s->kind == KIND_CASTLE && s->section) || (s->kind == KIND_LATER_WOODS && s->area == 1 && !s->section);
+    return (s->kind == KIND_MANSION && (s->area >= 5 || s->section)) || (s->kind == KIND_TOWN && !s->lamps) || (s->kind == KIND_CASTLE && s->section) || (s->kind == KIND_LATER_WOODS && s->area == 1 && !s->section);
 }
 
 /* Paints a place in steps, as while the picture is black. Returns how many it took. */
