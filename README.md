@@ -37,7 +37,7 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
   original, each with its own switch.
   `src/game/looks.c` shades the enemies in three more looks, True colors, Darker and SNES colors, worked out
   from your ROM while the game runs; `src/game/snes.c` paints the last one. `src/game/people.c` paints Simon, the people and his weapons in the SNES's colors,
-  up to 15 for each figure, and `src/game/scenery.c` shades the scenes behind them, with round lamplight in the towns at night.
+  up to 15 for each figure, `src/game/hud.c` draws the HUD and the sky window in them too, and `src/game/scenery.c` shades the scenes behind them, with round lamplight in the towns at night.
   `src/game/arrange.c` reads the tunes from your ROM and makes the fuller music when the game starts;
   `src/game/tunes.c` says what each tune gets.
 - `tools/art/road.py`: draws the picture above, which also stands behind the first start's box (`src/game/road.c`).

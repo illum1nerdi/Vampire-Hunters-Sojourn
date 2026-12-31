@@ -1,19 +1,18 @@
 /* Checks the HUD: it stays in its corner, shows the right health and number, blinks only when health is low,
  * and gives way to the original's life bar when its switch is off.
  *
- * usage: hud_check ROM [OFF ON]     writes the game's picture without and with it, one color number a dot */
+ * usage: hud_check ROM [OFF ON]     writes the game's picture without and with it, two bytes a dot */
 #include <stdio.h>
 #include <string.h>
 
 #include "game/hud.h"
 #include "game/render.h"
 #include "platform/romfile.h"
-#include "numbers.h"
 
 enum { W = 256, H = 240, UNTOUCHED = 0xFF };
 
 static Rom rom;
-static Dot picture[H][W], other[H][W];
+static Dot picture[H][W], other[H][W], none[H][W];
 static int bad;
 
 static void check(bool good, const char *what, const HudState *s) {
@@ -32,7 +31,7 @@ static int digits(Dot from[H][W]) {
     for (int d = 0; d < 5; d++) {
         bool drawn = false;
         for (int y = 23; y < 31; y++)
-            for (int x = 0; x < 8; x++) drawn |= from[y][37 + d * 8 + x] == 0x37 || from[y][37 + d * 8 + x] == 0x17;
+            for (int x = 0; x < 8; x++) drawn |= from[y][37 + d * 8 + x] != UNTOUCHED && from[y][37 + d * 8 + x] != SNES_COLOR; /* its edge is black */
         n += drawn;
     }
     return n;
@@ -51,12 +50,13 @@ int main(int argc, char **argv) {
                 for (int y = 0; y < H; y++)
                     for (int x = 0; x < W; x++) {
                         out |= picture[y][x] != UNTOUCHED && (x >= HUD_W || y >= HUD_H);
-                        wrong |= picture[y][x] != UNTOUCHED && picture[y][x] > 0x3F;
+                        wrong |= picture[y][x] != UNTOUCHED && !(picture[y][x] & SNES_COLOR);
                     }
                 check(!out, "it draws outside its corner", &s);
-                check(!wrong, "not a color number", &s);
+                check(!wrong, "not a color of the SNES", &s);
                 int full = 0;
-                while (picture[12][26 + full] == 0x16) full++;
+                draw(none, &(HudState){ 0, most, s.hearts, weapon, weapon, 0 });
+                while (picture[13][26 + full] != none[13][26 + full]) full++;
                 check(full == health, "the bar shows another health", &s);
                 s.clock = 16;
                 draw(other, &s);
@@ -89,7 +89,7 @@ int main(int argc, char **argv) {
         check(same == on, on ? "the game doesn't show it" : "the game shows it with the switch off", &now);
         if (argc > 2 + on) {
             FILE *file = fopen(argv[2 + on], "wb");
-            if (file) fwrite(picture_numbers(&frame), 1, NUMBERS, file), fclose(file);
+            if (file) fwrite(frame.dot, 1, sizeof frame.dot, file), fclose(file);
         }
     }
     printf("%d states and 10000 numbers, %d bad\n", states, bad);

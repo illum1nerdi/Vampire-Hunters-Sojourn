@@ -5,7 +5,7 @@
  * GROUP is the player's option that it belongs to: GRAPHICS, MUSIC or GAMEPLAY, or ITSELF for one
  * that is an option of its own. The rules ask
  * change_on(game, CHANGE_ID). With all of them off it must play like the original. */
-CHANGE(HUD, "hud", GRAPHICS, "A gold medallion with the sub weapon, a level life bar and the hearts, at the top left. The original shows only health, as an upright bar.")
+CHANGE(HUD, "hud", GRAPHICS, "A gold medallion with the sub weapon, a level life bar and the hearts, at the top left, in the SNES's colors. The original shows only health, as an upright bar.")
 CHANGE(SKY, "sky", GRAPHICS, "A window at the top right shows the sun or the moon on its way, with the day beside it. The original shows the time only in the box behind Start.")
 CHANGE(SCENERY, "scenery", GRAPHICS, "Towns, roads, mansions and the castle are lit from above, with round lamplight in the towns at night, stars, calm water and faint walls in the dark. The original colors each part evenly.")
 CHANGE(PEOPLE, "people", GRAPHICS, "Simon, the people and his weapons are painted in the SNES's colors. The original has three to a palette.")

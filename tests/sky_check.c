@@ -49,7 +49,7 @@ static void window(void) {
             hud_draw_sky(&rom, &(Sky){ day, m / 60, m % 60, night }, frame.dot[0], VIEW_W);
             bool out = false;
             for (int y = 0; y < VIEW_H; y++)
-                for (int x = 0; x < VIEW_W; x++) out |= frame.dot[y][x] != UNTOUCHED && (x < SKY_X || y >= SKY_H || frame.dot[y][x] > 0x3F);
+                for (int x = 0; x < VIEW_W; x++) out |= frame.dot[y][x] != UNTOUCHED && (x < SKY_X || y >= SKY_H || !(frame.dot[y][x] & SNES_COLOR));
             check(!out, "the window leaves its corner", m);
         }
     /* While the text about it is there, it is not night or day yet. */
