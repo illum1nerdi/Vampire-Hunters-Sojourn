@@ -88,7 +88,7 @@ static const Enemy ENEMIES[] = {
       { { .tone = { { 1, "k", 0 }, { 2, "R", 0 } } },
         { .whole = 0 } } },
     /* blob */
-    { { 0x3C, 0x3D, 0x3E, 0x8A, 0x87, 0x88 },
+    { { 0x3C, 0x3D, 0x3E, 0x87, 0x88, 0x89, 0x8A },
       { { .tone = { { 9, "bBB", 0.05 }, { 10, "P", 0.3 }, { 11, "k", 0 } }, .ink = 'b', .ink_from = 0.4 },
         { .tone = { { 9, "BP", -0.02 }, { 10, "PPW", 0 }, { 11, "b", 0 } } } } },
     /* rolling rock */

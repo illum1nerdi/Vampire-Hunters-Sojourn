@@ -10,7 +10,7 @@
 
 enum { X = 128, Y = 120, NUMBERS = VIEW_W * VIEW_H };
 /* Of all that is added up below, as it was when it matched the approved mockups. */
-static const uint32_t APPROVED = 0x9EF2C935, APPROVED_SNES = 0x1706119D;
+static const uint32_t APPROVED = 0x7AA7EC05, APPROVED_SNES = 0x5C3649CD;
 
 static Rom rom;
 static int bad;
