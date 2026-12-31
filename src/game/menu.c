@@ -100,7 +100,7 @@ static const OptionRow OPTIONS[OPTION_COUNT] = {
     [OPTION_UP] = { "UP AND WHIP THROWS", { "ON", "OFF" }, { "UP AND THE WHIP'S BUTTON THROW THE SUB WEAPON TOO, AS IN THE ORIGINAL.", "ONLY THE SUB WEAPON'S OWN BUTTON THROWS IT." } },
     [OPTION_TEXT] = { "TEXT SPEED", { "FAST", "NORMAL", "SLOW" }, { "PEOPLE FINISH TALKING AT ONCE.", "THREE TIMES THE ORIGINAL'S PACE.", "THE ORIGINAL'S PACE." } },
     [OPTION_PAD] = { "CONTROLLER", { "AUTO", "XBOX", "PLAYSTATION", "SWITCH" }, { "THE GAME FINDS OUT WHICH CONTROLLER YOU HAVE.", "SHOWS THE SIGNS OF AN XBOX CONTROLLER.", "SHOWS THE SIGNS OF A PLAYSTATION CONTROLLER.", "SHOWS THE SIGNS OF A SWITCH CONTROLLER." } },
-    [OPTION_QUIT] = { "QUIT TO TITLE", { NULL }, { "LEAVES THIS GAME. SAVE IT FIRST TO KEEP IT." } },
+    [OPTION_QUIT] = { "QUIT GAME", { NULL }, { "BACK TO THE MAIN MENU. SAVE YOUR GAME FIRST." } },
 };
 
 static int value_count(int option) {
@@ -137,6 +137,7 @@ void menu_open(Game *g) {
 
 void menu_saved(Game *g, bool done, Slot now) {
     g->slots[g->menu.slot] = now;
+    if (done) g->last_slot = g->menu.slot;
     g->menu.said = done ? 1 : 2;
     game_sound(g, done ? SOUND_BOUGHT : SOUND_REFUSED);
 }
@@ -218,10 +219,10 @@ static bool options_step(Game *g, Keys k) {
     return true;
 }
 
-static bool slot_moves(Game *g, Keys k) {
+static bool slot_moves(Game *g, Keys k, int count) {
     Menu *m = &g->menu;
     if (!k.down) return false;
-    m->slot = (uint8_t)around(m->slot, k.down, SLOTS);
+    m->slot = (uint8_t)around(m->slot, k.down, count);
     m->said = 0;
     m->sure = false;
     game_sound(g, SOUND_CHOOSES);
@@ -230,7 +231,7 @@ static bool slot_moves(Game *g, Keys k) {
 
 static void save_step(Game *g, Keys k) {
     Menu *m = &g->menu;
-    if (slot_moves(g, k) || !k.yes) return;
+    if (slot_moves(g, k, SLOTS) || !k.yes) return;
     if (g->slots[m->slot].state != SLOT_EMPTY && !m->sure) {
         m->sure = true;
         m->said = 0;
@@ -268,6 +269,7 @@ bool menu_step(Game *g, const Rom *rom) {
     case PAGE_OPTIONS:
         if (options_step(g, k)) break;
         game_title(g);
+        g->front.at_once = true;
         return true;
     default: save_step(g, k); break;
     }
@@ -280,13 +282,18 @@ bool menu_has_saved(const Game *g) {
     return false;
 }
 
-bool menu_load_step(Game *g) {
+LoadStep menu_load_step(Game *g) {
+    enum { PASSWORD = SLOTS };
+    Menu *m = &g->menu;
     const Keys k = keys_of(g);
-    if (k.no) return false;
-    if (slot_moves(g, k) || !(k.yes || g->pressed & BUTTON_START)) return true;
-    if (g->slots[g->menu.slot].state == SLOT_FULL) g->wish = WISH_LOAD;
+    if (!k.no && (slot_moves(g, k, SLOTS + 1) || !(k.yes || g->pressed & BUTTON_START))) return LOAD_STAYS;
+    if (k.no || m->slot == PASSWORD) {
+        m->slot = 0; /* the page that saves has no fourth */
+        return k.no ? LOAD_LEAVES : LOAD_TYPES;
+    }
+    if (g->slots[m->slot].state == SLOT_FULL) g->wish = WISH_LOAD;
     else game_sound(g, SOUND_REFUSED);
-    return true;
+    return LOAD_STAYS;
 }
 
 /* ---- the picture ---- */
@@ -636,15 +643,19 @@ void menu_draw(const Game *g, const Rom *rom, Picture *out) {
 }
 
 void menu_load_draw(const Game *g, const Rom *rom, Picture *out) {
-    enum { ABOUT_Y = 168 };
+    enum { WORD_X = 56, WORD_Y = 166, RULE = 180, ABOUT_Y = 191 };
     const Sheet s = sheet_at(rom, 0, 0, out);
+    const int slot = g->menu.slot;
+    const bool types = slot == SLOTS, full = !types && g->slots[slot].state == SLOT_FULL;
     picture_clear(out, BLACK);
     put_box(rom, out);
-    put_text(&s, "SAVED GAMES", LEFT, HEAD_Y, WHITE);
+    put_text(&s, "LOAD GAME", LEFT, HEAD_Y, WHITE);
     draw_slots(&s, g);
-    const bool full = g->slots[g->menu.slot].state == SLOT_FULL;
-    put_words(&s, full ? "GOES ON WHERE YOU LAST STOOD." : "THERE IS NO GAME HERE.", ABOUT_Y, WHITE);
+    if (types) put_pointer(&s, g, 31, WORD_Y);
+    put_text(&s, "PASSWORD", WORD_X, WORD_Y, types ? WHITE : GRAY);
+    put_rule(&s, RULE);
+    put_words(&s, types ? "TYPE A PASSWORD." : full ? "GOES ON WHERE YOU LAST STOOD." : "THERE IS NO GAME HERE.", ABOUT_Y, WHITE);
     Help h = { &s, g, LEFT };
-    if (full) help_yes(&h, "PLAY");
+    if (types || full) help_yes(&h, types ? "TYPE" : "PLAY");
     help_no(&h, "LEAVE");
 }

@@ -207,6 +207,10 @@ static void options(void) {
     check(game.mode == MODE_MENU && !game.front.part && !game.menu.sure, "no isn't no", 0);
     press(BUTTON_WHIP), press(BUTTON_WHIP);
     check(game.front.part != FRONT_NONE, "he can't quit", 0);
+    for (int i = 0; i < 8; i++) {
+        game_step(&game, &rom, 0);
+        check(game.front.part == FRONT_MENU, "quitting doesn't lead to the main menu", i);
+    }
 }
 
 /* In a place's middle, as if he had walked there. */
@@ -322,17 +326,36 @@ static void saving(void) {
     press(BUTTON_START);
     for (int i = 0; i < 10; i++) press(0);
     picture("title-menu");
-    check(game.front.part == FRONT_MENU && game.front.offers, "the title doesn't offer the saved games", game.front.part);
+    check(front_chooses(&game) && game.front.offers && game.front.chosen == LINE_CONTINUE, "the title doesn't offer to continue", game.front.part);
     press(BUTTON_UP);
     press(0);
-    picture("title-chosen");
-    press(BUTTON_START);
-    check(game.front.part == FRONT_LOADS, "they don't come", game.front.part);
+    picture("title-quit");
+    press(BUTTON_JUMP);
+    check(game.front.chosen == LINE_QUIT && game.wish != WISH_QUIT, "the last line isn't the end", game.front.chosen);
+    game_step(&game, &rom, BUTTON_START);
+    check(game.wish == WISH_QUIT, "he can't end the game", game.wish);
+    game_step(&game, &rom, 0);
+    press(BUTTON_UP), press(BUTTON_START);
+    check(game.front.part == FRONT_LOADS, "the saved games don't come", game.front.part);
     picture("title-loads");
     press(BUTTON_JUMP);
     check(game.front.part == FRONT_MENU, "he can't leave them", game.front.part);
     for (int i = 0; i < 10; i++) press(0);
-    press(BUTTON_SELECT), press(BUTTON_SELECT), press(BUTTON_START), press(BUTTON_WHIP);
+    press(BUTTON_DOWN), press(BUTTON_DOWN), press(BUTTON_WHIP), press(BUTTON_UP);
+    picture("title-password");
+    press(BUTTON_WHIP);
+    check(game.front.part == FRONT_ENTER && game.menu.slot == 0, "no way to the passwords", game.front.part);
+    game_title(&game);
+    for (int i = 0; i < 5; i++) press(0);
+    press(BUTTON_START);
+    for (int i = 0; i < 10; i++) press(0);
+    /* Continue takes the one saved last, not the first. */
+    game.slots[2] = game.slots[0], game.last_slot = 2;
+    game_step(&game, &rom, BUTTON_START);
+    check(game.wish == WISH_LOAD && game.menu.slot == 2, "it's another game that goes on", game.menu.slot);
+    game.slots[2].state = SLOT_EMPTY;
+    game_step(&game, &rom, 0);
+    press(BUTTON_WHIP);
     check(!game.front.part, "the game doesn't go on", game.front.part);
     wait_for_play();
     Game now = game;

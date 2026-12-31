@@ -333,6 +333,8 @@ static void start_over(Game *g) {
     new.text_wait = g->text_wait;
     memcpy(new.option, g->option, sizeof new.option);
     memcpy(new.slots, g->slots, sizeof new.slots);
+    new.last_slot = g->last_slot;
+    new.news = g->news;
     new.held = g->held;
     new.held_before = g->held_before;
     new.pressed = g->pressed;

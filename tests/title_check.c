@@ -12,7 +12,7 @@
 
 enum { TILE = 8, PAGE = 256, TITLE_TOP = 56, FIRST_FIGURE = 184, STEPS = 30000 };
 /* Of all that is added up below, as it was when it matched the approved mockups. */
-static const uint32_t APPROVED_USA = 0x5428A989, APPROVED_EUROPE = 0x63467548;
+static const uint32_t APPROVED_USA = 0xE47C1E1C, APPROVED_EUROPE = 0x170BF3E8;
 
 static Rom rom;
 static Game game, plain;
@@ -145,12 +145,17 @@ static void see_words(const char *name, int number) {
 
 static void see_passwords(void) {
     both_start();
+    game.slots[0].state = plain.slots[0].state = SLOT_EMPTY;
     front_title(&game);
     front_title(&plain);
     for (int i = 0; i < 5; i++) step(0);
     step(BUTTON_START);
     for (int i = 0; i < 12; i++) step(0);
     step(BUTTON_SELECT);
+    step(0);
+    step(BUTTON_START); /* the saved games, and the passwords under them */
+    step(0);
+    step(BUTTON_UP);
     step(0);
     step(BUTTON_START);
     for (int i = 0; i < 8; i++) {

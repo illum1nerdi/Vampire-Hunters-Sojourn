@@ -11,6 +11,7 @@
 #include "platform/settings.h"
 #include "platform/speaker.h"
 #include "platform/tube.h"
+#include "platform/update.h"
 
 #define TITLE "Vampire Hunter's Sojourn"
 #ifdef SDL_PLATFORM_ANDROID
@@ -30,6 +31,8 @@ static Settings settings;
 enum { ORIGINAL_WAIT = 5 };
 /* The window lost the player or the controller. Any button goes on. */
 static bool held_up;
+/* The box about a new version goes on by itself, also while he does something else or Android asks him. */
+static bool can_wait(void) { return game.mode == MODE_PLAY && !game.news.page; }
 static bool window_wide; /* the shape it was given */
 
 typedef struct {
@@ -165,6 +168,56 @@ static uint8_t whip_button(void) {
     return settings.pad == PAD_AUTO ? input_whip_button() : WRITTEN[settings.pad];
 }
 
+/* ---- a newer version ---- */
+
+/* Opens the box's pages in the main menu. The game offers a new version by itself once. */
+static void follow_update(void) {
+    enum { READABLE = 45 }; /* steps in which he sees that it looks */
+    static bool offered;
+    News *n = &game.news;
+    const UpdateState now = update_now();
+    if (!front_chooses(&game) || !change_on(&game, CHANGE_MENUS)) return;
+    if (now == UPDATE_FOUND) SDL_strlcpy(n->fresh, update_version(), sizeof n->fresh);
+    switch (n->page) {
+    case NEWS_SHUT:
+        if (now != UPDATE_FOUND || offered || !update_possible()) return;
+        offered = true;
+        news_open(&game, NEWS_ASKS);
+        break;
+    case NEWS_CHECKS:
+        offered = true;
+        if (n->clock < READABLE) return;
+        if (now == UPDATE_FOUND) news_open(&game, update_possible() ? NEWS_ASKS : NEWS_ELSEWHERE);
+        if (now == UPDATE_NOTHING) update_look(); /* the download he stopped was still ending */
+        if (now == UPDATE_NEWEST) news_open(&game, NEWS_NEWEST);
+        if (now == UPDATE_OFFLINE) news_open(&game, NEWS_OFFLINE);
+        break;
+    case NEWS_LOADS: case NEWS_CONFIRMS:
+        n->percent = (uint8_t)update_percent();
+        n->problem = update_problem();
+        if (now == UPDATE_READY) update_install();
+        if (now == UPDATE_CONFIRM && n->page != NEWS_CONFIRMS) news_open(&game, NEWS_CONFIRMS);
+        if (now == UPDATE_FAILED) news_open(&game, NEWS_FAILED);
+        if (now == UPDATE_NOTHING) news_open(&game, NEWS_SHUT); /* he said no to Android */
+        break;
+    default: break;
+    }
+}
+
+#ifdef UPDATE_SOURCE /* only in the builds for tests/compare_update.py: goes to the menu and answers */
+static uint8_t answer_for_test(void) {
+    const char *answer = SDL_getenv("UPDATE_ANSWER");
+    if (!answer || game.clock % 2) return 0;
+    if (game.front.part == FRONT_TITLE) return BUTTON_START;
+    if (game.news.page != NEWS_ASKS || game.news.clock < 60) return 0;
+    return SDL_strcmp(answer, "yes") == 0 ? BUTTON_START : BUTTON_JUMP;
+}
+enum { LOOKS_HIDDEN = true };
+#else
+static uint8_t answer_for_test(void) { return 0; }
+enum { LOOKS_HIDDEN = false };
+#endif
+
 int main(int argc, char **argv) {
     /* A version that was just downloaded is asked this before it replaces the one that asks. */
     if (argc == 3 && SDL_strcmp(argv[1], "--is-version") == 0) return SDL_strcmp(argv[2], GAME_VERSION) != 0;
@@ -204,6 +257,8 @@ int main(int argc, char **argv) {
     change_set(&game, CHANGE_CRT, settings.crt && !options.no_crt);
     change_set(&game, CHANGE_WIDE, wide);
     saves_look(&game);
+    SDL_strlcpy(game.news.now, GAME_VERSION, sizeof game.news.now);
+    if (LOOKS_HIDDEN || !(options.hidden || options.steps || options.original)) update_begin();
     game_title(&game);
     speaker_start(&rom, options.mute || options.hidden);
 
@@ -217,7 +272,7 @@ int main(int argc, char **argv) {
         while (SDL_PollEvent(&event)) {
             input_event(&event);
             if (event.type == SDL_EVENT_QUIT) quit = true;
-            if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST && !options.hidden && game.mode == MODE_PLAY) held_up = true;
+            if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST && !options.hidden && can_wait()) held_up = true;
             if (event.type != SDL_EVENT_KEY_DOWN || event.key.repeat) continue;
             const SDL_Scancode key = event.key.scancode;
             if (key == SDL_SCANCODE_ESCAPE) quit = true;
@@ -244,12 +299,15 @@ int main(int argc, char **argv) {
             if (key == SDL_SCANCODE_F11 || (key == SDL_SCANCODE_RETURN && event.key.mod & SDL_KMOD_ALT))
                 settings.full = PHONE || !is_full(window), SDL_SetWindowFullscreen(window, settings.full), settings_store(&settings);
         }
-        if (input_lost() && game.mode == MODE_PLAY) held_up = true;
-        const uint8_t buttons = input_take();
+        if (input_lost() && can_wait()) held_up = true;
+        const bool boxes = game.front.part == FRONT_MENU || game.front.part == FRONT_LOADS;
+        input_back_as(boxes ? BUTTON_JUMP : BUTTON_START);
+        const uint8_t buttons = input_take() | answer_for_test();
         game.whip_button = whip_button();
         game.text_wait = settings.text == TEXT_FAST ? TEXT_AT_ONCE : settings.text == TEXT_SLOW ? ORIGINAL_WAIT : 0;
         game.turn = input_turn();
         game.throws = input_throws();
+        game.checks = input_checks();
         tell_options(window, quality);
         fit_window(window, change_on(&game, CHANGE_WIDE));
         if (held_up) {
@@ -262,6 +320,12 @@ int main(int argc, char **argv) {
             if (game.wish == WISH_OPTION) take_option(window, &quality);
             if (game.wish == WISH_SAVE) saves_write(&game);
             if (game.wish == WISH_LOAD) saves_read(&game);
+            if (game.wish == WISH_QUIT) quit = true;
+            if (game.wish == WISH_CHECK) update_look();
+            if (game.wish == WISH_UPDATE) update_load();
+            if (game.wish == WISH_NO_NEWS) update_cancel();
+            follow_update();
+            if (update_now() == UPDATE_INSTALLED) quit = true;
             speaker_step(&rom, game.sounds, game.sound_count, change_on(&game, CHANGE_MUSIC));
         }
         held = buttons;
@@ -273,9 +337,11 @@ int main(int argc, char **argv) {
         else if (now - next > SDL_NS_PER_SECOND / 10) next = now; /* it was held up; don't hurry after */
     }
     speaker_stop();
+    update_end();
     tube_close(&tube);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
+    update_restart(argc, argv);
     SDL_Quit();
     return 0;
 }

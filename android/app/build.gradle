@@ -21,6 +21,8 @@ if (!new File(sdlDir, 'CMakeLists.txt').exists()) {
 // The version is in cmake/version.cmake. -PgameVersion=0.5 sets another, for tests.
 def gameVersion = project.findProperty('gameVersion') ?: (new File(top, 'cmake/version.cmake').text =~ /(?m)^set\(VERSION\s+([0-9.]+)\)/)[0][1]
 def version = gameVersion.toString().split(/\./).collect { it.toInteger() } + [0, 0]
+// Another place to look for updates, for tests. Only then may it be one without https.
+def updateSource = project.findProperty('updateSource') ?: ''
 // A key of one's own comes from the environment, never from this repository. Without
 // one the release is signed with the PC's debug key: enough to install it by hand.
 def keyFile = System.getenv('SOJOURN_KEYSTORE')
@@ -36,6 +38,7 @@ android {
         targetSdk = 35
         versionCode = version[0] * 1000000 + version[1] * 1000 + version[2]
         versionName = gameVersion
+        manifestPlaceholders = [plainHttp: updateSource ? 'true' : 'false']
         ndk {
             // Phones. -Pabis=x86_64 is for the emulator.
             abiFilters.addAll((project.findProperty('abis') ?: 'arm64-v8a,armeabi-v7a').split(','))
@@ -45,6 +48,7 @@ android {
                 // Always optimized: the picture is drawn by the processor.
                 arguments '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_DISABLE_FIND_PACKAGE_SDL3=ON',
                         '-DSDL_TEST_LIBRARY=OFF', "-DFETCHCONTENT_SOURCE_DIR_SDL3=${sdlDir.path.replace('\\', '/')}"
+                if (updateSource) arguments "-DUPDATE_SOURCE=${updateSource}"
                 if (project.hasProperty('gameVersion')) arguments "-DGAME_VERSION=${gameVersion}"
                 targets 'main', 'SDL3-shared'
             }

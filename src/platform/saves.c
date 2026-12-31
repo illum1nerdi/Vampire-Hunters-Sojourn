@@ -39,7 +39,15 @@ static Slot look(int slot) {
 }
 
 void saves_look(Game *g) {
-    for (int i = 0; i < SLOTS; i++) g->slots[i] = look(i);
+    SDL_Time last = 0;
+    g->last_slot = 0;
+    for (int i = 0; i < SLOTS; i++) {
+        SDL_PathInfo file;
+        char *path = file_path(i);
+        g->slots[i] = look(i);
+        if (g->slots[i].state == SLOT_FULL && SDL_GetPathInfo(path, &file) && (g->slots[g->last_slot].state != SLOT_FULL || file.modify_time > last)) g->last_slot = (uint8_t)i, last = file.modify_time;
+        SDL_free(path);
+    }
 }
 
 void saves_write(Game *g) {

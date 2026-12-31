@@ -9,7 +9,6 @@ static const struct { SDL_Scancode key; uint8_t button; } KEYS[] = {
     { SDL_SCANCODE_W, BUTTON_UP }, { SDL_SCANCODE_S, BUTTON_DOWN }, { SDL_SCANCODE_A, BUTTON_LEFT }, { SDL_SCANCODE_D, BUTTON_RIGHT },
     { SDL_SCANCODE_Z, BUTTON_WHIP }, { SDL_SCANCODE_J, BUTTON_WHIP }, { SDL_SCANCODE_X, BUTTON_JUMP }, { SDL_SCANCODE_K, BUTTON_JUMP }, { SDL_SCANCODE_SPACE, BUTTON_JUMP },
     { SDL_SCANCODE_RETURN, BUTTON_START }, { SDL_SCANCODE_BACKSPACE, BUTTON_SELECT },
-    { SDL_SCANCODE_AC_BACK, BUTTON_START }, /* a phone's Back opens and closes the menus */
 };
 /* By place, so it is the same on every controller: whip on the left button, jump on the lower one, the sub weapon on the upper one. */
 static const struct { SDL_GamepadButton button; uint8_t as; } BUTTONS[] = {
@@ -21,7 +20,8 @@ static const struct { SDL_GamepadButton button; uint8_t as; } BUTTONS[] = {
 static SDL_Gamepad *pads[MOST_PADS];
 static uint8_t tapped, whip_button;
 static int8_t turn;
-static bool lost, throws;
+static bool lost, throws, checks;
+static uint8_t back = BUTTON_START; /* a phone's Back opens and closes the menus */
 
 /* The left one of the four, whose letter differs from maker to maker. */
 static uint8_t written_on(SDL_JoystickID pad) {
@@ -59,6 +59,8 @@ void input_event(const SDL_Event *event) {
         for (size_t i = 0; i < SDL_arraysize(KEYS); i++)
             if (KEYS[i].key == event->key.scancode) tapped |= KEYS[i].button;
         if (event->key.scancode == SDL_SCANCODE_C || event->key.scancode == SDL_SCANCODE_L) throws = true;
+        if (event->key.scancode == SDL_SCANCODE_Y) checks = true;
+        if (event->key.scancode == SDL_SCANCODE_AC_BACK) tapped |= back;
         if (event->key.scancode == SDL_SCANCODE_Q) turn = -1;
         if (event->key.scancode == SDL_SCANCODE_E) turn = 1;
         break;
@@ -66,7 +68,7 @@ void input_event(const SDL_Event *event) {
         whip_button = written_on(event->gbutton.which);
         for (size_t i = 0; i < SDL_arraysize(BUTTONS); i++)
             if (BUTTONS[i].button == event->gbutton.button) tapped |= BUTTONS[i].as;
-        if (event->gbutton.button == SDL_GAMEPAD_BUTTON_NORTH) throws = true;
+        if (event->gbutton.button == SDL_GAMEPAD_BUTTON_NORTH) throws = checks = true;
         if (event->gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) turn = -1;
         if (event->gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) turn = 1;
         break;
@@ -105,6 +107,14 @@ bool input_throws(void) {
     throws = false;
     return was;
 }
+
+bool input_checks(void) {
+    const bool was = checks;
+    checks = false;
+    return was;
+}
+
+void input_back_as(uint8_t button) { back = button; }
 
 uint8_t input_whip_button(void) { return whip_button; }
 

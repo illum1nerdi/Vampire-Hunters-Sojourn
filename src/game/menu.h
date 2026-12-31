@@ -22,8 +22,9 @@ typedef enum { SLOT_EMPTY, SLOT_FULL, SLOT_BROKEN } SlotState;
 typedef struct { uint8_t state, kind, area, section, level, day, hour, minute, relics; } Slot;
 
 /* What the game asks of whoever runs it, in Game.wish: an option changed, or the slot Menu.slot is to be written
- * or read. After a write it calls menu_saved. */
-typedef enum { WISH_NOTHING, WISH_OPTION, WISH_SAVE, WISH_LOAD } Wish;
+ * or read. After a write it calls menu_saved. WISH_QUIT ends the program. The last three are about a newer version: look
+ * for it, get it, and he has shut the box; see news.h. */
+typedef enum { WISH_NOTHING, WISH_OPTION, WISH_SAVE, WISH_LOAD, WISH_QUIT, WISH_CHECK, WISH_UPDATE, WISH_NO_NEWS } Wish;
 
 typedef struct {
     uint8_t page;       /* MenuPage */
@@ -46,9 +47,10 @@ void menu_draw(const struct Game *game, const Rom *rom, Picture *out);
 /* What a sub weapon is called. */
 const char *menu_weapon_name(int weapon);
 
-/* The saved games alone, to go on with one: at the title. */
+/* The saved games and the way to the passwords, at the title. */
 bool menu_has_saved(const struct Game *game);
-bool menu_load_step(struct Game *game);
+typedef enum { LOAD_STAYS, LOAD_LEAVES, LOAD_TYPES /* a password */ } LoadStep;
+LoadStep menu_load_step(struct Game *game);
 void menu_load_draw(const struct Game *game, const Rom *rom, Picture *out);
 
 /* The slot was written or not; now is what is in it. */

@@ -19,6 +19,11 @@ Take the file for your system from the [latest release](https://github.com/illum
 - **Linux:** make `...-Linux-x64.AppImage` executable and start it. It is for 64-bit PCs with a system from 2022 or later. If no file selector opens, it names the folder to put your ROM in.
 - **Android:** open `...-Android.apk` on a phone or handheld with Android 7 or later, and allow the installation when Android asks. **It needs a controller or a keyboard:** there are no touch controls yet. The phone's Back opens and closes the menus. Save before you leave the app. Uninstalling it deletes your saved games.
 
+When a newer version is out, the main menu offers it, and the game [updates itself](docs/updates.md) if you say yes: it downloads the file from this
+page, checks it, takes its place and starts again. On Android the system asks you once more. The upper button (Y) in the main menu looks at any time. For this the game asks
+GitHub for the latest release when it starts; without internet it starts as always.
+Version 0.1 can't do this yet: download the next one yourself.
+
 A new version takes the old one's place: your saved games and options are kept elsewhere, in `%APPDATA%\Vampire Hunters Sojourn` on
 Windows and `~/.local/share/Vampire Hunters Sojourn` on Linux.
 
@@ -34,10 +39,10 @@ Windows and `~/.local/share/Vampire Hunters Sojourn` on Linux.
   the days it took to slay him choose one of three endings: 15 or more, 8 to 14, or fewer. In the new game they get worse the longer it took (`src/game/tale.c`, `src/game/grave.c`). The people of the towns talk in a wide blue box, in new words
   after what the Japanese game says (`src/game/words.c`), the doors of
   their houses open by day, and merchants sell what they do in the original. The mansions
-  have their moving blocks, spikes and hidden books, and the orbs with Dracula's parts. Start opens five menus: what he has,
+  have their moving blocks, spikes and hidden books, and the orbs with Dracula's parts. The main menu continues the game saved last, starts a new one, loads one or takes a password, and quits, and shows the game's version. Start opens five menus: what he has,
   a journal of the clues he heard and read, a map of where he has been, the options, and three saved games. He throws every weapon there is, uses laurels and garlic,
   and breaks blocks with holy water or the nail. The game starts with the original's title. When his lives
-  are gone he can go on where he was or see his password, and the title takes passwords, also those
+  are gone he can go on where he was or see his password, and Load Game takes passwords, also those
   from the original. All of it has the original's sounds. Its
   music is the original's with more parts around it, as a cartridge with the MMC5 chip could have played it.
   A window at the top right shows the sun or the moon on its way, and the day. When night falls play stops for the
@@ -55,7 +60,7 @@ Windows and `~/.local/share/Vampire Hunters Sojourn` on Linux.
   `src/game/arrange.c` reads the tunes from your ROM and makes the fuller music when the game starts;
   `src/game/tunes.c` says what each tune gets.
 - `tools/art/road.py`: draws the picture above, which also stands behind the first start's box (`src/game/road.c`).
-- `tests/`: checks that play the new game beside the original, and checks of the first start, the 16:9 picture, the HUD, the sub weapon's buttons, the talk and shop box, the menus and saved games, the journal's clues, the enemies' looks, the CRT's signal, Simon's and the people's painting, the painted scenes, the painted title, password screens and endings, the sound, and the fuller music.
+- `tests/`: checks that play the new game beside the original, and checks of the first start, the 16:9 picture, the HUD, the sub weapon's buttons, the talk and shop box, the menus and saved games, the journal's clues, the enemies' looks, the CRT's signal, Simon's and the people's painting, the painted scenes, the painted title, password screens and endings, the updates, the sound, and the fuller music.
 
 ## Legal
 
@@ -96,7 +101,8 @@ holds the original's code, so don't share it.
 | In the menus: next page, the one before | E, Q | right shoulder, left shoulder |
 | Choose, take back | whip, jump | the same |
 | Pause; in the menus, next page | Backspace | Select or Back |
-| Title: choose, go on | Backspace (Up and Down too if a game is saved), Enter | Select, Start |
+| Title and main menu: choose, go on | Up and Down or Backspace, Enter or whip | the same, or Select, Start |
+| Main menu: look for a newer version | Y | the upper button (Y on an Xbox controller) |
 | Password: choose a sign, type it, take it back | arrows, jump, whip | the same |
 
 In the original up and the whip's button throw the sub weapon. The option Up and whip throws brings that back beside

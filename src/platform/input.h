@@ -16,6 +16,12 @@ int8_t input_turn(void);
 /* Whether the sub weapon's button, C, L or the upper one of the four, went down since the last time. */
 bool input_throws(void);
 
+/* Whether the button that looks for a newer version, Y or the upper one of the four, went down since the last time. */
+bool input_checks(void);
+
+/* What a phone's Back does from now on. */
+void input_back_as(uint8_t button);
+
 /* What is written on the whip's button of what he used last; see Game.whip_button. */
 uint8_t input_whip_button(void);
 

@@ -7,6 +7,7 @@
 #include "journal.h"
 #include "changes.h"
 #include "menu.h"
+#include "news.h"
 #include "rom.h"
 #include "sound.h"
 #include "world.h"
@@ -102,7 +103,7 @@ typedef struct {
 enum { FADED = 0xFF };
 
 /* What can be written on a button, but for letters. */
-enum { BUTTON_KEY_X = 'x', BUTTON_CROSS = '+', BUTTON_SQUARE = '#' };
+enum { BUTTON_KEY_X = 'x', BUTTON_CROSS = '+', BUTTON_SQUARE = '#', BUTTON_TRIANGLE = '^' };
 
 enum { TEXT_AT_ONCE = 0xFF };
 
@@ -116,6 +117,7 @@ typedef struct Game {
     uint8_t text_wait;     /* pictures between two signs in the new boxes, 0 for the usual 1, or TEXT_AT_ONCE */
     int8_t turn;           /* the buttons for the menus' next page, 1, and the one before, -1; the console has none. In play they swap his sub weapon */
     bool throws;           /* the sub weapon's own button went down; the console has none */
+    bool checks;           /* the button that looks for a newer version went down; the console has none */
     uint8_t held_before;   /* the player's; before Dracula comes he walks by himself */
 
     uint8_t mode; /* Mode */
@@ -158,6 +160,8 @@ typedef struct Game {
     uint8_t wish;                  /* Wish: what it asks for in this step */
     uint8_t option[OPTION_COUNT];  /* the options as they are, for the menu; it changes them there */
     Slot slots[SLOTS];             /* and the saved games */
+    uint8_t last_slot;             /* the one he saved last */
+    News news;
     Seen seen;                     /* where he has been */
     Journal journal;
     uint8_t clue_shows;   /* steps in which the picture says that there is a new note in it */
