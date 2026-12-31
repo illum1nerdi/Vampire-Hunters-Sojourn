@@ -4,8 +4,9 @@
 #include <string.h>
 
 #include "game.h"
+#include "items.h"
 
-enum { RING_AT = 4, RING = 22, SKY_RING = 26, ITEM = 16 };
+enum { RING_AT = 4, RING = 22, SKY_RING = 26 };
 enum { BAR_X = RING_AT + RING, BAR_Y = RING / 2, BAR_H = 8, HEARTS_X = BAR_X + 1, HEARTS_Y = BAR_Y + 12, NUMBER_X = BAR_X + 11 };
 enum { SKY_AT = 226, DAY_END = 223, DAY_Y = 9 };
 enum { DIGIT_TILES = 111 * 32, LETTER_TILES = DIGIT_TILES - 26, BLINK = 16 };
@@ -20,31 +21,6 @@ static const Dot RED[SHADES] = { NONE, RGB(0x2E0400), RGB(0x500700), RGB(0x730B0
 
 typedef struct { Dot *at; int pitch; } Sheet;
 
-/* The pictures of the merchants' weapons, 1 to 3 for their colors. */
-static const char *const WARES[WEAPON_COUNT][ITEM] = {
-    [WEAPON_DAGGER] =
-      { "................", "................", "................", "................", "..........22....", ".........221....", ".....3..221.....", ".....33221......",
-        "......331.......", ".....3333.......", "....333.33......", "...333..........", "..113...........", "...1............", "................", "................" },
-    [WEAPON_HOLY_WATER] =
-      { "......2222......", "......1331......", ".......22.......", "......2..2......", "......2..2......", ".....2....2.....", "....2......2....", "...2........2...",
-        "..2.33333333.2..", "..2331113333.2..", "..2321111111.2..", "..2321111111.2..", "..2311111111.2..", "...21111111.2...", "....22222222....", "................" },
-    [WEAPON_OAK_STAKE] =
-      { "..............2.", ".............21.", "............213.", "...........2113.", "..........21133.", ".........21133..", "........21133...", ".......21133....",
-        "......21133.....", ".....21133......", "...221133.......", "..2211133.......", ".22211133.......", ".1221133........", "..11133.........", "...33..........." },
-    [WEAPON_LAURELS] =
-      { "...33......33...", "..331......133..", "..31.33..33.13..", ".33.331..133.33.", ".331.1....1.133.", "..31.3....3.13..", ".33.331..133.33.", ".331.1....1.133.",
-        "..31.33..33.13..", "..333.1..1.333..", "...331.33.133...", "....331331133...", "......3333......", ".....33..33.....", "................", "................" },
-    [WEAPON_GARLIC] =
-      { ".......33.......", ".......33.......", "......33........", "......223.......", ".....2221.......", "....222211......", "...22212211.....", "..2221222121....",
-        "..2221222121....", "..2212222211....", "..2212222211....", "..2221222121....", "...22122211.....", "....111111......", ".....3.3........", "................" },
-};
-/* What the original's pause box has three colors for, nearer to the thing itself, and the color of its light. */
-static const struct { int color[3], shine; } ICON_COLORS[WEAPON_COUNT] = {
-    [WEAPON_DAGGER] = { { 0x0D57FF, 0xFFFFFF, 0x53AEFF }, 0xFFFFFF }, [WEAPON_SILVER_KNIFE] = { { 0x0D57FF, 0xFFFFFF, 0xABABAB }, 0xFFFFFF },
-    [WEAPON_GOLDEN_KNIFE] = { { 0x9D5400, 0xFA9E00, 0xFA9E00 }, 0xFFE070 }, [WEAPON_HOLY_WATER] = { { 0xFF7757, 0xFFFFFF, 0xC72E00 }, 0xFFFFFF },
-    [WEAPON_DIAMOND] = { { 0x0D57FF, 0xFFFFFF, 0x53AEFF }, 0xFFFFFF }, [WEAPON_OAK_STAKE] = { { 0x522800, 0xFFD59A, 0x9D5400 }, 0xFFE8B0 },
-    [WEAPON_LAURELS] = { { 0x00A300, 0x43F611, 0xC72E00 }, 0xFFFFFF }, [WEAPON_GARLIC] = { { 0xABABAB, 0xFFFFFF, 0xC72E00 }, 0xFFFFFF },
-};
 /* A shade for each dot, 0 to 8. */
 static const char *const HEART[7] = { ".76.65.", "7876554", "6765544", "5655443", ".55443.", "..443..", "...3..." };
 /* The bar's pointed end. */
@@ -135,14 +111,6 @@ static void bar(Sheet s, int health, int most, bool dark) {
             if (TIP[j][i] != '.') dot(s, end + i, BAR_Y - 3 + j, GOLD[TIP[j][i] - '0']);
 }
 
-void hud_item(Dot *picture, int pitch, int weapon, const uint8_t color[3], int at_x, int at_y) {
-    for (int y = 0; y < ITEM; y++)
-        for (int x = 0; x < ITEM; x++) {
-            const char *row = WARES[weapon][y];
-            dot((Sheet){ picture, pitch }, at_x + x, at_y + y, row && row[x] != '.' ? color[row[x] - '1'] : BLACK);
-        }
-}
-
 /* The tile of a weapon's picture in the original's pause box, which has a list of them. */
 static uint8_t icon_tile(const Rom *rom, int weapon) {
     enum { ICONS = 0xF033, LAURELS = 0x58, GARLIC = 0x6D };
@@ -151,51 +119,17 @@ static uint8_t icon_tile(const Rom *rom, int weapon) {
     return rom_byte(rom, FIXED_BANK, rom_place(rom, ICONS) + RELIC_RING + (unsigned)weapon - 1);
 }
 
-static Dot mixed(int from, int to, double part) {
-    int c[3];
-    for (int i = 0; i < 3; i++) c[i] = (int)floor((from >> (16 - i * 8) & 255) * (1 - part) + (to >> (16 - i * 8) & 255) * part + 0.5);
-    return dot_rgb(c[0], c[1], c[2]);
-}
-
-enum { ICON = 8 };
-typedef uint8_t IconDots[ICON][ICON]; /* 1 to 3 for the colors */
-
-/* It glows from its middle. */
-static Dot flame_color(IconDots in, int x, int y) {
-    enum { MIDDLE = 2 };
-    if (in[y][x] == MIDDLE) return y > 3 ? RGB(0xFFF8D8) : RGB(0xFFE070);
-    int near = ICON * ICON * 2;
-    for (int j = 0; j < ICON; j++)
-        for (int i = 0; i < ICON; i++) {
-            const int far = (i - x) * (i - x) + (j - y) * (j - y);
-            if (in[j][i] == MIDDLE && far < near) near = far;
-        }
-    return near <= 1 ? RGB(0xFFA800) : near <= 4 ? RGB(0xF06000) : RGB(0xB82000);
-}
-
-/* Lighter where a color begins at the upper left and to that side of the whole, darker at the other. */
-static Dot icon_color(IconDots in, int weapon, int x, int y) {
-    enum { EDGE = 112, SLOPE = 25, DARKNESS = 0x180820 };
-    const uint8_t own = in[y][x];
-    const int color = ICON_COLORS[weapon].color[own - 1], shine = ICON_COLORS[weapon].shine;
-    const int lit = (!x || in[y][x - 1] != own) + (!y || in[y - 1][x] != own), shaded = (x == ICON - 1 || in[y][x + 1] != own) + (y == ICON - 1 || in[y + 1][x] != own);
-    const int light = EDGE * (lit - shaded) + SLOPE * (ICON - 1 - x - y);
-    return light > 192 ? mixed(color, shine, 0.5) : light > 52 ? mixed(color, shine, 0.2) : light > -88 ? mixed(color, color, 0) : light > -210 ? mixed(color, DARKNESS, 0.28) : mixed(color, DARKNESS, 0.5);
-}
-
 /* Laurels and garlic are counted and cost no hearts, so their number stands beside them. */
 static void icon(Sheet s, const Rom *rom, int weapon, int count) {
     enum { MIDDLE = RING_AT + RING / 2, COUNT_W = 3, COUNT_H = 5 };
     static const Dot COUNT[COUNT_H] = { RGB(0xFFFFFF), RGB(0xFFFFFF), RGB(0xF0F0F4), RGB(0xD8D8E0), RGB(0xC0C0CC) };
     if (weapon == WEAPON_NONE) return;
     const bool counted = weapon == WEAPON_LAURELS || weapon == WEAPON_GARLIC;
-    const uint8_t *tile = rom->chr + icon_tile(rom, weapon) * 16;
-    IconDots in;
-    for (int y = 0; y < ICON; y++)
-        for (int x = 0; x < ICON; x++) in[y][x] = (uint8_t)((tile[y] >> (7 - x) & 1) | (tile[y + 8] >> (7 - x) & 1) << 1);
+    IconDots dots;
+    if (!items_icon(rom, icon_tile(rom, weapon), false, dots)) return;
     for (int y = 0; y < ICON; y++)
         for (int x = 0; x < ICON; x++)
-            if (in[y][x]) dot(s, MIDDLE - (counted ? 6 : 4) + x, MIDDLE - 4 + y, weapon == WEAPON_SACRED_FLAME ? flame_color(in, x, y) : icon_color(in, weapon, x, y));
+            if (dots[y][x]) dot(s, MIDDLE - (counted ? 6 : 4) + x, MIDDLE - 4 + y, dots[y][x]);
     const char *small = TINY[count < 0 ? 0 : count > 9 ? 9 : count];
     for (int i = 0; i < COUNT_W * COUNT_H && counted; i++)
         if (small[i] == '2') dot(s, MIDDLE + 3 + i % COUNT_W, MIDDLE - 1 + i / COUNT_W, COUNT[i / COUNT_W]);

@@ -29,6 +29,3 @@ typedef struct {
     bool night;
 } Sky;
 void hud_draw_sky(const Rom *rom, const Sky *sky, Dot *picture, int pitch);
-
-/* The picture of a weapon that merchants sell, 16 by 16 dots on black. All of it has to be inside. */
-void hud_item(Dot *picture, int pitch, int weapon, const uint8_t color[3], int x, int y);

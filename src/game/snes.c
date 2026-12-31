@@ -58,6 +58,16 @@ static Lab raised(Lab c, double much) {
     return (Lab){ fmin(.99, c.l + much), strong * cos(turned), strong * sin(turned) };
 }
 
+void snes_ramp(uint8_t color, Dot out[SNES_RAMP]) {
+    static const double LEFT[SNES_RAMP - 1] = { .46, .64, .83, 1 };
+    const Lab c = lab_of(nes_color[color & 63]);
+    for (int i = 0; i < SNES_RAMP - 1; i++) {
+        const double rest = pow(LEFT[i], .55);
+        out[i] = dot_of((Lab){ c.l * LEFT[i], c.a * rest, c.b * rest });
+    }
+    out[SNES_RAMP - 1] = dot_of((Lab){ fmin(.99, c.l + .11), c.a * .9, c.b * .95 + (c.a > .05 ? .012 : 0) });
+}
+
 typedef struct { int n; Dot shade[MOST_SHADES]; } Ramp; /* from dark to light */
 
 static Ramp main_ramp(Lab c) { return (Ramp){ 5, { dot_of(dimmed(c, .46)), dot_of(dimmed(c, .65)), dot_of(dimmed(c, .84)), dot_of(c), dot_of(raised(c, .10)) } }; }

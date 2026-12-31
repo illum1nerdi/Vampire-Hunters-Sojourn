@@ -6,6 +6,7 @@
 
 #include "game.h"
 #include "goods.h"
+#include "items.h"
 #include "letters.h"
 #include "weapons.h"
 
@@ -285,6 +286,7 @@ static Sheet sheet_at(const Rom *rom, int x, int y, Picture *out) { return (Shee
 
 /* One of the original's small pictures, in the box's colors. */
 static void put_tile(const Sheet *s, uint8_t tile, int x, int y) { picture_tile(s->out, s->tiles.scene + tile * 16, FRAME, (Flip){ false, false }, x, y); }
+static void put_icon(const Sheet *s, const Game *g, uint8_t tile, int x, int y) { items_put_icon(s->out, s->rom, tile, false, change_on(g, CHANGE_ITEMS), x, y); }
 
 /* The original's own slanted numbers, as in its status box. A colon stands for itself, and - for the dash. */
 static void put_numbers(const Sheet *s, const char *text, int x, int y) {
@@ -408,8 +410,8 @@ static uint8_t icon_of(const Game *g, const Rom *rom, int item) {
 
 enum { TILE_TIME = 99, TILE_EXPERIENCE = 98, TILE_LEVEL = 100, TILE_HEART = 97 };
 
-static void put_stat(const Sheet *s, uint8_t tile, int x, int y, int to, const char *numbers) {
-    put_tile(s, tile, x, y);
+static void put_stat(const Sheet *s, const Game *g, uint8_t tile, int x, int y, int to, const char *numbers) {
+    put_icon(s, g, tile, x, y);
     put_numbers(s, "-", x + 8, y);
     put_numbers(s, numbers, to, y);
 }
@@ -418,13 +420,13 @@ static void draw_inventory(const Sheet *s, const Game *g) {
     enum { NAME_Y = 160, ABOUT_Y = 176, WHIP_W = 56, WIDE = 8, WHIP_NAMES = 0xF1F8, WHIP_SIGNS = 10, END = 0xFF };
     char numbers[24];
     snprintf(numbers, sizeof numbers, "%02d:%02d:%02d", g->day, g->hour, g->minute);
-    put_stat(s, TILE_TIME, 40, 40, 64, numbers);
+    put_stat(s, g, TILE_TIME, 40, 40, 64, numbers);
     snprintf(numbers, sizeof numbers, "%02d", g->level);
-    put_stat(s, TILE_LEVEL, 160, 40, 184, numbers);
+    put_stat(s, g, TILE_LEVEL, 160, 40, 184, numbers);
     snprintf(numbers, sizeof numbers, "%04d", g->experience);
-    put_stat(s, TILE_EXPERIENCE, 40, 56, 56, numbers);
+    put_stat(s, g, TILE_EXPERIENCE, 40, 56, 56, numbers);
     snprintf(numbers, sizeof numbers, "%04d", g->hearts);
-    put_stat(s, TILE_HEART, 160, 56, 176, numbers);
+    put_stat(s, g, TILE_HEART, 160, 56, 176, numbers);
     put_rule(s, 64), put_rule(s, 80), put_rule(s, 104), put_rule(s, 152);
     for (int i = 0; i < ITEM_COUNT; i++) {
         if (!has(g, i)) continue;
@@ -440,7 +442,7 @@ static void draw_inventory(const Sheet *s, const Game *g) {
                 if (tile) w = n * 8 + 8;
             }
             if (!w) w = WHIP_W;
-        } else put_tile(s, icon_of(g, s->rom, i), x, y);
+        } else put_icon(s, g, icon_of(g, s->rom, i), x, y);
         if (eaten(i)) {
             snprintf(numbers, sizeof numbers, "%02d", ITEMS[i].number == WEAPON_LAURELS ? g->laurels : g->garlic);
             put_numbers(s, "-", x + 8, y);
@@ -576,7 +578,7 @@ static void draw_slots(const Sheet *s, const Game *g) {
         for (int relic = RELIC_RIB, x = RELIC_X; relic < RELIC_CRYSTAL; relic++) {
             enum { ICONS = 0xF033 };
             if (!(slot->relics >> (relic - 1) & 1)) continue;
-            put_tile(s, rom_byte(s->rom, FIXED_BANK, rom_place(s->rom, ICONS) + (unsigned)relic - 1), x, y + 20);
+            put_icon(s, g, rom_byte(s->rom, FIXED_BANK, rom_place(s->rom, ICONS) + (unsigned)relic - 1), x, y + 20);
             x -= 12;
         }
     }

@@ -5,6 +5,7 @@
 #include "clock.h"
 #include "dialog.h"
 #include "hud.h"
+#include "items.h"
 #include "looks.h"
 #include "people.h"
 #include "scenery.h"
@@ -83,6 +84,7 @@ static bool draw_people(const Game *g, const Rom *rom, Tiles tiles, Shown s, Pic
 static void draw_look(const Game *g, const Rom *rom, Tiles tiles, const uint8_t colors[32], Shown s, Look look, Picture *out) {
     const Place place = { g->kind, g->area, g->section & 0x7F, g->night };
     if (draw_people(g, rom, tiles, s, out)) return;
+    if (!s.weapon && change_on(g, CHANGE_ITEMS) && items_figure(out, rom, tiles, colors, s.figure, s.right, s.blink, s.x, s.y)) return;
     look_figure(out, rom, tiles, colors, place, look, s.figure, s.right, s.blink, s.x, s.y);
 }
 
@@ -92,7 +94,7 @@ static void draw_figure(const Game *g, const Rom *rom, Tiles tiles, const uint8_
     enum { NOTHING = 0xFF };
     static Picture alone;
     alone.open = out->open;
-    if (!fades(g) || (!look && !change_on(g, CHANGE_PEOPLE))) {
+    if (!fades(g) || (!look && !change_on(g, CHANGE_PEOPLE) && !change_on(g, CHANGE_ITEMS))) {
         draw_look(g, rom, tiles, colors, s, look, out);
         return;
     }

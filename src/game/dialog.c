@@ -6,11 +6,12 @@
 #include "game.h"
 #include "goods.h"
 #include "hud.h"
+#include "items.h"
 #include "letters.h"
 #include "places.h"
 #include "words.h"
 
-/* The box has three colors of its own, and the pictures in it use two more sets, for sprites. */
+/* The box has three colors of its own. The small pictures have theirs. */
 enum { BLUE = 0x01, GRAY = 0x00, PALE = 0x10, RED = 0x16, DARK_RED = 0x06, WHITE = 0x20 };
 enum { COLS = 24, LINES = 3, LINES_MOST = 16, BOX_W = 224, TALK_H = 72, SHOP_H = 112 };
 static const uint8_t FRAME[4] = { BLACK, BLUE, PALE, GRAY };
@@ -200,49 +201,34 @@ static const char *name_of(const Game *g) { return dialog_name(g->kind, g->box.w
 
 /* ---- the shop ---- */
 
-static const char *const HEART[7] = { ".1.1...", "1111111", "1111111", "1111111", ".11111.", "..111..", "...1..." };
 static const char *const ARROW[7] = { "...11...", "...111..", "1111111.", "11111111", "1111111.", "...111..", "...11..." };
-static const char *const CRYSTAL[16] = {
-    "................", ".....KKKKKK.....", "...KK111112KK...", "..K1111111112K..", "..K1111111112K..", ".K111111111122K.", ".K111111111122K.", ".K111111111122K.",
-    ".K111111111222K.", ".K111111111222K.", ".K111111111222K.", "..K1111111222K..", "..K2211112222K..", "...KK222222KK...", ".....KKKKKK.....", "................" };
-static const char *const WHIP[16] = {
-    "................", "....21111112....", "..2112...2112...", "..12..222..211..", ".21..211112..12.", ".12.21...12.21..", ".12.12...21.21..", ".12.1221.12.12..",
-    ".21..211112.21..", "..12..22..212...", "..21122221112...", "....2111112.....", "...........333..", "..........3133..", "...........333..", "................" };
 
-typedef struct { const char *name, *about; uint8_t weapon, color[3]; } Ware;
+typedef struct { const char *name, *about; } Ware;
 static const Ware WARES[] = {
-    [SOLD_LAURELS] = { "2 LAURELS", "NOTHING CAN HURT YOU FOR A SHORT TIME.", WEAPON_LAURELS, { GRAY, WHITE, PALE } },
-    [SOLD_GARLIC] = { "2 GARLICS", "LAY IT IN A GRAVEYARD TO CALL A STRANGER.", WEAPON_GARLIC, { GRAY, PALE, DARK_RED } },
-    [SOLD_HOLY_WATER] = { "HOLY WATER", "SHATTERS WHERE IT LANDS. BREAKS FALSE FLOORS.", WEAPON_HOLY_WATER, { RED, WHITE, RED } },
-    [SOLD_DAGGER] = { "DAGGER", "A KNIFE TO THROW. THROWS COST NOTHING.", WEAPON_DAGGER, { GRAY, PALE, DARK_RED } },
-    [SOLD_STAKE] = { "OAK STAKE", "THROW IT AT THE ORB IN A MANSION. GOOD ONCE.", WEAPON_OAK_STAKE, { GRAY, PALE, DARK_RED } },
-    [SOLD_CRYSTAL] = { "WHITE CRYSTAL", "HOLD IT TO SEE WHAT IS HIDDEN.", 0, { PALE, GRAY, DARK_RED } },
-    [SOLD_WHIPS] = { "THORN WHIP", "HITS HARDER THAN THE LEATHER WHIP.", 0, { PALE, GRAY, DARK_RED } },
-    [SOLD_WHIPS + 1] = { "CHAIN WHIP", "HITS HARDER THAN THE THORN WHIP.", 0, { PALE, GRAY, DARK_RED } },
-    [SOLD_WHIPS + 2] = { "MORNING STAR", "THE BEST WHIP THAT IS FOR SALE.", 0, { PALE, GRAY, DARK_RED } },
+    [SOLD_LAURELS] = { "2 LAURELS", "NOTHING CAN HURT YOU FOR A SHORT TIME." },
+    [SOLD_GARLIC] = { "2 GARLICS", "LAY IT IN A GRAVEYARD TO CALL A STRANGER." },
+    [SOLD_HOLY_WATER] = { "HOLY WATER", "SHATTERS WHERE IT LANDS. BREAKS FALSE FLOORS." },
+    [SOLD_DAGGER] = { "DAGGER", "A KNIFE TO THROW. THROWS COST NOTHING." },
+    [SOLD_STAKE] = { "OAK STAKE", "THROW IT AT THE ORB IN A MANSION. GOOD ONCE." },
+    [SOLD_CRYSTAL] = { "WHITE CRYSTAL", "HOLD IT TO SEE WHAT IS HIDDEN." },
+    [SOLD_WHIPS] = { "THORN WHIP", "HITS HARDER THAN THE LEATHER WHIP." },
+    [SOLD_WHIPS + 1] = { "CHAIN WHIP", "HITS HARDER THAN THE THORN WHIP." },
+    [SOLD_WHIPS + 2] = { "MORNING STAR", "THE BEST WHIP THAT IS FOR SALE." },
 };
 
-static void put_hearts(const Sheet *s, int hearts, int x, int y) {
-    static const uint8_t red[4] = { RED, RED, RED, RED };
+/* The menu's small pictures. The original has the same ones in its shops. */
+static void put_icon(const Sheet *s, const Game *g, uint8_t tile, bool metal, int x, int y) { items_put_icon(s->out, s->rom, tile, metal, change_on(g, CHANGE_ITEMS), s->x + x, s->y + y); }
+
+static void put_hearts(const Sheet *s, const Game *g, int hearts, int x, int y) {
+    enum { HEART = 0x61 };
     char number[12];
     snprintf(number, sizeof number, "%d", hearts);
-    put_art(s, HEART, 7, x, y, red);
+    put_icon(s, g, HEART, false, x, y);
     put_text(s, number, x + 10, y, PALE);
 }
 
-static void put_ware(const Sheet *s, uint8_t goods, const Ware *w, int x, int y) {
-    if (w->weapon) {
-        hud_item(s->out->dot[0], VIEW_W, w->weapon, w->color, s->x + x, s->y + y);
-        return;
-    }
-    const char *const *art = goods == SOLD_CRYSTAL ? CRYSTAL : WHIP;
-    for (int j = 0; j < 16; j++)
-        for (int i = 0; i < 16; i++)
-            if (art[j][i] >= '1' && art[j][i] <= '3') put_dot(s->out, s->x + x + i, s->y + y + j, w->color[art[j][i] - '1']);
-}
-
 static void draw_shop(const Sheet *s, const Game *g) {
-    enum { LEFT = 16, NAME = 40, RIGHT = 208, HEAD = 16, ABOUT = 40, LINE = 72, PURSE = 80, SOLD = 88, ASK = 96, YES = 88, NO = 144 };
+    enum { LEFT = 16, NAME = 32, RIGHT = 208, HEAD = 16, ABOUT = 40, LINE = 72, PURSE = 80, SOLD = 88, ASK = 96, YES = 88, NO = 144 };
     static const uint8_t red[4] = { RED, RED, RED, RED };
     const Box *b = &g->box;
     put_frame(s, BOX_W, SHOP_H, name_of(g));
@@ -250,14 +236,14 @@ static void draw_shop(const Sheet *s, const Game *g) {
     const Ware *w = &WARES[b->goods];
     const int price = goods_price(s->rom, b->goods);
     const Lines about = lines_of(w->about);
-    put_ware(s, b->goods, w, LEFT, HEAD);
+    put_icon(s, g, goods_icon(s->rom, b->goods), b->goods > SOLD_WHIPS, LEFT, HEAD);
     put_text(s, w->name, NAME, HEAD, PALE);
-    put_hearts(s, price, RIGHT - 10 - 8 * (price < 100 ? 2 : 3), HEAD);
+    put_hearts(s, g, price, RIGHT - 10 - 8 * (price < 100 ? 2 : 3), HEAD);
     put_lines(s, &about, 0, TEXT_MOST, LEFT, ABOUT, PALE);
     put_line(s, LINE, BOX_W);
     if (b->sold) {
         put_text(s, "SOLD. YOU HAVE", LEFT, SOLD, PALE);
-        put_hearts(s, g->hearts, 136, SOLD);
+        put_hearts(s, g, g->hearts, 136, SOLD);
         return;
     }
     char why[COLS + 8] = "";
@@ -275,9 +261,9 @@ static void draw_shop(const Sheet *s, const Game *g) {
     if (*why) put_text(s, why, LEFT, PURSE, b->wait & 4 ? GRAY : PALE);
     else {
         put_text(s, "YOU HAVE", LEFT, PURSE, GRAY);
-        put_hearts(s, g->hearts, 88, PURSE);
+        put_hearts(s, g, g->hearts, 88, PURSE);
         put_text(s, "LEFT", 136, PURSE, GRAY);
-        put_hearts(s, g->hearts - price, 176, PURSE);
+        put_hearts(s, g, g->hearts - price, 176, PURSE);
     }
     put_text(s, "BUY?", LEFT, ASK, *why ? GRAY : PALE);
     put_text(s, "YES", YES, ASK, *why || !b->yes ? GRAY : PALE);
