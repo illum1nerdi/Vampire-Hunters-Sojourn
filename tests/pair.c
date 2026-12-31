@@ -263,7 +263,7 @@ static void judge(Pair *p, const PairStep *s, long i, const PairFrame *f, int fi
     p->most = dots;
     snprintf(p->worst, sizeof p->worst, "picture %ld, step %ld, %d.%d.%d, mode %d, title %d.%d: %d dots", f->frame, i, s->kind, s->area, s->section, s->mode, s->front.part, s->front.at, dots);
     memcpy(p->worst_picture[0], f->picture, sizeof f->picture);
-    memcpy(p->worst_picture[1], s->picture.dot, sizeof s->picture.dot);
+    for (int j = 0; j < PICTURE_W * PICTURE_H; j++) p->worst_picture[1][j / PICTURE_W][j % PICTURE_W] = (uint8_t)s->picture.dot[j / PICTURE_W][j % PICTURE_W];
 }
 
 /* Of the step before the last three. What a step did is seen two pictures later in the original. */
