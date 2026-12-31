@@ -26,3 +26,4 @@ CHANGE(THROW, "throw", GAMEPLAY, "A button of its own throws the sub weapon, als
 CHANGE(SWAP, "swap", GAMEPLAY, "Two buttons go through his sub weapons while he plays on, and a row under the hearts shows them. After the stake the next one is in his hand. The original changes them only in the box behind Start, and leaves his hand empty.")
 CHANGE(UP, "up", ITSELF, "Up and the whip's button crack the whip, as his weapon has a button of its own. The original throws the weapon, if it can.")
 CHANGE(OWNED, "owned", GAMEPLAY, "Merchants don't sell him what he has already. The original does, for the full price.")
+CHANGE(SAFE, "safe", GRAPHICS, "He flashes while nothing can hurt him: for a second after a hit, and for two when he is back. The original gives no sign.")

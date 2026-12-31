@@ -120,6 +120,12 @@ static void draw_figure(const Game *g, const Rom *rom, Tiles tiles, const uint8_
 /* The new way of night and day: play stops in full sight. */
 static bool turns_in_sight(const Game *g) { return g->mode == MODE_CUT || (g->mode == MODE_TEXT && g->box.modern); }
 
+/* While he is safe after a hit, or back to life, he and his whip come and go. When all stands still he stays. */
+static bool flashes_out(const Game *g) {
+    enum { OFTEN = 4 };
+    return change_on(g, CHANGE_SAFE) && g->mode == MODE_PLAY && !g->dying && g->safe / OFTEN % 2;
+}
+
 /* What sinks into a swamp is behind it: some lines show only Simon. The original forgets that while all stand still. */
 static void draw_actors(const Game *g, const Rom *rom, Tiles tiles, const uint8_t colors[32], int from, Picture *out) {
     enum { BOG_LINES = 16 };
@@ -139,7 +145,7 @@ static void draw_actors(const Game *g, const Rom *rom, Tiles tiles, const uint8_
         const Actor *a = &g->thrown[i];
         if (a->type && !a->away) draw_figure(g, rom, tiles, colors, (Shown){ a->figure, a->blink, a->right, a->x - from, a->y, a->type }, LOOK_ORIGINAL, out);
     }
-    for (int i = 1; i >= 0; i--) {
+    for (int i = 1; i >= 0 && !flashes_out(g); i--) {
         const WhipMove *w = &g->whip_move;
         if (w->out && !w->part[i].aside) draw_figure(g, rom, tiles, colors, (Shown){ w->part[i].figure, w->blink, w->right, w->part[i].x - from, w->part[i].y, WHIPS }, LOOK_ORIGINAL, out);
     }
@@ -197,7 +203,7 @@ static void draw_world(const Game *g, const Rom *rom, const View *v, int from, P
     draw_scene(g, rom, v->tiles, v->colors, left, v->y, out);
     if (!box_hides(g, v)) {
         draw_actors(g, rom, v->tiles, v->colors, from, out);
-        draw_figure(g, rom, v->tiles, v->colors, (Shown){ g->simon.figure, g->simon.blink, g->simon.right, g->simon.x - from, g->simon.y, 0 }, LOOK_ORIGINAL, out);
+        if (!flashes_out(g)) draw_figure(g, rom, v->tiles, v->colors, (Shown){ g->simon.figure, g->simon.blink, g->simon.right, g->simon.x - from, g->simon.y, 0 }, LOOK_ORIGINAL, out);
     }
     draw_fog(g, rom, left, v->y, out);
 }

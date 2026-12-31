@@ -233,6 +233,12 @@ switches on and off, and checks that nobody moves meanwhile:
 build/dialog_check.exe "game-data/your ROM.zip"
 ```
 
+This one checks that he flashes for as long as nothing can hurt him, and only then:
+
+```sh
+build/safe_check.exe "game-data/your ROM.zip"
+```
+
 The new opening and endings have one that tells each ending to its last word, and checks that they are the original's with the switch off:
 
 ```sh
