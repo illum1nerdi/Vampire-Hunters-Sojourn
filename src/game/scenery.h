@@ -23,6 +23,12 @@ typedef struct {
     unsigned number;             /* another one for each painting */
 } Scenery;
 
-/* The room painted. It is kept until another is asked for, or the room, the time or its broken blocks change.
+/* The room painted. The last two are kept. When a block breaks, only what is around it is painted anew.
  * NULL for places that nobody can go to: they have no paint. */
 const Scenery *scenery_paint(const Rom *rom, const Room *room, int kind, int area, int section, bool night);
+
+/* Paints a little of a place that will be shown soon, beside the one that is shown now. The largest room is ready
+ * after some thirty calls; scenery_paint does what is left. */
+void scenery_ahead(const Rom *rom, const Room *room, int kind, int area, int section, bool night);
+/* True if nothing is left to do for it. */
+bool scenery_waits(const Rom *rom, const Room *room, int kind, int area, int section, bool night);

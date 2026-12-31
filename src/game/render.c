@@ -146,6 +146,14 @@ static bool seen(const Game *g) {
     }
 }
 
+/* While the picture is black between two places, and while the text about the night or the day shows, the next scene is
+ * painted bit by bit, so that nobody has to wait for it. */
+static void paint_ahead(const Game *g, const Rom *rom) {
+    if (g->front.part || !change_on(g, CHANGE_SCENERY)) return;
+    const bool turns = g->mode == MODE_TEXT || g->mode == MODE_FADES || g->mode == MODE_TURNS;
+    if (turns || g->mode == MODE_LOAD || g->dark) scenery_ahead(rom, &g->room, g->kind, g->area, g->section & 0x7F, turns ? !g->night : g->night);
+}
+
 /* What has no scene. False if there is one. */
 static bool draw_page(const Game *g, const Rom *rom, Picture *out) {
     if (g->front.part && g->front.part != FRONT_WON) front_draw(g, rom, out);
@@ -227,6 +235,7 @@ static void draw_left_corner(const Game *g, const Rom *rom, const View *v, Pictu
 }
 
 void render_game(const Game *g, const Rom *rom, Picture *out) {
+    paint_ahead(g, rom);
     if (draw_page(g, rom, out)) return;
     const View v = view_of(g, rom);
     draw_world(g, rom, &v, 0, out);
@@ -247,6 +256,7 @@ void render_wide(const Game *g, const Rom *rom, WidePicture *out) {
         wide_center(out, VIEW_W, &piece);
         return;
     }
+    paint_ahead(g, rom);
     piece.open = false;
     if (draw_page(g, rom, &piece)) {
         wide_center(out, WIDE_W, &piece);
