@@ -44,7 +44,7 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
   `src/game/arrange.c` reads the tunes from your ROM and makes the fuller music when the game starts;
   `src/game/tunes.c` says what each tune gets.
 - `tools/art/road.py`: draws the picture above, which also stands behind the first start's box (`src/game/road.c`).
-- `tests/`: checks that play the new game beside the original, and checks of the first start, the 16:9 picture, the HUD, the talk and shop box, the menus and saved games, the journal's clues, the enemies' looks, the CRT's signal, Simon's and the people's painting, the painted scenes, the painted title, password screens and endings, the sound, and the fuller music.
+- `tests/`: checks that play the new game beside the original, and checks of the first start, the 16:9 picture, the HUD, the sub weapon's buttons, the talk and shop box, the menus and saved games, the journal's clues, the enemies' looks, the CRT's signal, Simon's and the people's painting, the painted scenes, the painted title, password screens and endings, the sound, and the fuller music.
 
 ## Building
 
@@ -75,13 +75,17 @@ holds the original's code, so don't share it.
 | Enter a house or mansion | Up, before its door; houses open by day | the same |
 | Whip, talk, answer | Z or J | the left button (X on an Xbox controller) |
 | Leave a talk or a shop | the jump button | the same |
-| Throw the chosen weapon | Up and whip | the same |
+| Throw or use the sub weapon | C or L | the upper button (Y on an Xbox controller) |
+| The next sub weapon, the one before | E, Q | right shoulder, left shoulder |
 | The menus: open, close | Enter | Start |
-| Next page, the one before | E, Q | right shoulder, left shoulder |
+| In the menus: next page, the one before | E, Q | right shoulder, left shoulder |
 | Choose, take back | whip, jump | the same |
 | Pause; in the menus, next page | Backspace | Select or Back |
 | Title: choose, go on | Backspace (Up and Down too if a game is saved), Enter | Select, Start |
 | Password: choose a sign, type it, take it back | arrows, jump, whip | the same |
+
+In the original up and the whip's button throw the sub weapon. The option Up and whip throws brings that back beside
+the new button, and without Modern Play it is the only way.
 
 F1 switches between the new game's changes and the original's way, F2 goes through the enemies' four
 looks (the game starts with SNES colors), F10 switches the CRT television on and off, F9 goes through its

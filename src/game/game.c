@@ -476,6 +476,8 @@ static void play(Game *g, const Rom *rom) {
         }
         g->near_someone--;
     }
+    if (g->swap_shows) g->swap_shows--;
+    if (g->turn && change_on(g, CHANGE_SWAP) && !g->dying && !g->castle.on) weapon_swap(g, g->turn);
     if (clock_step(g)) return;
     places_step(g);
     const int x = g->last_view_x = g->view_x, y = g->last_view_y = g->view_y;

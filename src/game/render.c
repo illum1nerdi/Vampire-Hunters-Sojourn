@@ -9,6 +9,7 @@
 #include "looks.h"
 #include "people.h"
 #include "weather.h"
+#include "weapons.h"
 
 /* The scene starts so many lines down, and goes on above and below as far as the room has
  * something there. At the top of a room those lines are black. The original has bits of other rows
@@ -204,11 +205,25 @@ static void draw_right_corner(const Game *g, const Rom *rom, Picture *out) {
     if (change_on(g, CHANGE_SKY)) hud_draw_sky(rom, &(Sky){ g->day, g->hour, g->minute, g->night }, out->dot[0], VIEW_W);
 }
 
+/* The weapon comes into the medallion from the side to which he swaps. */
+static int swap_slide(const Game *g) {
+    const int left = g->swap_shows - (SWAP_SHOWS - ICON);
+    return left > 0 ? left * g->swap_way : 0;
+}
+
+static void draw_row(const Game *g, const Rom *rom, int x, Picture *out) {
+    SwapRow row = { .weapon = g->weapon, .laurels = g->laurels, .garlic = g->garlic, .name = menu_weapon_name(g->weapon) };
+    for (int w = 0; w < WEAPON_COUNT; w++) row.left[w] = weapon_left(g, w);
+    hud_draw_row(rom, &row, x, out->dot[0], VIEW_W);
+}
+
 static void draw_left_corner(const Game *g, const Rom *rom, const View *v, Picture *out) {
+    enum { UNDER_HEARTS = 8, BESIDE_BAR = 32 };
     if (change_on(g, CHANGE_HUD)) {
-        const HudState hud = { g->health, g->health_most, g->hearts, g->weapon, g->weapon == WEAPON_LAURELS ? g->laurels : g->garlic, g->clock };
+        const HudState hud = { g->health, g->health_most, g->hearts, g->weapon, g->weapon == WEAPON_LAURELS ? g->laurels : g->garlic, g->clock, swap_slide(g) };
         hud_draw(rom, &hud, out->dot[0], VIEW_W);
     } else if (g->mode != MODE_SHAKES) render_life_bar(g, rom, v->tiles, v->colors, out); /* the original forgets it then */
+    if (g->swap_shows && g->mode == MODE_PLAY) draw_row(g, rom, change_on(g, CHANGE_HUD) ? UNDER_HEARTS : BESIDE_BAR, out);
 }
 
 void render_game(const Game *g, const Rom *rom, Picture *out) {

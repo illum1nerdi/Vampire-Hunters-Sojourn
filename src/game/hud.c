@@ -119,19 +119,23 @@ static uint8_t icon_tile(const Rom *rom, int weapon) {
     return rom_byte(rom, FIXED_BANK, rom_place(rom, ICONS) + RELIC_RING + (unsigned)weapon - 1);
 }
 
+static bool counted(int weapon) { return weapon == WEAPON_LAURELS || weapon == WEAPON_GARLIC; }
+
 /* Laurels and garlic are counted and cost no hearts, so their number stands beside them. */
-static void icon(Sheet s, const Rom *rom, int weapon, int count) {
-    enum { MIDDLE = RING_AT + RING / 2, COUNT_W = 3, COUNT_H = 5 };
+static void icon(Sheet s, const Rom *rom, int weapon, int count, int slide) {
+    enum { MIDDLE = RING_AT + RING / 2, COUNT_W = 3, COUNT_H = 5, ROOM = 8 /* in the ring, to each side */ };
     static const Dot COUNT[COUNT_H] = { RGB(0xFFFFFF), RGB(0xFFFFFF), RGB(0xF0F0F4), RGB(0xD8D8E0), RGB(0xC0C0CC) };
     if (weapon == WEAPON_NONE) return;
-    const bool counted = weapon == WEAPON_LAURELS || weapon == WEAPON_GARLIC;
+    const bool more = counted(weapon);
     IconDots dots;
     if (!items_icon(rom, icon_tile(rom, weapon), false, dots)) return;
     for (int y = 0; y < ICON; y++)
-        for (int x = 0; x < ICON; x++)
-            if (dots[y][x]) dot(s, MIDDLE - (counted ? 6 : 4) + x, MIDDLE - 4 + y, dots[y][x]);
+        for (int x = 0; x < ICON; x++) {
+            const int at = MIDDLE - (more ? 6 : 4) + x + slide;
+            if (dots[y][x] && at >= MIDDLE - ROOM && at < MIDDLE + ROOM) dot(s, at, MIDDLE - 4 + y, dots[y][x]);
+        }
     const char *small = TINY[count < 0 ? 0 : count > 9 ? 9 : count];
-    for (int i = 0; i < COUNT_W * COUNT_H && counted; i++)
+    for (int i = 0; i < COUNT_W * COUNT_H && more && !slide; i++)
         if (small[i] == '2') dot(s, MIDDLE + 3 + i % COUNT_W, MIDDLE - 1 + i / COUNT_W, COUNT[i / COUNT_W]);
 }
 
@@ -154,7 +158,35 @@ void hud_draw(const Rom *rom, const HudState *state, Dot *picture, int pitch) {
     bar(s, health, most, health * 4 <= most && state->clock / BLINK % 2);
     bowl(s);
     ring(s, RING_AT, RING);
-    icon(s, rom, within(state->weapon, 0, WEAPON_COUNT - 1), state->count);
+    icon(s, rom, within(state->weapon, 0, WEAPON_COUNT - 1), state->count, within(state->slide, -ICON, ICON));
+}
+
+void hud_draw_row(const Rom *rom, const SwapRow *row, int x, Dot *picture, int pitch) {
+    enum { Y = 38, AROUND = 3, H = ICON + 2 * AROUND, NAME_Y = 53, NUMBER = 4, DIM = 4 /* eighths */ };
+    const Sheet s = { picture, pitch };
+    const int left = x;
+    for (int w = WEAPON_NONE + 1; w < WEAPON_COUNT; w++) {
+        if (!row->left[w]) continue;
+        const bool on = w == row->weapon;
+        const int wide = ICON + (counted(w) ? NUMBER : 0), box_x = x - AROUND, box_y = Y - AROUND, box_w = wide + 2 * AROUND;
+        box(s, box_x, box_y, box_w, H, on ? GOLD[4] : NONE);
+        if (on) {
+            box(s, box_x, box_y, box_w - 1, 1, GOLD[7]);
+            box(s, box_x, box_y, 1, H - 1, GOLD[7]);
+            box(s, box_x + 1, box_y + 1, box_w - 2, H - 2, RGB(0x100808));
+        }
+        IconDots dots;
+        if (items_icon(rom, icon_tile(rom, w), false, dots))
+            for (int i = 0; i < ICON * ICON; i++)
+                if (dots[i / ICON][i % ICON]) dot(s, x + i % ICON, Y + i / ICON, on ? dots[i / ICON][i % ICON] : dot_dim(dots[i / ICON][i % ICON], DIM));
+        const char *small = TINY[within(w == WEAPON_LAURELS ? row->laurels : row->garlic, 0, 9)];
+        for (int i = 0; small[i] && counted(w); i++)
+            if (small[i] == '2') dot(s, x + ICON + 1 + i % 3, Y + 3 + i / 3, on ? RGB(0xF0F0F4) : RGB(0x707078));
+        x += box_w;
+    }
+    for (int edge = 1; edge >= 0; edge--)
+        for (int i = 0; row->name[i]; i++)
+            if (row->name[i] != ' ') sign(s, rom, LETTER_TILES + row->name[i] - 'A', left + i * 8, NAME_Y, edge, "87765433");
 }
 
 static const char *const SUN[7] = { "..8.7..", ".88876.", "8887766", ".87766.", "7776655", ".76655.", "..6.5.." };

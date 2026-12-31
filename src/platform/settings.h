@@ -10,6 +10,7 @@ typedef struct {
     bool full;          /* the whole screen */
     bool wide;          /* 16:9 */
     bool art, music, play; /* the modern ones */
+    bool up;            /* up and the whip's button throw */
     uint8_t enemies;    /* Look */
     uint8_t text, pad;  /* as the menu has them: TEXT_NORMAL, PAD_AUTO */
 } Settings;

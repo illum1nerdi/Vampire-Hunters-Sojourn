@@ -64,10 +64,7 @@ static bool has(const Game *g, int item) {
     case WORN_BAG: return g->things & HAS_SILK_BAG;
     case WORN_CROSS: return g->things & HAS_SILVER_CROSS;
     case IS_RELIC: return i->number == RELIC_CRYSTAL ? g->relics & HAS_CRYSTAL : g->relics >> (i->number - 1) & 1;
-    default:
-        if (i->number == WEAPON_LAURELS) return g->things & HAS_LAURELS;
-        if (i->number == WEAPON_GARLIC) return g->things & HAS_GARLIC;
-        return g->weapons >> (i->number - 1) & 1;
+    default: return weapon_owned(g, i->number);
     }
 }
 
@@ -75,6 +72,12 @@ static About about(const Game *g, int item) {
     if (ITEMS[item].kind == WORN_WHIP) return WHIPS[g->whip];
     if (ITEMS[item].kind == IS_RELIC && ITEMS[item].number == RELIC_CRYSTAL) return CRYSTALS[(g->relics & HAS_CRYSTAL) / WHITE_CRYSTAL - 1];
     return (About){ ITEMS[item].name, ITEMS[item].about };
+}
+
+const char *menu_weapon_name(int weapon) {
+    for (int i = 0; i < ITEM_COUNT; i++)
+        if (ITEMS[i].kind == IS_WEAPON && ITEMS[i].number == weapon) return ITEMS[i].name;
+    return "";
 }
 
 static bool worn(int item) { return ITEMS[item].kind < IS_RELIC; }
@@ -94,6 +97,7 @@ static const OptionRow OPTIONS[OPTION_COUNT] = {
     [OPTION_ENEMIES] = { "ENEMIES", { "ORIGINAL", "TRUE COLORS", "DARKER", "SNES COLORS" }, { "THE ORIGINAL'S SPRITES.", "REPAINTED, CLOSE TO THE ORIGINAL COLORS.", "REPAINTED IN DARKER, MOODIER COLORS.", "REPAINTED WITH THE SNES'S FINER SHADES." } },
     [OPTION_MUSIC] = { "MODERN MUSIC", { "ON", "OFF" }, { "THE ORIGINAL'S TUNES WITH A FULLER BAND.", "THE ORIGINAL'S MUSIC." } },
     [OPTION_PLAY] = { "MODERN PLAY", { "ON", "OFF" }, { "NEW RULES AND FIXES.", "THE ORIGINAL'S RULES." } },
+    [OPTION_UP] = { "UP AND WHIP THROWS", { "ON", "OFF" }, { "UP AND THE WHIP'S BUTTON THROW THE SUB WEAPON TOO, AS IN THE ORIGINAL.", "ONLY THE SUB WEAPON'S OWN BUTTON THROWS IT." } },
     [OPTION_TEXT] = { "TEXT SPEED", { "FAST", "NORMAL", "SLOW" }, { "PEOPLE FINISH TALKING AT ONCE.", "THREE TIMES THE ORIGINAL'S PACE.", "THE ORIGINAL'S PACE." } },
     [OPTION_PAD] = { "CONTROLLER", { "AUTO", "XBOX", "PLAYSTATION", "SWITCH" }, { "THE GAME FINDS OUT WHICH CONTROLLER YOU HAVE.", "SHOWS THE SIGNS OF AN XBOX CONTROLLER.", "SHOWS THE SIGNS OF A PLAYSTATION CONTROLLER.", "SHOWS THE SIGNS OF A SWITCH CONTROLLER." } },
     [OPTION_QUIT] = { "QUIT TO TITLE", { NULL }, { "LEAVES THIS GAME. SAVE IT FIRST TO KEEP IT." } },
@@ -105,7 +109,12 @@ static int value_count(int option) {
     return count;
 }
 
-static bool idle(const Game *g, int option) { return option == OPTION_SIGNAL && g->option[OPTION_CRT] == OPTION_OFF; }
+/* What an option can't do without another one that is off, or NULL. */
+static const char *lacks(const Game *g, int option) {
+    if (option == OPTION_SIGNAL && g->option[OPTION_CRT] == OPTION_OFF) return "NEEDS THE CRT FILTER.";
+    if (option == OPTION_UP && g->option[OPTION_PLAY] == OPTION_OFF) return "ALWAYS SO WITHOUT MODERN PLAY.";
+    return NULL;
+}
 
 /* ---- each step ---- */
 
@@ -201,7 +210,7 @@ static bool options_step(Game *g, Keys k) {
         game_sound(g, SOUND_CHOOSES);
         return true;
     }
-    if (!k.right || idle(g, m->option)) return true;
+    if (!k.right || lacks(g, m->option)) return true;
     uint8_t *value = &g->option[m->option];
     *value = (uint8_t)around(*value, k.right, value_count(m->option));
     g->wish = WISH_OPTION;
@@ -540,7 +549,7 @@ static void draw_options(const Sheet *s, const Game *g) {
     const int first = first_row(m->option, OPTION_COUNT, MOST), value = g->option[m->option];
     for (int i = first; i < first + MOST; i++) {
         const int y = TOP + (i - first) * APART;
-        const bool on = i == m->option, off = idle(g, i);
+        const bool on = i == m->option, off = lacks(g, i);
         if (on) put_pointer(s, g, 29, y);
         put_text(s, OPTIONS[i].name, NAME_X, y, off && !on ? GRAY : WHITE);
         if (value_count(i)) put_right(s, OPTIONS[i].value[g->option[i]], y, on && !off ? WHITE : GRAY);
@@ -548,7 +557,7 @@ static void draw_options(const Sheet *s, const Game *g) {
     put_more(s, first > 0, TOP, first + MOST < OPTION_COUNT, TOP + (MOST - 1) * APART);
     put_rule(s, RULE);
     const bool quits = m->option == OPTION_QUIT;
-    put_words(s, quits && m->sure ? "WHAT YOU DID SINCE YOU LAST SAVED IS LOST. QUIT?" : idle(g, m->option) ? "NEEDS THE CRT FILTER." : OPTIONS[m->option].about[quits ? 0 : value], ABOUT_Y, WHITE);
+    put_words(s, quits && m->sure ? "WHAT YOU DID SINCE YOU LAST SAVED IS LOST. QUIT?" : lacks(g, m->option) ? lacks(g, m->option) : OPTIONS[m->option].about[quits ? 0 : value], ABOUT_Y, WHITE);
     Help h = { s, g, LEFT };
     if (quits) help_yes(&h, m->sure ? "YES" : "QUIT");
     else help_word(&h, "ARROWS"), help_word(&h, "CHANGE IT");

@@ -418,14 +418,34 @@ static void climb_on(Game *g, const Rom *rom) {
 
 /* ---- what the buttons do ---- */
 
-/* With up held he throws a weapon instead, if he can. */
-static void raise_whip(Game *g) {
-    enum { MOTION_THROWS = 4, MOTION_THROWS_DOWN = 0x2D, MOTION_THROWS_UP = 0x2E };
-    Simon *s = &g->simon;
+static void raise_arm(Simon *s) {
     if (s->state != SIMON_WHIPS) s->before = s->state;
     s->state = SIMON_WHIPS;
-    if (g->held & BUTTON_UP && weapon_throw(g)) {
-        set_motion(s, s->before != SIMON_ON_STAIRS ? MOTION_THROWS : s->right == s->rise_right ? MOTION_THROWS_UP : MOTION_THROWS_DOWN);
+}
+
+static void move_arm(Simon *s) {
+    enum { MOTION_THROWS = 4, MOTION_THROWS_LOW = 0x10, MOTION_THROWS_DOWN = 0x2D, MOTION_THROWS_UP = 0x2E };
+    set_motion(s, s->before == SIMON_KNEELS ? MOTION_THROWS_LOW : s->before != SIMON_ON_STAIRS ? MOTION_THROWS
+        : s->right == s->rise_right ? MOTION_THROWS_UP : MOTION_THROWS_DOWN);
+}
+
+/* The sub weapon's own button. False if his arm stays down, so that he goes on with what he does. */
+static bool throws(Game *g) {
+    if (!g->throws || !change_on(g, CHANGE_THROW)) return false;
+    const Throw thrown = weapon_throw(g);
+    if (thrown == THROW_REFUSED) game_sound(g, SOUND_REFUSED);
+    if (thrown != THROW_FLIES) return false;
+    raise_arm(&g->simon);
+    move_arm(&g->simon);
+    return true;
+}
+
+/* With up held he throws a weapon instead, if he can. */
+static void raise_whip(Game *g) {
+    Simon *s = &g->simon;
+    raise_arm(s);
+    if (g->held & BUTTON_UP && !change_on(g, CHANGE_UP) && weapon_throw(g) == THROW_FLIES) {
+        move_arm(s);
         return;
     }
     s->motion.wait = MOTION_FROZEN;
@@ -469,6 +489,8 @@ static void on_ground(Game *g, const Rom *rom) {
     if (g->pressed & BUTTON_WHIP) {
         s->speed_x = 0;
         raise_whip(g);
+    } else if (throws(g)) {
+        s->speed_x = 0;
     } else if (g->pressed & BUTTON_JUMP) {
         jump(g, rom);
     } else if (g->held & (BUTTON_RIGHT | BUTTON_LEFT)) {
@@ -501,6 +523,7 @@ static void kneeling(Game *g) {
         s->y -= HIGHER;
         s->state = SIMON_STANDS;
     } else if (g->pressed & BUTTON_WHIP) raise_whip(g);
+    else if (throws(g)) return;
     else if (g->held & BUTTON_RIGHT) s->right = true;
     else if (g->held & BUTTON_LEFT) s->right = false;
 }
@@ -519,6 +542,8 @@ static void on_stairs(Game *g) {
     if (g->held & BUTTON_WHIP) {
         s->speed_x = 0;
         raise_whip(g);
+    } else if (throws(g)) {
+        s->speed_x = 0;
     } else if (g->held & BUTTON_RIGHT) climb(s, s->rise_right, true);
     else if (g->held & BUTTON_LEFT) climb(s, !s->rise_right, false);
     else if (g->held & BUTTON_DOWN) climb(s, false, !s->rise_right);
@@ -538,7 +563,7 @@ static void act(Game *g, const Rom *rom) {
         break;
     case SIMON_JUMPS: case SIMON_FALLS:
         if (g->pressed & BUTTON_WHIP) raise_whip(g);
-        else flying(g);
+        else if (!throws(g)) flying(g);
         break;
     case SIMON_HURT:
         s->jumping = true;

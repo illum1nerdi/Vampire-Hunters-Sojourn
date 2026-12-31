@@ -32,7 +32,7 @@ static int row_apart(SignalQuality a, int tick_a, SignalQuality b, int tick_b, i
 static bool keeps(Settings s) {
     settings_store(&s);
     const Settings now = settings_load();
-    return now.crt == s.crt && now.signal == s.signal && now.full == s.full && now.wide == s.wide && now.art == s.art && now.music == s.music && now.play == s.play && now.enemies == s.enemies && now.text == s.text && now.pad == s.pad;
+    return now.crt == s.crt && now.signal == s.signal && now.full == s.full && now.wide == s.wide && now.art == s.art && now.music == s.music && now.play == s.play && now.up == s.up && now.enemies == s.enemies && now.text == s.text && now.pad == s.pad;
 }
 
 int main(int argc, char **argv) {
@@ -73,11 +73,11 @@ int main(int argc, char **argv) {
     settings_at(argv[1]);
     SDL_RemovePath(argv[1]);
     Settings s = settings_load();
-    check(s.crt && s.signal == SIGNAL_RCA && s.enemies == LOOK_SNES, "without a file: the CRT with RCA, and enemies in the SNES's colors");
+    check(s.crt && s.signal == SIGNAL_RCA && !s.up && s.enemies == LOOK_SNES, "without a file: the CRT with RCA, and enemies in the SNES's colors");
     bool all = true;
     for (int i = 0; i < SIGNAL_COUNT * 2; i++) all = keeps((Settings){ .crt = i & 1, .signal = (SignalQuality)(i / 2) }) && all;
-    for (int i = 0; i < 24; i++)
-        all = keeps((Settings){ .full = i & 1, .wide = i & 16, .art = i & 2, .music = i & 8, .play = i & 4, .enemies = (uint8_t)(i % LOOK_COUNT), .text = (uint8_t)(i % TEXT_SPEEDS), .pad = (uint8_t)(i % PAD_COUNT) }) && all;
+    for (int i = 0; i < 48; i++)
+        all = keeps((Settings){ .full = i & 1, .wide = i & 16, .art = i & 2, .music = i & 8, .play = i & 4, .up = i & 32, .enemies = (uint8_t)(i % LOOK_COUNT), .text = (uint8_t)(i % TEXT_SPEEDS), .pad = (uint8_t)(i % PAD_COUNT) }) && all;
     check(all, "every choice is kept");
     static const char nonsense[] = "crt\n=\nsignal=blue\ncrt=perhaps\ntext=\nenemies=blue\n\nother=1";
     SDL_SaveFile(argv[1], nonsense, sizeof nonsense - 1);

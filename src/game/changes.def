@@ -22,4 +22,7 @@ CHANGE(STORY, "story", GRAPHICS, "The opening is told in new words, and the endi
 CHANGE(JOURNAL, "journal", GAMEPLAY, "What people and hidden books say about the way is noted by subject, to read again in the menu. The original leaves it to his memory.")
 CHANGE(WHIPS, "whips", GAMEPLAY, "Merchants don't sell him a whip that is worse than his own. The original does, and takes the better one away.")
 CHANGE(CUT, "cut", GAMEPLAY, "When night falls and when the day breaks, everyone stays in sight behind the text. Then the picture cuts to the other time at once, and in a town people and monsters change places in that moment. The original hides everyone, fades out and in, and monsters come only as he walks on.")
+CHANGE(THROW, "throw", GAMEPLAY, "A button of its own throws the sub weapon, also while he kneels, and uses laurels without the whip. The original throws only with up and the whip's button.")
+CHANGE(SWAP, "swap", GAMEPLAY, "Two buttons go through his sub weapons while he plays on, and a row under the hearts shows them. After the stake the next one is in his hand. The original changes them only in the box behind Start, and leaves his hand empty.")
+CHANGE(UP, "up", ITSELF, "Up and the whip's button crack the whip, as his weapon has a button of its own. The original throws the weapon, if it can.")
 CHANGE(OWNED, "owned", GAMEPLAY, "Merchants don't sell him what he has already. The original does, for the full price.")

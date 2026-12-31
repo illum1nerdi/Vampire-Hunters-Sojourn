@@ -114,7 +114,8 @@ typedef struct Game {
     uint8_t held, pressed; /* buttons */
     uint8_t whip_button;   /* what is written on the whip's button: a letter or BUTTON_SQUARE; 0 is the key Z */
     uint8_t text_wait;     /* pictures between two signs in the new boxes, 0 for the usual 1, or TEXT_AT_ONCE */
-    int8_t turn;           /* the buttons for the menus' next page, 1, and the one before, -1; the console has none */
+    int8_t turn;           /* the buttons for the menus' next page, 1, and the one before, -1; the console has none. In play they swap his sub weapon */
+    bool throws;           /* the sub weapon's own button went down; the console has none */
     uint8_t held_before;   /* the player's; before Dracula comes he walks by himself */
 
     uint8_t mode; /* Mode */
@@ -191,6 +192,8 @@ typedef struct Game {
     uint8_t lives;
     uint16_t hearts;
     uint8_t weapon;           /* Weapon, the one in use */
+    uint8_t swap_shows;       /* steps in which the picture still shows all he can swap to */
+    int8_t swap_way;          /* 1 to the next one, -1 to the one before */
     uint8_t laurels, garlic;  /* how many */
     uint8_t whip;             /* Whip */
     uint8_t relic;            /* Relic, the one in use; the rib is a shield */

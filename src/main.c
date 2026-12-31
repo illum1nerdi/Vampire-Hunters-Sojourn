@@ -105,12 +105,16 @@ static const char *signal_title(SignalQuality quality) {
     return title;
 }
 
+/* Without the modern rules up and the whip's button always throw. */
+static void set_up(void) { change_set(&game, CHANGE_UP, change_on(&game, CHANGE_THROW) && !settings.up); }
+
 /* The new game as the player chose it, or the original's way in all. */
 static void set_changes(bool on) {
     game.enemy_look = on ? settings.enemies : LOOK_ORIGINAL;
     change_set_group(&game, GROUP_GRAPHICS, on && settings.art);
     change_set_group(&game, GROUP_MUSIC, on && settings.music);
     change_set_group(&game, GROUP_GAMEPLAY, on && settings.play);
+    set_up();
     change_set(&game, CHANGE_MENUS, on);
 }
 
@@ -126,6 +130,7 @@ static void tell_options(SDL_Window *window, SignalQuality quality) {
     game.option[OPTION_ENEMIES] = game.enemy_look;
     game.option[OPTION_MUSIC] = change_on(&game, CHANGE_MUSIC) ? OPTION_ON : OPTION_OFF;
     game.option[OPTION_PLAY] = change_on(&game, CHANGE_OWNED) ? OPTION_ON : OPTION_OFF;
+    game.option[OPTION_UP] = change_on(&game, CHANGE_UP) ? OPTION_OFF : OPTION_ON;
     game.option[OPTION_TEXT] = settings.text;
     game.option[OPTION_PAD] = settings.pad;
 }
@@ -141,7 +146,8 @@ static void take_option(SDL_Window *window, SignalQuality *quality) {
     case OPTION_ART: change_set_group(&game, GROUP_GRAPHICS, settings.art = on); break;
     case OPTION_ENEMIES: game.enemy_look = settings.enemies = value; break;
     case OPTION_MUSIC: change_set_group(&game, GROUP_MUSIC, settings.music = on); break;
-    case OPTION_PLAY: change_set_group(&game, GROUP_GAMEPLAY, settings.play = on); break;
+    case OPTION_PLAY: change_set_group(&game, GROUP_GAMEPLAY, settings.play = on), set_up(); break;
+    case OPTION_UP: settings.up = on, set_up(); break;
     case OPTION_TEXT: settings.text = value; break;
     case OPTION_PAD: settings.pad = value; break;
     default: return;
@@ -234,6 +240,7 @@ int main(int argc, char **argv) {
         game.whip_button = whip_button();
         game.text_wait = settings.text == TEXT_FAST ? TEXT_AT_ONCE : settings.text == TEXT_SLOW ? ORIGINAL_WAIT : 0;
         game.turn = input_turn();
+        game.throws = input_throws();
         tell_options(window, quality);
         fit_window(window, change_on(&game, CHANGE_WIDE));
         if (held_up) {

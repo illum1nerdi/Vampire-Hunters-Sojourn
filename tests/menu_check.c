@@ -179,7 +179,7 @@ static void things(void) {
 }
 
 static void options(void) {
-    static const uint8_t COUNT[OPTION_COUNT] = { 2, 4, 2, 2, 2, 4, 2, 2, 3, 4, 1 };
+    static const uint8_t COUNT[OPTION_COUNT] = { 2, 4, 2, 2, 2, 4, 2, 2, 2, 3, 4, 1 };
     begin(KIND_TOWN, 0, 0);
     open_page(PAGE_OPTIONS);
     for (int o = 0; o < OPTION_COUNT; o++) {
@@ -197,7 +197,13 @@ static void options(void) {
     game.option[OPTION_CRT] = OPTION_OFF;
     press(BUTTON_DOWN), press(BUTTON_RIGHT);
     check(game.option[OPTION_SIGNAL] == 0, "the signal changes without a CRT", 0);
-    press(BUTTON_UP), press(BUTTON_UP), press(BUTTON_WHIP), press(BUTTON_JUMP);
+    game.option[OPTION_PLAY] = OPTION_OFF;
+    for (int i = OPTION_SIGNAL; i < OPTION_UP; i++) press(BUTTON_DOWN);
+    press(BUTTON_RIGHT);
+    check(game.menu.option == OPTION_UP && game.option[OPTION_UP] == 0, "up and whip changes without Modern Play", game.menu.option);
+    picture("option-up-idle");
+    while (game.menu.option != OPTION_QUIT) press(BUTTON_DOWN);
+    press(BUTTON_WHIP), press(BUTTON_JUMP);
     check(game.mode == MODE_MENU && !game.front.part && !game.menu.sure, "no isn't no", 0);
     press(BUTTON_WHIP), press(BUTTON_WHIP);
     check(game.front.part != FRONT_NONE, "he can't quit", 0);

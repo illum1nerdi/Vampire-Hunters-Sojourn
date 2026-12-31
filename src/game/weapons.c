@@ -64,6 +64,31 @@ void whip_breaks(Game *g) {
     }
 }
 
+/* ---- which one ---- */
+
+bool weapon_owned(const Game *g, int weapon) {
+    if (weapon == WEAPON_LAURELS) return g->things & HAS_LAURELS;
+    if (weapon == WEAPON_GARLIC) return g->things & HAS_GARLIC;
+    return weapon != WEAPON_NONE && g->weapons >> (weapon - 1) & 1;
+}
+
+bool weapon_left(const Game *g, int weapon) {
+    return weapon_owned(g, weapon) && (weapon != WEAPON_LAURELS || g->laurels) && (weapon != WEAPON_GARLIC || g->garlic);
+}
+
+void weapon_swap(Game *g, int way) {
+    enum { ALL = WEAPON_COUNT - 1 };
+    int weapon = g->weapon ? g->weapon : way > 0 ? ALL : 1;
+    for (int i = 0; i < ALL; i++) {
+        weapon = (weapon - 1 + way + ALL) % ALL + 1;
+        if (!weapon_left(g, weapon)) continue;
+        g->swap_way = (int8_t)(weapon == g->weapon ? 0 : way);
+        g->weapon = (uint8_t)weapon;
+        g->swap_shows = SWAP_SHOWS;
+        return;
+    }
+}
+
 /* ---- throwing ---- */
 
 static bool pay(Game *g, int hearts) {
@@ -91,56 +116,57 @@ static void throw(Game *g, Actor *a, int speed_x, int speed_y, uint8_t motion, u
     game_sound(g, sound);
 }
 
-bool weapon_throw(Game *g) {
+Throw weapon_throw(Game *g) {
     enum { FLIES = 0x200, SILVER_FLIES = 0x240, DIAMOND_FALLS = 0x100, LOBBED = 0x180, RISES = -0x100, DAGGER_FOR = 0x20, SAFE_FOR = 0xB4 };
     int slot = 0;
     while (slot < THROWN && g->thrown[slot].type) slot++;
-    if (slot == THROWN) return false;
+    if (slot == THROWN) return THROW_WAITS;
     Actor *a = &g->thrown[slot];
     switch (g->weapon) {
     case WEAPON_DAGGER:
-        if (slot) return false;
+        if (slot) return THROW_WAITS;
         throw(g, a, FLIES, 0, MOTION_KNIFE, SOUND_THROWS);
         a->count2 = DAGGER_FOR;
-        return true;
+        return THROW_FLIES;
     case WEAPON_SILVER_KNIFE:
-        if (!pay(g, 1)) return false;
+        if (!pay(g, 1)) return THROW_REFUSED;
         throw(g, a, SILVER_FLIES, 0, MOTION_KNIFE, SOUND_THROWS);
-        return true;
+        return THROW_FLIES;
     case WEAPON_GOLDEN_KNIFE:
-        if (!pay(g, 2)) return false;
+        if (!pay(g, 2)) return THROW_REFUSED;
         throw(g, a, FLIES, 0, MOTION_KNIFE, SOUND_THROWS_GOLD);
-        return true;
+        return THROW_FLIES;
     case WEAPON_HOLY_WATER:
-        if (slot) return false;
+        if (slot) return THROW_WAITS;
         throw(g, a, LOBBED, RISES, MOTION_BOTTLE, SOUND_THROWS);
-        return true;
+        return THROW_FLIES;
     case WEAPON_DIAMOND:
-        if (!pay(g, 1)) return false;
+        if (!pay(g, 1)) return THROW_REFUSED;
         throw(g, a, FLIES, DIAMOND_FALLS, MOTION_DIAMOND, SOUND_THROWS);
-        return true;
+        return THROW_FLIES;
     case WEAPON_SACRED_FLAME:
-        if (!pay(g, 1)) return false;
+        if (!pay(g, 1)) return THROW_REFUSED;
         throw(g, a, LOBBED, RISES, MOTION_FIRE, SOUND_THROWS);
-        return true;
+        return THROW_FLIES;
     case WEAPON_OAK_STAKE:
-        if (g->kind != KIND_MANSION) return false;
+        if (g->kind != KIND_MANSION) return THROW_REFUSED;
         throw(g, a, LOBBED, 0, MOTION_STAKE, SOUND_THROWS);
         g->weapons &= (uint8_t)~HAS_STAKE;
-        g->weapon = WEAPON_NONE;
-        return true;
+        if (change_on(g, CHANGE_SWAP)) weapon_swap(g, 1);
+        if (g->weapon == WEAPON_OAK_STAKE) g->weapon = WEAPON_NONE;
+        return THROW_FLIES;
     case WEAPON_LAURELS:
-        if (!g->laurels) return false;
+        if (!g->laurels) return THROW_REFUSED;
         g->laurels--;
         g->laurel_for = SAFE_FOR;
         game_sound(g, SOUND_LAURELS);
-        return false; /* and the whip */
+        return THROW_USED;
     case WEAPON_GARLIC:
-        if (!g->garlic) return false;
+        if (!g->garlic) return THROW_REFUSED;
         g->garlic--;
         throw(g, a, 0, 0, MOTION_GARLIC, SOUND_THROWS);
-        return true;
-    default: return false;
+        return THROW_FLIES;
+    default: return THROW_REFUSED;
     }
 }
 

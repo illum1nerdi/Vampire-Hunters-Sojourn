@@ -10,7 +10,7 @@ typedef enum { PAGE_INVENTORY, PAGE_JOURNAL, PAGE_MAP, PAGE_OPTIONS, PAGE_SAVE, 
 
 /* The options, and what they can be. The player's choices are Game.option; whoever runs the game carries
  * them out, as the rules know no screen and no files. */
-typedef enum { OPTION_CRT, OPTION_SIGNAL, OPTION_DISPLAY, OPTION_WIDE, OPTION_ART, OPTION_ENEMIES, OPTION_MUSIC, OPTION_PLAY, OPTION_TEXT, OPTION_PAD, OPTION_QUIT, OPTION_COUNT } Option;
+typedef enum { OPTION_CRT, OPTION_SIGNAL, OPTION_DISPLAY, OPTION_WIDE, OPTION_ART, OPTION_ENEMIES, OPTION_MUSIC, OPTION_PLAY, OPTION_UP, OPTION_TEXT, OPTION_PAD, OPTION_QUIT, OPTION_COUNT } Option;
 enum { OPTION_ON, OPTION_OFF };
 enum { DISPLAY_FULLSCREEN, DISPLAY_WINDOW };
 enum { TEXT_FAST, TEXT_NORMAL, TEXT_SLOW, TEXT_SPEEDS };
@@ -42,6 +42,9 @@ bool menu_step(struct Game *game, const Rom *rom);
 /* The menus are over what is in the picture, which gets dark. */
 void menu_darken(Picture *out); /* what is behind the box; menu_draw does it, too */
 void menu_draw(const struct Game *game, const Rom *rom, Picture *out);
+
+/* What a sub weapon is called. */
+const char *menu_weapon_name(int weapon);
 
 /* The saved games alone, to go on with one: at the title. */
 bool menu_has_saved(const struct Game *game);

@@ -44,7 +44,7 @@ int main(int argc, char **argv) {
     for (int weapon = 0; weapon < 10; weapon++)
         for (int most = 48; most <= 96; most += 16)
             for (int health = 0; health <= most; health++, states++) {
-                HudState s = { health, most, health * 104, weapon, weapon, 0 };
+                HudState s = { health, most, health * 104, weapon, weapon, 0, 0 };
                 draw(picture, &s);
                 bool out = false, wrong = false;
                 for (int y = 0; y < H; y++)
@@ -55,20 +55,20 @@ int main(int argc, char **argv) {
                 check(!out, "it draws outside its corner", &s);
                 check(!wrong, "not a color of the SNES", &s);
                 int full = 0;
-                draw(none, &(HudState){ 0, most, s.hearts, weapon, weapon, 0 });
+                draw(none, &(HudState){ 0, most, s.hearts, weapon, weapon, 0, 0 });
                 while (picture[13][26 + full] != none[13][26 + full]) full++;
                 check(full == health, "the bar shows another health", &s);
                 s.clock = 16;
                 draw(other, &s);
                 check((memcmp(picture, other, sizeof picture) != 0) == (health > 0 && health * 4 <= most), "wrong time to blink", &s);
             }
-    HudState s = { 48, 48, 0, 0, 0, 0 };
+    HudState s = { 48, 48, 0, 0, 0, 0, 0 };
     for (s.hearts = 0; s.hearts <= 9999; s.hearts++) {
         draw(picture, &s);
         check(digits(picture) == 1 + (s.hearts > 9) + (s.hearts > 99) + (s.hearts > 999), "wrong number of digits", &s);
     }
     /* Numbers it should never get must not break it. */
-    const HudState wild[] = { { -5, 48, -1, -1, -1, 0 }, { 300, 500, 70000, 99, 200, 16 }, { 10, 0, 5, 8, 12, 0 } };
+    const HudState wild[] = { { -5, 48, -1, -1, -1, 0, -99 }, { 300, 500, 70000, 99, 200, 16, 99 }, { 10, 0, 5, 8, 12, 0, 5 } };
     for (size_t i = 0; i < sizeof wild / sizeof *wild; i++) {
         draw(picture, &wild[i]);
         check(picture[HUD_H][0] == UNTOUCHED && picture[0][HUD_W] == UNTOUCHED, "it draws outside its corner", &wild[i]);
@@ -78,7 +78,7 @@ int main(int argc, char **argv) {
     static Picture frame;
     game_start(&game, &rom);
     for (int i = 0; i < 600 && (game.mode != MODE_PLAY || game.dark); i++) game_step(&game, &rom, 0);
-    const HudState now = { game.health, game.health_most, game.hearts, game.weapon, game.garlic, game.clock };
+    const HudState now = { game.health, game.health_most, game.hearts, game.weapon, game.garlic, game.clock, 0 };
     draw(picture, &now);
     for (int on = 0; on < 2; on++) {
         change_set(&game, CHANGE_HUD, on);
