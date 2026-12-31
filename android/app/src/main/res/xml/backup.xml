@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The phone's backup keeps the saved game, and never the player's ROM. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="save1.dat" />
+        <include domain="file" path="save2.dat" />
+        <include domain="file" path="save3.dat" />
+        <include domain="file" path="options.txt" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="save1.dat" />
+        <include domain="file" path="save2.dat" />
+        <include domain="file" path="save3.dat" />
+        <include domain="file" path="options.txt" />
+    </device-transfer>
+</data-extraction-rules>

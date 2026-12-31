@@ -1,0 +1,88 @@
+// SDL's Android activity around the same CMake project as the PC version.
+plugins {
+    id 'com.android.application'
+}
+
+def top = file('../..')
+def cmakeText = new File(top, 'CMakeLists.txt').text
+
+// One SDL for the native code and its Java side: the release CMakeLists.txt names.
+// -PsdlDir=<folder> uses a copy that is already there.
+def sdlTag = (cmakeText =~ /GIT_TAG\s+(release-[0-9.]+)/)[0][1]
+def sdlDir = file(project.findProperty('sdlDir') ?: "${rootDir}/build/SDL-${sdlTag}")
+if (!new File(sdlDir, 'CMakeLists.txt').exists()) {
+    logger.lifecycle("Fetching SDL ${sdlTag}")
+    sdlDir.parentFile.mkdirs()
+    def git = new ProcessBuilder('git', 'clone', '--quiet', '--depth', '1', '--branch', sdlTag,
+            'https://github.com/libsdl-org/SDL.git', sdlDir.path).inheritIO().start()
+    if (git.waitFor() != 0) throw new GradleException("Could not fetch SDL ${sdlTag}")
+}
+
+// The version is in cmake/version.cmake. -PgameVersion=0.5 sets another, for tests.
+def gameVersion = project.findProperty('gameVersion') ?: (new File(top, 'cmake/version.cmake').text =~ /(?m)^set\(VERSION\s+([0-9.]+)\)/)[0][1]
+def version = gameVersion.toString().split(/\./).collect { it.toInteger() } + [0, 0]
+// A key of one's own comes from the environment, never from this repository. Without
+// one the release is signed with the PC's debug key: enough to install it by hand.
+def keyFile = System.getenv('SOJOURN_KEYSTORE')
+
+android {
+    namespace = 'io.github.illum1nerdi.vampirehunterssojourn'
+    compileSdk = 35
+    ndkVersion = '28.2.13676358'
+
+    defaultConfig {
+        applicationId = 'io.github.illum1nerdi.vampirehunterssojourn'
+        minSdk = 24
+        targetSdk = 35
+        versionCode = version[0] * 1000000 + version[1] * 1000 + version[2]
+        versionName = gameVersion
+        ndk {
+            // Phones. -Pabis=x86_64 is for the emulator.
+            abiFilters.addAll((project.findProperty('abis') ?: 'arm64-v8a,armeabi-v7a').split(','))
+        }
+        externalNativeBuild {
+            cmake {
+                // Always optimized: the picture is drawn by the processor.
+                arguments '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_DISABLE_FIND_PACKAGE_SDL3=ON',
+                        '-DSDL_TEST_LIBRARY=OFF', "-DFETCHCONTENT_SOURCE_DIR_SDL3=${sdlDir.path.replace('\\', '/')}"
+                if (project.hasProperty('gameVersion')) arguments "-DGAME_VERSION=${gameVersion}"
+                targets 'main', 'SDL3-shared'
+            }
+        }
+    }
+
+    signingConfigs {
+        own {
+            if (keyFile) {
+                storeFile = file(keyFile)
+                storePassword = System.getenv('SOJOURN_KEYSTORE_PASSWORD')
+                keyAlias = System.getenv('SOJOURN_KEY_ALIAS')
+                keyPassword = System.getenv('SOJOURN_KEY_PASSWORD') ?: System.getenv('SOJOURN_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled = false
+            signingConfig = keyFile ? signingConfigs.own : signingConfigs.debug
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file('../../CMakeLists.txt')
+            buildStagingDirectory = file('build/cxx')
+        }
+    }
+
+    sourceSets {
+        main {
+            java.srcDirs += new File(sdlDir, 'android-project/app/src/main/java')
+        }
+    }
+
+    lint {
+        abortOnError = false
+    }
+}

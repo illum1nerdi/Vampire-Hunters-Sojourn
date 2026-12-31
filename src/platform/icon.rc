@@ -1,0 +1,2 @@
+/* The icon of the program file on Windows. SDL gives the first one to the window too. */
+1 ICON "assets/icon/VampireHuntersSojourn.ico"

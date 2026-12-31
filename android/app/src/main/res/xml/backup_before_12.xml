@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <include domain="file" path="save1.dat" />
+    <include domain="file" path="save2.dat" />
+    <include domain="file" path="save3.dat" />
+    <include domain="file" path="options.txt" />
+</full-backup-content>

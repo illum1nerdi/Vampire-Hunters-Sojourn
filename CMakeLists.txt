@@ -1,4 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
+include(cmake/version.cmake)
 project(VampireHuntersSojourn LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)
@@ -34,10 +35,23 @@ if(UNIX)
 endif()
 
 # The game in its window.
-add_executable(VampireHuntersSojourn src/main.c src/platform/input.c src/platform/askrom.c src/platform/speaker.c src/platform/tube.c src/platform/signal.c src/platform/settings.c src/platform/saves.c)
+set(PROGRAM_SOURCES src/main.c src/platform/input.c src/platform/askrom.c src/platform/speaker.c src/platform/tube.c src/platform/signal.c src/platform/settings.c src/platform/saves.c)
+set_source_files_properties(src/main.c PROPERTIES COMPILE_DEFINITIONS "GAME_VERSION=\"${VERSION}\"")
+if(ANDROID)
+    add_library(main SHARED ${PROGRAM_SOURCES}) # the name SDL's activity loads
+    target_link_libraries(main PRIVATE game)
+    return() # android/ does the rest; the checks run on a PC
+endif()
+add_executable(VampireHuntersSojourn ${PROGRAM_SOURCES})
 target_link_libraries(VampireHuntersSojourn PRIVATE game)
 if(WIN32)
     set_target_properties(VampireHuntersSojourn PROPERTIES WIN32_EXECUTABLE ON)
+    enable_language(RC)
+    target_sources(VampireHuntersSojourn PRIVATE src/platform/icon.rc)
+    set_source_files_properties(src/platform/icon.rc PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR} OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/assets/icon/VampireHuntersSojourn.ico)
+    if(MINGW)
+        target_link_options(VampireHuntersSojourn PRIVATE -static-libgcc)
+    endif()
     add_custom_command(TARGET VampireHuntersSojourn POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL3::SDL3> "$<TARGET_FILE_DIR:VampireHuntersSojourn>")
     # MSYS2's SDL3.dll needs this one as well.
@@ -45,6 +59,30 @@ if(WIN32)
     if(EXISTS "${compiler_folder}/libiconv-2.dll")
         add_custom_command(TARGET VampireHuntersSojourn POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${compiler_folder}/libiconv-2.dll" "$<TARGET_FILE_DIR:VampireHuntersSojourn>")
+    endif()
+endif()
+
+# What a release holds; docs/releases.md says how to make one. Never a ROM, nor the reference.
+if(WIN32)
+    install(TARGETS VampireHuntersSojourn RUNTIME DESTINATION . COMPONENT game)
+    install(FILES $<TARGET_FILE:SDL3::SDL3> README.md DESTINATION . COMPONENT game)
+    set(CPACK_GENERATOR ZIP)
+    set(CPACK_ARCHIVE_COMPONENT_INSTALL ON)
+    set(CPACK_COMPONENTS_ALL game)
+    set(CPACK_COMPONENTS_GROUPING ALL_COMPONENTS_IN_ONE)
+    set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY OFF)
+    set(CPACK_COMPONENT_INCLUDE_TOPLEVEL_DIRECTORY OFF)
+    set(CPACK_PACKAGE_FILE_NAME "VampireHuntersSojourn-v${VERSION}-Windows-x64")
+    include(CPack)
+elseif(UNIX AND NOT APPLE) # packaging/linux/appimage.sh packs what these install
+    include(GNUInstallDirs)
+    set_target_properties(VampireHuntersSojourn PROPERTIES INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")
+    install(TARGETS VampireHuntersSojourn RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT game)
+    install(FILES packaging/linux/VampireHuntersSojourn.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications COMPONENT game)
+    install(FILES assets/icon/256.png RENAME VampireHuntersSojourn.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps COMPONENT game)
+    if(NOT SDL3_FOUND AND TARGET SDL3-shared)
+        install(TARGETS SDL3-shared LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT game NAMELINK_SKIP)
+        install(FILES ${sdl3_SOURCE_DIR}/LICENSE.txt DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/SDL3 COMPONENT game)
     endif()
 endif()
 

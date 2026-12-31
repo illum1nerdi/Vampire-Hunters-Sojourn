@@ -13,6 +13,11 @@
 #include "platform/tube.h"
 
 #define TITLE "Vampire Hunter's Sojourn"
+#ifdef SDL_PLATFORM_ANDROID
+enum { PHONE = true }; /* the game always has the whole screen */
+#else
+enum { PHONE = false };
+#endif
 /* On a television the console's dots are 8/7 as wide as they are tall. */
 static float shape(bool wide) { return wide ? 16.0f / 9 : (float)VIEW_W * 8 / 7 / VIEW_H; }
 
@@ -141,7 +146,7 @@ static void take_option(SDL_Window *window, SignalQuality *quality) {
     switch (game.menu.option) {
     case OPTION_CRT: change_set(&game, CHANGE_CRT, settings.crt = on); break;
     case OPTION_SIGNAL: *quality = settings.signal = (SignalQuality)value; break;
-    case OPTION_DISPLAY: SDL_SetWindowFullscreen(window, settings.full = value == DISPLAY_FULLSCREEN); break;
+    case OPTION_DISPLAY: SDL_SetWindowFullscreen(window, settings.full = PHONE || value == DISPLAY_FULLSCREEN); break;
     case OPTION_WIDE: change_set(&game, CHANGE_WIDE, settings.wide = on); break;
     case OPTION_ART: change_set_group(&game, GROUP_GRAPHICS, settings.art = on); break;
     case OPTION_ENEMIES: game.enemy_look = settings.enemies = value; break;
@@ -161,11 +166,15 @@ static uint8_t whip_button(void) {
 }
 
 int main(int argc, char **argv) {
+    /* A version that was just downloaded is asked this before it replaces the one that asks. */
+    if (argc == 3 && SDL_strcmp(argv[1], "--is-version") == 0) return SDL_strcmp(argv[2], GAME_VERSION) != 0;
     Options options = { .signal = -1, .look = -1 };
     const char *error = NULL;
     if (!read_options(argc, argv, &options))
         return complain(NULL, true, "usage: VampireHuntersSojourn [ROM] [--original] [--fullscreen] [--look N] [--no-crt] [--no-wide] [--signal RF|RCA|SVHS|RGB] [--options FILE] [--saves FOLDER] [--mute] [--hidden] [--steps N] [--shot FILE.bmp]");
-    SDL_SetAppMetadata(TITLE, NULL, NULL);
+    SDL_SetAppMetadata(TITLE, GAME_VERSION, "VampireHuntersSojourn"); /* the last ties the window to its icon on Linux */
+    SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return complain(NULL, options.hidden, SDL_GetError());
 
     /* Tests leave the player's own options alone. */
@@ -176,7 +185,7 @@ int main(int argc, char **argv) {
 
     SDL_Window *window = NULL;
     SDL_Renderer *renderer = NULL;
-    const SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | (options.hidden ? SDL_WINDOW_HIDDEN : 0) | (options.full ? SDL_WINDOW_FULLSCREEN : 0);
+    const SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | (options.hidden ? SDL_WINDOW_HIDDEN : 0) | (options.full || PHONE ? SDL_WINDOW_FULLSCREEN : 0);
     if (!SDL_CreateWindowAndRenderer(TITLE, (int)(VIEW_H * 3 * shape(wide) + 0.5f), VIEW_H * 3, flags, &window, &renderer)) return complain(NULL, options.hidden, SDL_GetError());
     if (!tube_open(&tube, renderer)) return complain(window, options.hidden, SDL_GetError());
     if (settings.full && !options.hidden) SDL_SetWindowFullscreen(window, true);
@@ -233,7 +242,7 @@ int main(int argc, char **argv) {
             }
             if (key == SDL_SCANCODE_F5) game_title(&game);
             if (key == SDL_SCANCODE_F11 || (key == SDL_SCANCODE_RETURN && event.key.mod & SDL_KMOD_ALT))
-                settings.full = !is_full(window), SDL_SetWindowFullscreen(window, settings.full), settings_store(&settings);
+                settings.full = PHONE || !is_full(window), SDL_SetWindowFullscreen(window, settings.full), settings_store(&settings);
         }
         if (input_lost() && game.mode == MODE_PLAY) held_up = true;
         const uint8_t buttons = input_take();

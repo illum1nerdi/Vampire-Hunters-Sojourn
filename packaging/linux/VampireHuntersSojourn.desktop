@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Vampire Hunter's Sojourn
+Comment=A rebuild of the NES game Castlevania II: Simon's Quest; needs your own copy
+Exec=VampireHuntersSojourn
+Icon=VampireHuntersSojourn
+Terminal=false
+Categories=Game;ActionGame;
+StartupWMClass=VampireHuntersSojourn

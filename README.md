@@ -3,13 +3,24 @@
 <p align="center"><img src="assets/road.png" alt="Vampire Hunter's Sojourn: a hunter with a torch looks up at a ruined castle before the moon" width="640"></p>
 
 A rebuild of the NES game *Castlevania II: Simon's Quest* for PC, Mac, Linux and Android, with better
-graphics and sound in the style of the NES's last years, and a list of fixes. It is at its very start.
+graphics and sound in the style of the NES's last years, and a list of fixes. It can be played from the title to the endings.
 
 **You need your own copy of the game.** The first time it starts, the game asks for your `.nes` file, or a
 `.zip` with it: choose it, or drop it on the window. It remembers which one you took. A file in a folder named
 `game-data` or `rom` beside this one is found without asking. Git ignores both
 folders. The USA and European cartridges work; the
 Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in this repository.
+
+## Downloads
+
+Take the file for your system from the [latest release](https://github.com/illum1nerdi/Vampire-Hunters-Sojourn/releases/latest):
+
+- **Windows:** unpack `...-Windows-x64.zip` into a folder of its own and start `VampireHuntersSojourn.exe`. The program isn't signed, so Windows may warn you the first time.
+- **Linux:** make `...-Linux-x64.AppImage` executable and start it. It is for 64-bit PCs with a system from 2022 or later. If no file selector opens, it names the folder to put your ROM in.
+- **Android:** open `...-Android.apk` on a phone or handheld with Android 7 or later, and allow the installation when Android asks. **It needs a controller or a keyboard:** there are no touch controls yet. The phone's Back opens and closes the menus. Save before you leave the app. Uninstalling it deletes your saved games.
+
+A new version takes the old one's place: your saved games and options are kept elsewhere, in `%APPDATA%\Vampire Hunters Sojourn` on
+Windows and `~/.local/share/Vampire Hunters Sojourn` on Linux.
 
 ## What is here
 
@@ -45,6 +56,10 @@ Japanese disk version doesn't yet. No ROM, and nothing taken from one, is in thi
   `src/game/tunes.c` says what each tune gets.
 - `tools/art/road.py`: draws the picture above, which also stands behind the first start's box (`src/game/road.c`).
 - `tests/`: checks that play the new game beside the original, and checks of the first start, the 16:9 picture, the HUD, the sub weapon's buttons, the talk and shop box, the menus and saved games, the journal's clues, the enemies' looks, the CRT's signal, Simon's and the people's painting, the painted scenes, the painted title, password screens and endings, the sound, and the fuller music.
+
+## Legal
+
+This is an unofficial fan project. It is not connected with or endorsed by Konami, the owner of *Castlevania* and its names.
 
 ## Building
 
