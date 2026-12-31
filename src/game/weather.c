@@ -12,7 +12,7 @@ typedef struct { float r, g, b; } Paint; /* 0 to 255 each */
 /* What moves in the room, found once for each painting. */
 static struct {
     unsigned number;
-    bool grass, ivy, clouds, fog, veil, leaves;
+    bool grass, ivy, clouds, fog, graves, veil, leaves;
     Paint leaf[2];               /* the light and the middle shade of the trees' leaves */
     int horizon;                 /* the first line of the mountains */
     int ground[COLS_MOST];       /* the first line of blocks or water under the open air */
@@ -84,6 +84,7 @@ static bool in_caves(const Scenery *s) { return s->kind == KIND_WOODS && ((s->ar
 static bool in_ruins(const Scenery *s) { return s->kind == KIND_MARSH && s->area == 3 && s->section == 2; }
 /* The five mansions' first areas are the walls with their gates. The areas after them are the rooms inside. */
 static bool before_mansion(const Scenery *s) { return s->kind == KIND_MANSION && s->area < 5 && !s->section; }
+static bool in_graveyard(const Scenery *s) { return !s->section && ((s->kind == KIND_MARSH && s->area < 2) || (s->kind == KIND_LATER_WOODS && s->area == 3)); }
 static bool under_hanging_moss(const Scenery *s) { return s->kind == KIND_WOODS && s->area == 9 && s->section == 2; }
 
 /* Drops hang where stone or moss ends in a tip with a deep fall under it. */
@@ -216,6 +217,7 @@ static void make_plan(const Scenery *s) {
     const bool lake = (s->kind == KIND_MARSH && s->area == 3 && s->section > 2) || (s->kind == KIND_LATER_WOODS && s->section == 1 && s->area != 1);
     plan.clouds = sky;
     plan.fog = sky && s->kind != KIND_WOODS && !lake;
+    plan.graves = in_graveyard(s);
     plan.veil = before_mansion(s);
     plan.grass = open && !in_caves(s) && !in_ruins(s);
     plan.leaves = s->kind == KIND_WOODS && !sky && !in_caves(s);
@@ -276,18 +278,22 @@ static void draw_clouds(const Scenery *s) {
     }
 }
 
+/* Fog on the ground. Over the graves it is thick: it rises to the trees and hides some of what is behind it. */
 static void draw_fog(const Scenery *s, float light) {
-    enum { FIRST = 137, GROUND = 192, LINES_ABOVE = 13 };
+    enum { MIDDLE = 184, GROUND = 192, LINES_ABOVE = 13 };
+    static const struct Level { int first; float adds, tall, clear, hides, steps; } THIN = { 137, 1, 19, .25f, 0, 8 }, THICK = { 59, 1.95f, 48, .04f, .42f, 32 };
+    const struct Level *level = plan.graves ? &THICK : &THIN;
     const Paint color = s->night ? dimmed((Paint){ 62, 74, 168 }, .62f * light) : dimmed((Paint){ 128, 138, 164 }, .72f * light);
-    for (int y = FIRST > now.top ? FIRST : now.top; y < GROUND && y < now.top + VIEW_H; y++) {
-        const float line = (float)(y + LINES_ABOVE), off = (float)(y - 184) / 19, height = expf(-off * off) * least(1, (float)(GROUND - y) / 3);
+    for (int y = level->first > now.top ? level->first : now.top; y < GROUND && y < now.top + VIEW_H; y++) {
+        const float line = (float)(y + LINES_ABOVE), off = (float)(y - MIDDLE) / level->tall;
+        const float height = (plan.graves && y > MIDDLE ? 1 : expf(-off * off)) * least(1, (float)(GROUND - y) / 3);
         for (int x = now.left < 0 ? 0 : now.left; x < now.left + VIEW_W && x < s->w; x++) {
             if (y >= plan.ground[x / TILE]) continue;
             const float n = noise((x + now.tick * .30) / 52, line / 15, 14) * .6f + noise((x - now.tick * .17) / 27, line / 8 + 9, 27) * .4f;
-            const float thick = floorf(most(0, n - .25f) * height * 11) / 8;
+            const float thick = floorf(most(0, n - level->clear) * height * 1.375f * level->adds * level->steps) / level->steps;
             Dot *dot = thick > 0 ? dot_at(x, y) : NULL;
             if (!dot) continue;
-            const Paint is = paint_of(*dot);
+            const Paint is = dimmed(paint_of(*dot), 1 - least(.6f, thick * level->hides));
             *dot = dot_of((Paint){ is.r + color.r * thick, is.g + color.g * thick, is.b + color.b * thick });
         }
     }
