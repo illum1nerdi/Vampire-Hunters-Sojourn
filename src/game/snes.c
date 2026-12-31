@@ -238,35 +238,8 @@ static void calm_specks(const Figure *f, const bool *in, int fixed) {
     }
 }
 
-/* Where the original mixes two colors as a checkerboard, there are real shades now. */
-static void blend_checks(const Figure *f, int a, int b, const Ramp *dark, const Ramp *bright, Dot *out) {
-    static const double SHARES[] = { .12, .2, .26, .24, .18 };
-    static bool mixed[SIZE], sure[SIZE], area[SIZE];
-    static double once[SIZE];
-    if (dark->n < 5) return;
-    memset(mixed, 0, sizeof mixed);
-    memset(sure, 0, sizeof sure);
-    memset(area, 0, sizeof area);
-    EACH_DOT(f, i) {
-        const int c = f->dot[i], other = c == a ? b : c == b ? a : 0;
-        int others = 0, same = 0, corners = 0;
-        for (int j = 0; j < SIDES; j++) others += f->dot[i + NEXT[j]] == other, same += f->dot[i + NEXT[j]] == c;
-        for (int j = SIDES; j < AROUND; j++) corners += f->dot[i + NEXT[j]] == c;
-        mixed[i] = other && others >= 2 && same <= 1 && corners >= 2;
-    }
-    EACH_DOT(f, i) sure[i] = mixed[i] && count_beside(mixed, i, AROUND) >= 3;
-    int n = 0;
-    EACH_DOT(f, i) n += area[i] = sure[i] || ((f->dot[i] == a || f->dot[i] == b) && count_beside(sure, i, SIDES) >= 2);
-    if (n <= 8) return;
-    EACH_DOT(f, i) if (area[i]) once[i] = calmed(T, area, i);
-    EACH_DOT(f, i) if (area[i]) calm[i] = calmed(once, area, i);
-    split(f, area, calm, SHARES, 5);
-    tidy(f, area, 5);
-    put_ramp(f, area, &(Ramp){ 5, { dark->shade[1], dark->shade[2], dark->shade[3], bright->shade[0], bright->shade[1] } }, out);
-}
-
 /* The dots of f are numbers of materials here. */
-static void shade(const Figure *f, Material m[MATERIALS], Dot *out) {
+static void shade(const Figure *f, const Material m[MATERIALS], Dot *out) {
     static bool all[SIZE], black[SIZE], body[SIZE], lights[SIZE], in[SIZE];
     static double lit[SIZE];
     bool here[MATERIALS] = { false };
@@ -280,7 +253,7 @@ static void shade(const Figure *f, Material m[MATERIALS], Dot *out) {
         black[i] = role == ROLE_BLACK, body[i] = !black[i], lights[i] = role == ROLE_LIGHT;
     }
     find_light(f, m, all, body, black);
-    int tint = 0, last = 0, done = 0, shaded[MATERIALS];
+    int tint = 0, last = 0;
     for (int c = 1; c < MATERIALS; c++) {
         if (!here[c]) continue;
         last = c;
@@ -316,13 +289,7 @@ static void shade(const Figure *f, Material m[MATERIALS], Dot *out) {
         calm_specks(f, in, role == ROLE_LIGHT ? ramp.n - 2 : -1);
         tidy(f, in, ramp.n);
         put_ramp(f, in, &ramp, out);
-        m[c].ramp = ramp;
-        shaded[done++] = c;
     }
-    if (done != 2) return;
-    const bool turned = m[shaded[1]].color.l < m[shaded[0]].color.l;
-    const int a = shaded[turned], b = shaded[!turned];
-    blend_checks(f, a, b, &m[a].ramp, &m[b].ramp, out);
 }
 
 /* ---- by hand ---- */
@@ -476,9 +443,10 @@ static void paint_fire(const Figure *f, const bool here[16], const uint8_t color
 
 /* ---- all others ---- */
 
+static const double BLACK_BELOW = .12, WHITE_ABOVE = .93;
+
 /* The lightest of a palette's colors shines, black stays, and the rest is the body. */
 static void paint_plain(const Figure *f, const bool here[16], const uint8_t colors[16], Dot *out) {
-    const double BLACK_BELOW = .12, WHITE_ABOVE = .93;
     Material m[MATERIALS] = { { 0 } };
     for (int c = 1; c < MATERIALS; c++)
         if (here[c]) m[c].color = lab_of(nes_color[colors[c] & 63]);
@@ -496,6 +464,39 @@ static void paint_plain(const Figure *f, const bool here[16], const uint8_t colo
     shade(f, m, out);
 }
 
+/* The original weaves the wraps as brown dots into the white cloth. Each stays where it is, and both follow one
+ * light over the whole limb. */
+static void paint_mummy(const Figure *f, const bool here[16], const uint8_t colors[16], Dot *out) {
+    static const double SHARES[] = { .14, .22, .30, .34 };
+    static bool all[SIZE], body[SIZE];
+    static double whole[SIZE], limb[SIZE], once[SIZE];
+    int wrap = 0, cloth = 0, lit = 0;
+    paint_plain(f, here, colors, out);
+    for (int c = 1; c < 16; c++) {
+        const double l = here[c] ? lab_of(nes_color[colors[c] & 63]).l : 0;
+        if (l <= BLACK_BELOW) continue;
+        lit++;
+        if (!cloth || l > lab_of(nes_color[colors[cloth] & 63]).l) wrap = cloth, cloth = c;
+        else wrap = c;
+    }
+    if (lit != 2 || lab_of(nes_color[colors[cloth] & 63]).l <= WHITE_ABOVE) return;
+    memset(all, 0, sizeof all);
+    memset(body, 0, sizeof body);
+    EACH_DOT(f, i) all[i] = f->dot[i] != 0, body[i] = f->dot[i] == wrap || f->dot[i] == cloth;
+    light_shape(f, all, whole);
+    light_shape(f, body, limb);
+    EACH_DOT(f, i) if (body[i]) T[i] = .35 * whole[i] + .65 * limb[i] + .10 * (!all[i - 1] || !all[i - WIDE]) - .12 * (!body[i + 1] || !body[i + WIDE]) + .04 * !body[i - WIDE];
+    EACH_DOT(f, i) if (body[i]) once[i] = calmed(T, body, i);
+    EACH_DOT(f, i) if (body[i]) calm[i] = calmed(once, body, i);
+    memset(step, 0, sizeof step);
+    split(f, body, calm, SHARES, 4);
+    tidy(f, body, 4);
+    const Lab brown = lab_of(nes_color[colors[wrap] & 63]);
+    const Dot WRAP[] = { dot_of(dimmed(brown, .52)), dot_of(dimmed(brown, .68)), dot_of(dimmed(brown, .86)), dot_of(brown) };
+    static const Dot CLOTH[] = { 0xC632, 0xDAD7, 0xEF7C, 0xFFFF };
+    EACH_DOT(f, i) if (body[i]) out[i] = f->dot[i] == wrap ? WRAP[step[i]] : CLOTH[step[i]];
+}
+
 void snes_paint(const Figure *f, SnesWay way, const uint8_t colors[16], const uint8_t *made, Dot *out) {
     /* The palette that each way is for. With another one, as when it is hit, it is painted like all others. */
     static const uint8_t FIRST[] = { [SNES_DRACULA] = 13, [SNES_DEATH] = 13, [SNES_SCYTHE] = 9, [SNES_SICKLE] = 1, [SNES_FIRE] = 5 };
@@ -503,13 +504,14 @@ void snes_paint(const Figure *f, SnesWay way, const uint8_t colors[16], const ui
     EACH_DOT(f, i) here[f->dot[i]] = true;
     here[0] = false;
     for (int c = 1; c < 16; c++)
-        if (way != SNES_PLAIN && here[c] && (c < FIRST[way] || c > FIRST[way] + 2)) way = SNES_PLAIN;
+        if (way != SNES_PLAIN && way != SNES_MUMMY && here[c] && (c < FIRST[way] || c > FIRST[way] + 2)) way = SNES_PLAIN;
     switch (way) {
     case SNES_DRACULA: paint_dracula(f, made, out); break;
     case SNES_DEATH: paint_death(f, out); break;
     case SNES_SCYTHE: paint_scythe(f, made, out); break;
     case SNES_SICKLE: paint_sickle(f, out); break;
     case SNES_FIRE: paint_fire(f, here, colors, out); break;
+    case SNES_MUMMY: paint_mummy(f, here, colors, out); break;
     default: paint_plain(f, here, colors, out);
     }
 }

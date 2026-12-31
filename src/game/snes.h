@@ -5,7 +5,7 @@
 #include "picture.h"
 
 /* Some are shaded by hand. */
-typedef enum { SNES_PLAIN, SNES_DRACULA, SNES_DEATH, SNES_SCYTHE, SNES_SICKLE, SNES_FIRE } SnesWay;
+typedef enum { SNES_PLAIN, SNES_DRACULA, SNES_DEATH, SNES_SCYTHE, SNES_SICKLE, SNES_FIRE, SNES_MUMMY } SnesWay;
 
 /* Where Death's sickle, skull and eye are. */
 typedef struct { bool blade, pole, skull, eye; } DeathPart;

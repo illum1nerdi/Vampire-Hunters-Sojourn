@@ -443,6 +443,7 @@ static SnesWay snes_way(uint8_t figure) {
     case 0xCF: case 0xD0: case 0xD1: case 0xD2: return SNES_SCYTHE;
     case 0x7A: case 0x7B: case 0x7C: case 0x7D: return SNES_SICKLE; /* what Dracula throws */
     case 0x9D: case 0x9E: case 0x29: case 0xE9: case 0xEA: case 0xEB: case 0xEC: case 0x78: case 0x79: case 0xD3: case 0xD4: case 0xD5: case 0xD6: return SNES_FIRE;
+    case 0xBC: case 0xBD: return SNES_MUMMY;
     default: return SNES_PLAIN;
     }
 }
