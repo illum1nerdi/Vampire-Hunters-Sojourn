@@ -126,6 +126,13 @@ static void set_changes(bool on) {
     change_set(&game, CHANGE_MENUS, on);
 }
 
+/* The painted picture, or the original's; the rules stay. Like F1 it doesn't change what he chose in the options. */
+static void switch_art(void) {
+    const bool on = !change_on(&game, CHANGE_PEOPLE);
+    change_set_group(&game, GROUP_GRAPHICS, on);
+    game.enemy_look = on ? settings.enemies : LOOK_ORIGINAL;
+}
+
 static bool is_full(SDL_Window *window) { return SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN; }
 
 /* The pages of the menu show what is so now, whether an option, a key or the command line chose it. */
@@ -273,6 +280,7 @@ int main(int argc, char **argv) {
             input_event(&event);
             if (event.type == SDL_EVENT_QUIT) quit = true;
             if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST && !options.hidden && can_wait()) held_up = true;
+            if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && event.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_STICK) switch_art();
             if (event.type != SDL_EVENT_KEY_DOWN || event.key.repeat) continue;
             const SDL_Scancode key = event.key.scancode;
             if (key == SDL_SCANCODE_ESCAPE) quit = true;

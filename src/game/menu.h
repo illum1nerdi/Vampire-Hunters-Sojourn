@@ -37,7 +37,7 @@ typedef struct {
     bool sure;          /* it asks whether he is */
 } Menu;
 
-void menu_open(struct Game *game);
+void menu_open(struct Game *game, MenuPage page);
 /* False once he leaves. */
 bool menu_step(struct Game *game, const Rom *rom);
 /* The menus are over what is in the picture, which gets dark. */

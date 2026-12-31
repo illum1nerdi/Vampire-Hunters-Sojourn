@@ -80,6 +80,7 @@ int main(int argc, char **argv) {
     begin(true);
     game.safe = HIDDEN_AT;
     check(!in_sight(), "he should be out of sight", game.safe);
+    change_set(&game, CHANGE_MENUS, false);
     game_step(&game, &rom, BUTTON_SELECT);
     check(game.mode == MODE_PAUSE && in_sight(), "he is gone in the pause", game.mode);
     printf("%d bad\n", bad);

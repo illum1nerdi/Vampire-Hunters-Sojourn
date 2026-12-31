@@ -100,7 +100,8 @@ holds the original's code, so don't share it.
 | The menus: open, close | Enter | Start |
 | In the menus: next page, the one before | E, Q | right shoulder, left shoulder |
 | Choose, take back | whip, jump | the same |
-| Pause; in the menus, next page | Backspace | Select or Back |
+| The map: open, close | Backspace | Select or Back |
+| Switch between the painted picture and the original's | F1, which switches the rules too | press the right stick (R3) |
 | Title and main menu: choose, go on | Up and Down or Backspace, Enter or whip | the same, or Select, Start |
 | Main menu: look for a newer version | Y | the upper button (Y on an Xbox controller) |
 | Password: choose a sign, type it, take it back | arrows, jump, whip | the same |

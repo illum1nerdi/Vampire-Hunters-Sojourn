@@ -497,15 +497,15 @@ static void play(Game *g, const Rom *rom) {
     actors_touch(g, rom);
 }
 
-/* Start opens the status box or the menus, and Select only stops all. Where a pause ends he plays on in the same step. */
+/* Start opens the status box or the menus, and Select the menus at the map; without them it only stops all. Where a pause ends he plays on in the same step. */
 static bool pauses(Game *g, const Rom *rom) {
     switch (g->mode) {
     case MODE_PLAY:
         if (g->no_pause || g->dark || g->simon.state == SIMON_CARRIED || g->castle.on || !(g->pressed & (BUTTON_START | BUTTON_SELECT))) return false;
         game_sound(g, SOUND_PAUSE);
-        if (g->pressed & BUTTON_START && change_on(g, CHANGE_MENUS)) {
+        if (change_on(g, CHANGE_MENUS)) {
             g->mode = MODE_MENU;
-            menu_open(g);
+            menu_open(g, g->pressed & BUTTON_START ? PAGE_INVENTORY : PAGE_MAP);
         } else if (g->pressed & BUTTON_START) {
             g->mode = MODE_STATUS;
             box_open(&g->box, BOX_STATUS, 0, 0);

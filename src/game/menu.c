@@ -127,9 +127,9 @@ static Keys keys_of(const Game *g) {
 
 static int around(int value, int by, int count) { return (value + by + count) % count; }
 
-void menu_open(Game *g) {
+void menu_open(Game *g, MenuPage page) {
     Menu *m = &g->menu;
-    *m = (Menu){ .slot = m->slot };
+    *m = (Menu){ .page = (uint8_t)page, .slot = m->slot };
     for (int i = 0; i < ITEM_COUNT; i++)
         if (has(g, i) && in_use(g, i)) m->item = (uint8_t)i;
     atlas_open(g);
@@ -246,10 +246,10 @@ bool menu_step(Game *g, const Rom *rom) {
     (void)rom;
     Menu *m = &g->menu;
     const Keys k = keys_of(g);
-    const int turn = g->turn ? g->turn : !!(g->pressed & BUTTON_SELECT);
-    if (g->pressed & BUTTON_START) return false;
-    if (turn) {
-        m->page = (uint8_t)around(m->page, turn, PAGE_COUNT);
+    const bool to_map = g->pressed & BUTTON_SELECT;
+    if (g->pressed & BUTTON_START || (to_map && m->page == PAGE_MAP)) return false;
+    if (to_map || g->turn) {
+        m->page = (uint8_t)(to_map ? PAGE_MAP : around(m->page, g->turn, PAGE_COUNT));
         m->said = 0;
         m->sure = false;
         game_sound(g, SOUND_CHOOSES);

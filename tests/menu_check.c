@@ -59,7 +59,12 @@ static void begin(int kind, int area, int section) {
 static void open_page(MenuPage page) {
     if (game.mode != MODE_MENU) press(BUTTON_START);
     check(game.mode == MODE_MENU, "the menu doesn't open", page);
-    for (int i = 0; i < PAGE_COUNT && game.menu.page != page; i++) press(BUTTON_SELECT);
+    for (int i = 0; i < PAGE_COUNT && game.menu.page != page; i++) {
+        game.turn = 1;
+        game_step(&game, &rom, 0);
+        game.turn = 0;
+        press(0);
+    }
     check(game.menu.page == page, "the page doesn't come", page);
 }
 
@@ -399,6 +404,30 @@ static void saving(void) {
     saves_at(NULL);
 }
 
+/* Select shows the map at once, from play and from any page, and shuts it again. Without the menus it stops all. */
+static void map_button(void) {
+    begin(KIND_TOWN, 0, 0);
+    press(BUTTON_SELECT);
+    check(game.mode == MODE_MENU && game.menu.page == PAGE_MAP, "Select doesn't show the map", game.menu.page);
+    press(BUTTON_SELECT);
+    check(game.mode == MODE_PLAY, "Select doesn't shut the map", game.mode);
+    for (int page = 0; page < PAGE_COUNT; page++) {
+        if (page == PAGE_MAP) continue;
+        press(BUTTON_START);
+        check(game.menu.page == PAGE_INVENTORY, "Start doesn't show his things first", game.menu.page);
+        open_page((MenuPage)page);
+        press(BUTTON_SELECT);
+        check(game.mode == MODE_MENU && game.menu.page == PAGE_MAP, "Select doesn't lead to the map from page", page);
+        press(BUTTON_SELECT);
+        check(game.mode == MODE_PLAY, "the map stays after page", page);
+    }
+    change_set(&game, CHANGE_MENUS, false);
+    press(BUTTON_SELECT);
+    check(game.mode == MODE_PAUSE, "Select doesn't stop all in the original's way", game.mode);
+    press(BUTTON_SELECT);
+    check(game.mode == MODE_PLAY, "the pause doesn't end", game.mode);
+}
+
 int main(int argc, char **argv) {
     const char *error = NULL;
     if (argc != 3 || !romfile_find(&rom, argv[1], &error)) {
@@ -410,6 +439,7 @@ int main(int argc, char **argv) {
     things();
     options();
     maps();
+    map_button();
     saving();
     if (!bad) printf("the menus are right\n");
     return bad > 0;
