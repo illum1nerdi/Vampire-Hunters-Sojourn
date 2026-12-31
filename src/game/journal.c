@@ -19,9 +19,9 @@ static const char *const SUBJECTS[] = {
 enum { SUBJECT_COUNT = sizeof SUBJECTS / sizeof *SUBJECTS };
 
 /* Where a note is from: a town by its area, or a mansion. */
-enum { JOVA, VEROS, ALJIBA, ALDRA, ONDOL, DOINA, HOUSE = 11, LAST_HOUSE = 13, LARUBA = 6, BERKELEY, ROVER, BRAHM, BODLEY };
+enum { JOVA, VEROS, ALJIBA, ALDRA, ONDOL, DOINA, HOUSE = 11, LAST_HOUSE = 13, LARUBA = 6, BERKELEY, ROVER, BRAHM, BATHORY };
 static const char *const TOWNS[] = { "JOVA", "VEROS", "ALJIBA", "ALDRA", "ONDOL", "DOINA" };
-static const char *const MANSIONS[] = { "LARUBA", "BERKELEY", "ROVER", "BRAHM", "BODLEY" };
+static const char *const MANSIONS[] = { "LARUBA", "BERKELEY", "ROVER", "BRAHM", "BATHORY" };
 
 /* A saved game knows a note and a subject by their places here, so new ones go to the end.
  * People come before books. */
@@ -62,7 +62,7 @@ static const Note NOTES[] = {
     { 0x22, FERRY, KIND_MANSION, ROVER, ACTOR_BOOK, false },
     { 0x23, BAG, KIND_MANSION, BRAHM, ACTOR_BOOK, false },
     { 0x24, CLIFF, KIND_MANSION, BRAHM, ACTOR_BOOK, false },
-    { 0x25, MARSH, KIND_MANSION, BODLEY, ACTOR_BOOK, false },
+    { 0x25, MARSH, KIND_MANSION, BATHORY, ACTOR_BOOK, false },
     { 0x0D, LAKE, KIND_WOODS, 3, ACTOR_BOOK, false },
     { 0x11, CAMILLA, KIND_MARSH, 3, ACTOR_BOOK, false },
     { 0x14, NAIL, KIND_LATER_WOODS, 1, ACTOR_BOOK, false },

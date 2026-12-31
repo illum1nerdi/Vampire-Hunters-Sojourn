@@ -3,7 +3,8 @@
 #include <stddef.h>
 
 /* The rumors of 44, 45, 4D, 57 and 5D are false here as they are in the Japanese game; true books and elders
- * say better. The original's ALBA (4F) is a slip for Aljiba, and the book of 67 isn't in the Veros woods. */
+ * say better. The original's ALBA (4F) is a slip for Aljiba, and the book of 67 isn't in the Veros woods.
+ * Its BODLEY is Bathory in the Japanese game. */
 static const char *const WORDS[] = {
     [0x0B] = "LET ME TAKE YOU SOMEWHERE NICE. HEE HEE HEE!",
     [0x0C] = "I WILL LEAD YOU TO WHERE YOU MUST GO.",
@@ -77,7 +78,7 @@ static const char *const WORDS[] = {
     [0x65] = "BECAUSE OF YOU, THERE IS NO PEACE HERE. GET OUT!",
     [0x66] = "THE DUCK AT STRIGOI HAS A SILK BAG. GET IT, AND YOU WILL LIVE LONG.",
     [0x67] = "THEY SAY A BOOK ABOUT DRACULA'S MYSTERY SLEEPS IN ALJIBA WOODS.",
-    [0x68] = "THEY SAY A BOOK ABOUT DRACULA'S MYSTERY SLEEPS IN BODLEY MANSION.",
+    [0x68] = "THEY SAY A BOOK ABOUT DRACULA'S MYSTERY SLEEPS IN BATHORY MANSION.",
     [0x69] = "THEY SAY BOOKS ABOUT DRACULA'S MYSTERY SLEEP IN ROVER MANSION.",
     [0x6A] = "AT LARUBA'S MANSION, BE SURE TO GET THE MAGIC CROSS!",
     [0x6B] = "MY CRYSTAL AND YOURS CANNOT BE TRADED.",

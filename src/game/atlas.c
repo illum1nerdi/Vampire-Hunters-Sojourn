@@ -33,7 +33,7 @@ static const Section SECTIONS[] = {
     { 1, 1, 0, MAP_WORLD, 18, 0, 1, 1, "BERKELEY MANSION", "oo||" },
     { 1, 2, 0, MAP_WORLD, 38, 4, 1, 1, "ROVER MANSION", "o|||" },
     { 1, 3, 0, MAP_WORLD, -11, 5, 1, 1, "BRAHM'S MANSION", "oo||" },
-    { 1, 4, 0, MAP_WORLD, 61, -2, 1, 1, "BODLEY MANSION", "oo||" },
+    { 1, 4, 0, MAP_WORLD, 61, -2, 1, 1, "BATHORY MANSION", "oo||" },
     { 2, 0, 0, MAP_WORLD, 4, 0, 4, 1, "JOVA WOODS", "o ||  ||  || o||" },
     { 2, 0, 1, MAP_WORLD, 8, 0, 4, 1, "SOUTH BRIDGE", "o ||  ||  || o||" },
     { 2, 0, 2, MAP_WORLD, 12, 0, 2, 1, "VEROS WOODS", "o || o||" },
@@ -89,8 +89,8 @@ static const Section SECTIONS[] = {
     { 1, 9, 1, MAP_MANSION, 3, 0, 1, 4, "BRAHM'S MANSION", "o||oo|o|....oo||" },
     { 1, 9, 2, MAP_MANSION, 4, 3, 1, 1, "BRAHM'S MANSION", "oo||" },
     { 1, 9, 3, MAP_MANSION, 5, 3, 1, 1, "BRAHM'S MANSION", "o|||" },
-    { 1, 10, 0, MAP_MANSION, 0, 0, 4, 3, "BODLEY MANSION", "| ||  ||  || o||....|||o........o || oo|o ||  ||" },
-    { 1, 10, 1, MAP_MANSION, 4, 0, 4, 4, "BODLEY MANSION", "o||o............| o| o||o || ||o ||o........||o|| o| o||o|||...." },
+    { 1, 10, 0, MAP_MANSION, 0, 0, 4, 3, "BATHORY MANSION", "| ||  ||  || o||....|||o........o || oo|o ||  ||" },
+    { 1, 10, 1, MAP_MANSION, 4, 0, 4, 4, "BATHORY MANSION", "o||o............| o| o||o || ||o ||o........||o|| o| o||o|||...." },
 };
 enum { SECTION_COUNT = sizeof SECTIONS / sizeof *SECTIONS };
 
