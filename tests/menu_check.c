@@ -258,6 +258,14 @@ static void maps(void) {
     int places = 0;
     for (int kind = 0; kind < 6; kind++) places += walk_all(kind, 0, LAST[kind]);
     check(places > 200, "places are missing", places);
+    for (int door = 0; door <= LAST[KIND_MANSION]; door++) {
+        char name[24];
+        stand(KIND_MANSION, door, 0, 0, 0);
+        open_page(PAGE_MAP);
+        snprintf(name, sizeof name, "door-%d", door);
+        picture(name);
+        press(BUTTON_START);
+    }
     stand(KIND_WOODS, 0, 0, 0, 0);
     open_page(PAGE_MAP);
     /* From end to end, and to every place in between. */
