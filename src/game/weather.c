@@ -140,14 +140,19 @@ static void plan_dust(const Scenery *s) {
 /* Leaves fall in the colors that the trees above them are painted in. */
 static void plan_leaves(const Scenery *s) {
     enum { TREETOPS = 6 /* rows */, LIGHTS = 256 };
-    int dots[4] = { 0 }, slot = 0, count[LIGHTS] = { 0 }, all = 0;
+    int wide[4] = { 0 }, slot = 0, count[LIGHTS] = { 0 }, all = 0;
     Paint sum[LIGHTS] = { { 0 } };
-    /* What is most up there are the leaves. The rest is rock or trunks, in another of the original's palettes. */
-    for (int y = 0; y < TREETOPS * TILE; y++)
-        for (int x = 0; x < s->w; x++)
-            if (lit(s, x, y) && !(is_at(s, x, y) & IS_BLOCK)) dots[s->slot[y / TILE * s->cols + x / TILE]]++;
+    /* What goes on for most of the way up there are the leaves. A wall of rock can be as tall, but not as long. */
+    for (int col = 0; col < s->cols; col++) {
+        bool has[4] = { false };
+        for (int i = 0; i < TREETOPS * TILE * TILE; i++) {
+            const int x = col * TILE + i % TILE, y = i / TILE;
+            if (lit(s, x, y) && !(is_at(s, x, y) & IS_BLOCK)) has[s->slot[y / TILE * s->cols + col]] = true;
+        }
+        for (int i = 0; i < 4; i++) wide[i] += has[i];
+    }
     for (int i = 1; i < 4; i++)
-        if (dots[i] > dots[slot]) slot = i;
+        if (wide[i] > wide[slot]) slot = i;
     for (int y = 0; y < TREETOPS * TILE; y++)
         for (int x = 0; x < s->w; x++) {
             if (s->slot[y / TILE * s->cols + x / TILE] != slot || !lit(s, x, y) || is_at(s, x, y) & IS_BLOCK) continue;
