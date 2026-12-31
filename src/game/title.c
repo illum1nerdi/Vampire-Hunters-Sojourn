@@ -351,6 +351,6 @@ void title_draw_cursor(const Picture *cursor, Picture *out) {
     EACH_PLACE(y, x) {
         const Rim rim = mask_rim(&m, y, x, .8);
         if (m.at[y][x]) out->dot[y][x] = easel_dot(ramp_at(&RED, .66 + .24 * rim.light - .26 * rim.shade));
-        else if (cursor->dot[y][x] != TITLE_NOTHING) out->dot[y][x] = cursor->dot[y][x];
+        else if (cursor->dot[y][x] != TITLE_NOTHING) out->dot[y][x] = cursor->dot[y][x] == BLACK ? SNES_COLOR : easel_dot((Hue){ 1, 1, 1 });
     }
 }

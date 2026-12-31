@@ -1,4 +1,4 @@
-/* Checks the painting of the title, the start menu and the new endings: every tile of a scene has one SNES palette of 15
+/* Checks the painting of the title, the start menu, the password screens, the words after a lost life and the new endings: every tile of a scene has one SNES palette of 15
  * colors and black, there are no more than eight of them, words and edges stay where the original has them, the game runs the same
  * with the switch off, and the painting is the approved one, by a checksum of all of it.
  *
@@ -12,7 +12,7 @@
 
 enum { TILE = 8, PAGE = 256, TITLE_TOP = 56, FIRST_FIGURE = 184, STEPS = 30000 };
 /* Of all that is added up below, as it was when it matched the approved mockups. */
-static const uint32_t APPROVED_USA = 0xF50F4573, APPROVED_EUROPE = 0xFE6546C3;
+static const uint32_t APPROVED_USA = 0x5428A989, APPROVED_EUROPE = 0x63467548;
 
 static Rom rom;
 static Game game, plain;
@@ -128,6 +128,75 @@ static void see_menu(bool saved) {
     }
 }
 
+/* All dots but black ones are where they were, and without the cursors every tile has one palette. */
+static void see_words(const char *name, int number) {
+    draw();
+    add_up();
+    save(name, number);
+    int here = 0, there = 0;
+    for (int i = 0; i < VIEW_W * VIEW_H; i++) here += frame.dot[i / VIEW_W][i % VIEW_W] != SNES_COLOR, there += original.dot[i / VIEW_W][i % VIEW_W] != BLACK;
+    check(here >= there, "something is lost", number);
+    const uint8_t points = game.front.points, under = game.front.under;
+    game.front.points = game.front.under = 0;
+    draw();
+    one_palette_each(VIEW_H, number);
+    game.front.points = points, game.front.under = under;
+}
+
+static void see_passwords(void) {
+    both_start();
+    front_title(&game);
+    front_title(&plain);
+    for (int i = 0; i < 5; i++) step(0);
+    step(BUTTON_START);
+    for (int i = 0; i < 12; i++) step(0);
+    step(BUTTON_SELECT);
+    step(0);
+    step(BUTTON_START);
+    for (int i = 0; i < 8; i++) {
+        draw();
+        save("enters", i);
+        step(0);
+    }
+    check(game.front.part == FRONT_ENTER, "no password can be typed", game.front.part);
+    for (int i = 0; i < PASSWORD_SIGNS; i++) {
+        game.front.sign = plain.front.sign = (uint8_t)(i * 7 % 36);
+        step(BUTTON_JUMP);
+        step(0);
+        see_words("typed", i);
+    }
+    game.front.sign = plain.front.sign = 38; /* the end */
+    step(BUTTON_JUMP);
+    for (int i = 0; i < 4; i++) step(0);
+    see_words("wrong", 0);
+
+    both_start();
+    front_over(&game, &rom);
+    front_over(&plain, &rom);
+    for (int i = 0; i < 4; i++) step(0);
+    see_words("over", 0);
+    step(BUTTON_SELECT);
+    step(0);
+    see_words("over", 1);
+    step(BUTTON_START);
+    for (int i = 0; i < 8; i++) {
+        draw();
+        save("shows", i);
+        step(0);
+    }
+    check(game.front.part == FRONT_SHOWS, "no password is shown", game.front.part);
+    see_words("shown", 0);
+
+    both_start();
+    for (int lives = 0; lives < 4; lives++) {
+        game.lives = plain.lives = (uint8_t)lives;
+        front_draw_lives(&game, &rom, &frame);
+        add_up();
+        save("lives", lives);
+        one_palette_each(VIEW_H, lives);
+    }
+}
+
 static void see_ending(int day) {
     both_start();
     game.day = plain.day = (uint8_t)day;
@@ -153,6 +222,7 @@ int main(int count, char **args) {
     see_title();
     see_menu(false);
     see_menu(true);
+    see_passwords();
     see_ending(20);
     see_ending(10);
     see_ending(3);
