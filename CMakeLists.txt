@@ -128,6 +128,9 @@ add_executable(music_check tests/music_check.c)
 target_link_libraries(music_check PRIVATE game)
 add_executable(ask_check tests/ask_check.c src/platform/askrom.c src/platform/input.c src/platform/tube.c src/platform/signal.c)
 target_link_libraries(ask_check PRIVATE game)
+# Virtual controllers: which button does what, in play and in the menus.
+add_executable(pad_check tests/pad_check.c src/platform/input.c)
+target_link_libraries(pad_check PRIVATE game)
 add_executable(signal_check tests/signal_check.c src/platform/signal.c src/platform/settings.c)
 target_link_libraries(signal_check PRIVATE game)
 

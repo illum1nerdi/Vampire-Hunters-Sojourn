@@ -32,3 +32,9 @@ void put_frame(const Sheet *sheet, int w, int h, const char *name);
 
 /* A button, by what is written on it; see Game.whip_button. */
 void put_button(const Sheet *sheet, uint8_t name, int x, int y);
+
+/* What is written on the others, by what is on the whip's, the left one: the lower one chooses, the right one takes back.
+ * The keyboard's are the whip's and the jump's keys. */
+uint8_t lower_button(uint8_t whip);
+uint8_t right_button(uint8_t whip);
+uint8_t upper_button(uint8_t whip);

@@ -277,6 +277,9 @@ static void enter_password(Game *g, const Rom *rom) {
     }
 }
 
+/* Start, and with the new menus also the button that chooses there. */
+static bool goes_on(const Game *g) { return g->pressed & (BUTTON_START | (change_on(g, CHANGE_MENUS) ? BUTTON_WHIP : 0)); }
+
 static void show_password(Game *g, const Rom *rom) {
     enum { TILES, MAKES, DRAWS, WRITES, STAYS, FADES, ENDS, SHOWN = 0x22AB };
     Front *f = &g->front;
@@ -298,7 +301,7 @@ static void show_password(Game *g, const Rom *rom) {
         for (int i = 0; i < PASSWORD_SIGNS; i++) screen_put(&f->screen, sign_address(SHOWN, 2, i), (uint8_t)(f->typed[i] + 1));
         break;
     case STAYS:
-        if (!(g->pressed & BUTTON_START)) return;
+        if (!goes_on(g)) return;
         game_sound(g, SOUND_FADE);
         f->wait = FADES_FOR;
         break;
@@ -331,7 +334,7 @@ void front_over(Game *g, const Rom *rom) {
 }
 
 static void over(Game *g, const Rom *rom) {
-    enum { COLORS, POINTER = 0x8B };
+    enum { COLORS, POINTER = 0x8B, DEAF = 30 };
     Front *f = &g->front;
     if (f->at == COLORS) {
         screen_text(&f->screen, rom, TEXT_PLAIN_COLORS);
@@ -340,8 +343,10 @@ static void over(Game *g, const Rom *rom) {
     }
     f->points = POINTER;
     f->beside = f->chosen;
-    if (g->pressed & BUTTON_START) {
-        f->points = 0;
+    /* He may still be fighting for his life when this comes. */
+    if (f->wait < DEAF) f->wait++;
+    if (g->pressed & BUTTON_START || (f->wait == DEAF && goes_on(g))) {
+        f->points = f->wait = 0;
         if (f->chosen) go_to(f, FRONT_SHOWS);
         else game_continue(g);
     } else if (g->pressed & BUTTON_SELECT) f->chosen ^= 1;

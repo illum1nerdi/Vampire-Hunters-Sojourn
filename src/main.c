@@ -276,6 +276,7 @@ int main(int argc, char **argv) {
     uint8_t held = 0;
     for (int steps = 1; !quit; steps++) {
         SDL_Event event;
+        input_use_for(&game);
         while (SDL_PollEvent(&event)) {
             input_event(&event);
             if (event.type == SDL_EVENT_QUIT) quit = true;

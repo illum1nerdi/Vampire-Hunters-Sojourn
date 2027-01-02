@@ -3,6 +3,24 @@
 #include <SDL3/SDL.h>
 #include <stdint.h>
 
+struct Game;
+
+/* What is on the screen, and with it what the lower, the right and the left one of a controller's four buttons do: in play the
+ * lower one jumps and the left one whips; elsewhere the lower one chooses and the right one takes back. One that
+ * is held while that changes does nothing until he lets go. Keys stay as they are. */
+typedef enum {
+    INPUT_PLAY,
+    INPUT_CHOOSE, /* menus and boxes: BUTTON_WHIP chooses, BUTTON_JUMP takes back */
+    INPUT_TYPE,   /* a password: BUTTON_JUMP types, BUTTON_WHIP takes back */
+    INPUT_ASK,    /* there is nothing to take back */
+    INPUT_USES
+} InputUse;
+void input_use(InputUse use);
+void input_use_for(const struct Game *game); /* call it before the step's events */
+
+/* Whether the system says the letter on a button and not its place. Only Android does; for the checks. */
+void input_letters(bool by_letter);
+
 /* Give it every event. */
 void input_event(const SDL_Event *event);
 

@@ -103,7 +103,7 @@ typedef struct {
 enum { FADED = 0xFF };
 
 /* What can be written on a button, but for letters. */
-enum { BUTTON_KEY_X = 'x', BUTTON_CROSS = '+', BUTTON_SQUARE = '#', BUTTON_TRIANGLE = '^' };
+enum { BUTTON_KEY_X = 'x', BUTTON_CROSS = '+', BUTTON_SQUARE = '#', BUTTON_TRIANGLE = '^', BUTTON_CIRCLE = 'o' };
 
 enum { TEXT_AT_ONCE = 0xFF };
 

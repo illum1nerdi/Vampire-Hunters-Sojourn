@@ -81,6 +81,10 @@ void put_frame(const Sheet *s, int w, int h, const char *name) {
     put_text(s, name, NAME, 0, s->frame[3]);
 }
 
+uint8_t lower_button(uint8_t whip) { return !whip ? 0 : whip == BUTTON_SQUARE ? BUTTON_CROSS : whip == 'Y' ? 'B' : 'A'; }
+uint8_t right_button(uint8_t whip) { return !whip ? BUTTON_KEY_X : whip == BUTTON_SQUARE ? BUTTON_CIRCLE : whip == 'Y' ? 'A' : whip == 'B' ? 'X' : 'B'; }
+uint8_t upper_button(uint8_t whip) { return whip == BUTTON_SQUARE ? BUTTON_TRIANGLE : whip == 'Y' ? 'X' : 'Y'; }
+
 void put_button(const Sheet *s, uint8_t name, int x, int y) {
     static const struct { uint8_t name; const char *row[5]; } FACES[] = {
         { 0, { ".111.", "...1.", "..1..", ".1...", ".111." } },
@@ -91,6 +95,7 @@ void put_button(const Sheet *s, uint8_t name, int x, int y) {
         { 'B', { ".11..", ".1.1.", ".11..", ".1.1.", ".11.." } },
         { BUTTON_TRIANGLE, { "..1..", ".1.1.", ".1.1.", "1...1", "11111" } },
         { BUTTON_CROSS, { "1...1", ".1.1.", "..1..", ".1.1.", "1...1" } },
+        { BUTTON_CIRCLE, { ".111.", "1...1", "1...1", "1...1", ".111." } },
         { BUTTON_SQUARE, { "11111", "1...1", "1...1", "1...1", "11111" } },
     };
     static const uint8_t white[4] = { 0x20, 0x20, 0x20, 0x20 };

@@ -2,6 +2,7 @@
 
 #include "game/askbox.h"
 #include "game/game.h"
+#include "game/letters.h"
 #include "input.h"
 #include "romfile.h"
 
@@ -88,6 +89,7 @@ bool askrom_run(SDL_Window *window, Tube *tube, int w, bool crt, SignalQuality q
     Ask a = { .error = error };
     uint8_t before = 0xFF;
     asks_again(&a);
+    input_use(INPUT_ASK);
     for (unsigned tick = 0;; tick++) {
         bool open = false, press = false;
         SDL_Event event;
@@ -133,7 +135,7 @@ bool askrom_run(SDL_Window *window, Tube *tube, int w, bool crt, SignalQuality q
         }
         if (!step(&a, rom, press)) return true;
         if (open && waits(&a)) open_selector(window);
-        a.box.button = input_whip_button();
+        a.box.button = lower_button(input_whip_button());
         a.box.lit = SDL_GetTicks() % BLINK < LIT;
         askbox_draw(&a.box, &picture);
         wide_center(&wide, w, &picture);

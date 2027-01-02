@@ -119,9 +119,6 @@ void news_draw(const Game *g, const Rom *rom, Picture *out) {
     put_answer(&s, g, n->page == NEWS_CHECKS || n->page == NEWS_LOADS ? "STOP" : "OK", FIRST, true);
 }
 
-/* The upper one of the four buttons, by what is written on the whip's, which is the left one. */
-static uint8_t upper_button(const Game *g) { return g->whip_button == BUTTON_SQUARE ? BUTTON_TRIANGLE : g->whip_button == 'Y' ? 'X' : 'Y'; }
-
 void news_draw_version(const Game *g, const Rom *rom, bool painted, Picture *out) {
     enum { Y = 221, RIGHT = 240, SIGN = 8, GAP = 6 };
     static Picture alone;
@@ -133,5 +130,5 @@ void news_draw_version(const Game *g, const Rom *rom, bool painted, Picture *out
     put_text(&s, text, RIGHT - SIGN - GAP - (int)strlen(text) * SIGN, Y, WHITE);
     if (painted) title_draw_words(&alone, Y, out);
     s.out = out;
-    put_button(&s, upper_button(g), RIGHT - SIGN, Y);
+    put_button(&s, upper_button(g->whip_button), RIGHT - SIGN, Y);
 }

@@ -14,7 +14,7 @@ typedef enum {
 typedef struct {
     uint8_t part;       /* AskPart */
     const char *words;  /* for ASK_REFUSES and ASK_KNOWS; small letters become big ones */
-    uint8_t button;     /* what is written on the one that chooses; see Game.whip_button */
+    uint8_t button;     /* what is written on the one that chooses; see lower_button */
     bool lit;           /* the line around the choice is bright; it blinks */
     float done;         /* for ASK_LOOKS, 0 to 1 */
 } AskBox;

@@ -361,15 +361,6 @@ static void put_corners(const Sheet *s, int x, int y, int w, int h, uint8_t colo
 /* The line at the bottom says what the buttons do. */
 typedef struct { const Sheet *sheet; const Game *game; int x; } Help;
 
-static uint8_t button_no(const Game *g) {
-    switch (g->whip_button) {
-    case 0: return BUTTON_KEY_X;
-    case BUTTON_SQUARE: return BUTTON_CROSS;
-    case 'Y': return 'B';
-    default: return 'A';
-    }
-}
-
 static void help_word(Help *h, const char *word) {
     put_text(h->sheet, word, h->x, HELP_Y, GRAY);
     h->x += (int)strlen(word) * 8 + 8;
@@ -382,8 +373,8 @@ static void help_button(Help *h, uint8_t button, const char *does) {
     h->x += 8;
 }
 
-static void help_yes(Help *h, const char *does) { help_button(h, h->game->whip_button, does); }
-static void help_no(Help *h, const char *does) { help_button(h, button_no(h->game), does); }
+static void help_yes(Help *h, const char *does) { help_button(h, lower_button(h->game->whip_button), does); }
+static void help_no(Help *h, const char *does) { help_button(h, right_button(h->game->whip_button), does); }
 
 /* w is white, r red, b blue, k black. R and P are the book's cover and pages, which is the original's hidden book. */
 enum { HEAD_H = 12, HEAD_X = 32, HEAD_APART = 22, HEAD_TOP = 22 };

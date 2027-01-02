@@ -293,7 +293,7 @@ void dialog_draw(const Game *g, const Rom *rom, Tiles tiles, int left, int top, 
     if (!b->at) return; /* what a gift says is not known yet */
     const Lines l = lines_of_text(g, rom, b->text);
     put_lines(&s, &l, b->page * LINES, b->signs, TEXT, TEXT, PALE);
-    if (b->signs >= signs_on_page(&l, b->page) && shows(g)) put_button(&s, g->whip_button, MORE_X, MORE_Y);
+    if (b->signs >= signs_on_page(&l, b->page) && shows(g)) put_button(&s, lower_button(g->whip_button), MORE_X, MORE_Y);
 }
 
 static void put_edged(const Sheet *s, const char *text, int x) {

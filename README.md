@@ -93,18 +93,23 @@ holds the original's code, so don't share it.
 | Walk, climb, kneel | arrows or WASD | D-pad or left stick |
 | Jump | X, K or Space | the lower button (A on an Xbox controller) |
 | Enter a house or mansion | Up, before its door; houses open by day | the same |
-| Whip, talk, answer | Z or J | the left button (X on an Xbox controller) |
-| Leave a talk or a shop | the jump button | the same |
+| Whip, start a talk | Z or J | the left button (X on an Xbox controller) |
+| In a talk or a shop: go on, answer | Z or J | the lower button (A on an Xbox controller) |
+| Leave a talk or a shop | X, K or Space | the right button (B on an Xbox controller) |
 | Throw or use the sub weapon | C or L | the upper button (Y on an Xbox controller) |
 | The next sub weapon, the one before | E, Q | right shoulder, left shoulder |
 | The menus: open, close | Enter | Start |
 | In the menus: next page, the one before | E, Q | right shoulder, left shoulder |
-| Choose, take back | whip, jump | the same |
+| Choose, take back | whip, jump | the lower button, the right button |
 | The map: open, close | Backspace | Select or Back |
 | Switch between the painted picture and the original's | F1, which switches the rules too | press the right stick (R3) |
-| Title and main menu: choose, go on | Up and Down or Backspace, Enter or whip | the same, or Select, Start |
+| Title and main menu: choose, go on | Up and Down or Backspace, Enter or whip | the same, the lower button or Start |
 | Main menu: look for a newer version | Y | the upper button (Y on an Xbox controller) |
-| Password: choose a sign, type it, take it back | arrows, jump, whip | the same |
+| Password: choose a sign, type it, take it back | arrows, jump, whip | D-pad, the lower button, the right button |
+
+The buttons go by their place, so on a controller with Nintendo's letters B jumps and confirms, Y whips and A takes
+back. That holds for a Retroid handheld too, in its Retro style as in its Xbox style.
+`build/pad_check.exe "game-data/your ROM.zip"` tries them all with virtual controllers.
 
 In the original up and the whip's button throw the sub weapon. The option Up and whip throws brings that back beside
 the new button, and without Modern Play it is the only way.
